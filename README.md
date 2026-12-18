@@ -1,0 +1,77 @@
+# PASKUTINIS REISAS
+### The Last Trolleybus
+
+A one-to-four player winter survival game for desktop browsers. Depart Antakalnis at 03:17 aboard 1615, restore two sections of the contact line, rescue Ona and reach the evacuation shelter before the convoy leaves.
+
+![Winter depot](screenshots/menu.jpg)
+
+## Start locally
+
+Use Node.js 22.12+ and npm. The development command serves the browser client and the authoritative multiplayer server together. The compressed vehicle is included. Blender is only needed to regenerate it.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [the depot](http://127.0.0.1:1615) in a WebGL 2 desktop browser. Choose **New Game** to play alone. **Continue** resumes the most recent session from this browser. The room code and private resume token are stored locally. A private window has its own identity. **Create Lobby** gives a five-character invitation. Crew members open the same server address and choose **Join Lobby**. Everyone clicks Ready and the host clicks Start. The host can remove lobby occupants or restart a run.
+
+## First departure
+
+1. Press **E** at the yellow case. Press **E** again at the open front door. **P** turns on the line switch, **L** the lamps and **H** the heater. These switches also work from the front partition.
+2. Open **M** and select a line. Exit with **Q**, walk around to the two rear drums and press **E**. Repeat the displayed digits from left to right. Do this once for each pole.
+3. Return to the front entrance. **E** boards and a second **E** takes the driver's seat. **O** closes the doors. Hold **W** to move. Steering assistance starts enabled. Slow below 40 km/h at the two wire switches. Use **S** to brake early. An unpowered section cuts traction.
+4. At each stop, brake to zero. Use **E** to stand, **O** to open and **Q** to leave by a door. Enter through the gap on the road-facing side of the building and press **E**. The first interaction operates the relay or rescues a survivor. Subsequent interactions search supplies. Watch for the left-side fault after the second junction.
+5. The end shelter requires the whole connected crew nearby. The clock keeps running while menus are open. See [the route and survival rules](GAME_DESIGN.md).
+
+## Controls
+
+Input | Action
+---|---
+Click and move the mouse, drag or use arrow keys | Look around
+W A S D, left Shift | Walk, run
+E | Context action, board, take or leave a seat, loot, revive or start a puzzle
+Q | Leave by the nearest door while standing next to it. Open first if closed
+F, I, M | Flashlight, inventory, route selection and stops
+1–4 | Enter the fictional symbol sequence
+P, O, H, L, K | Line switch, doors, heating, lights, wipers
+W, S, A / D, Space | Accelerate, brake, steer, emergency brake
+R + W from rest | Reverse
+V | External view while aboard
+T or Enter, G, B | Text chat, location ping, opt-in microphone or mute
+Esc or Tab, F3 | Menu or cancel, performance overlay
+
+Look down and center a cab switch to click it. Stand by the green locker near the middle exit and use E or open inventory to stow and retrieve supplies. A torch and company deter the figure outside. Thermal clothing, a hot drink and heating help with exposure. A standard gamepad maps both sticks, primary action, exit, doors and view. Keyboard access is needed for additional systems.
+
+## Production and multiplayer hosting
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+To serve on a private LAN use `HOST=0.0.0.0 PORT=1615 npm start`. Other players enter the host's LAN address and port in their browsers. A room code joins players on the same server. For internet hosting place a single production process behind a TLS reverse proxy, forward the original Host header and allow WebSocket upgrades at /room. Use a persistent writable SAVE_DIR for solo saves. The default is .saves. The web client chooses wss on HTTPS. No external service or deployment is configured.
+
+Voice is optional. It requests microphone access only after **B** or the menu voice action. Use HTTPS or localhost. Direct peer connections use empty ICE server configuration by default. To support peers separated by NAT, configure VITE_ICE_SERVERS as a JSON array of RTCIceServer entries at build time with your own STUN and TURN service. Browser build variables are visible to clients, so avoid embedding permanent private credentials. Text and pings remain available.
+
+## Verification and authoring
+
+```sh
+npm test
+npm run build
+npx playwright install chromium --only-shell
+sh tests/server-run.sh node tests/network.mjs
+VOICE=1 sh tests/server-run.sh node tests/browser.mjs
+TRIP=1 sh tests/server-run.sh node tests/browser.mjs
+sh tests/server-run.sh node tests/perf.mjs
+```
+
+The test wrapper starts a private production instance with disposable saves on 1616. Override PORT for a different free port. It needs curl. Browser tests select the local Brave executable on this Arch machine or use Playwright Chromium. Set SOFTWARE=1 for the fallback. The full solo trip takes several minutes in real time. VOICE=1 uses a synthetic audio source, without a physical microphone.
+
+Open [the inspection scene](http://127.0.0.1:1615/?inspect). Run `BLENDER=/path/to/blender sh assets/build.sh` to regenerate the model with Blender 4.3.2. With the local game running, `node tests/inspect.mjs reference front rear left right roof saloon cab night` captures the views. Run `sh tests/comparison.sh` with FFmpeg to assemble the local-only photo comparisons.
+
+Read [vehicle notes](VEHICLE_REFERENCE.md), [architecture](ARCHITECTURE.md), [asset terms](ASSET_LICENSES.md), [measurements](PERFORMANCE.md), [test history](PROGRESS.md) and [known limitations](KNOWN_ISSUES.md).
+
+![Two players in the depot](screenshots/cooperative.jpg)
+![View down the moving aisle](screenshots/moving-passenger.jpg)

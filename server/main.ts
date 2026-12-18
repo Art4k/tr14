@@ -1,0 +1,297 @@
+import http from 'node:http'
+import { randomBytes, randomInt } from 'node:crypto'
+import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync } from 'node:fs'
+import { WebSocketServer, WebSocket } from 'ws'
+import sirv from 'sirv'
+import { action, fresh, newPlayer, step, type Game, type Player } from '../shared/game.ts'
+import { idle, type Input } from '../shared/vehicle.ts'
+import { clamp } from '../shared/route.ts'
+
+const port = Number(process.env.PORT || 1615),
+  host = process.env.HOST || '127.0.0.1'
+const prod = process.argv.includes('--production')
+const server = http.createServer()
+const handler = prod
+  ? sirv('dist', { single: true, etag: true })
+  : (
+      await (
+        await import('vite')
+      ).createServer({
+        server: {
+          middlewareMode: true,
+          hmr: { server },
+          fs: {
+            deny: [
+              '.env',
+              '.env.*',
+              '*.{crt,pem}',
+              '**/.git/**',
+              '**/.saves/**',
+              '**/.tools/**',
+              '**/references/**',
+              '**/screenshots/**',
+            ],
+          },
+        },
+        appType: 'spa',
+      })
+    ).middlewares
+server.on('request', (req, res) =>
+  handler(req, res, () => {
+    res.writeHead(404)
+    res.end()
+  }),
+)
+const sockets = new WebSocketServer({ noServer: true, maxPayload: 16384 })
+server.on('upgrade', (req, sock, head) => {
+  if (req.url !== '/room') return
+  if (
+    req.headers.origin &&
+    (!URL.canParse(req.headers.origin) || new URL(req.headers.origin).host !== req.headers.host)
+  ) {
+    sock.destroy()
+    return
+  }
+  sockets.handleUpgrade(req, sock, head, (ws) => sockets.emit('connection', ws, req))
+})
+type Room = {
+  code: string
+  g: Game
+  host: string
+  solo: boolean
+  tokens: Record<string, string>
+  clients: Map<string, WebSocket>
+  input: Record<string, Input>
+  last: Record<string, number>
+  empty: number
+}
+const rooms = new Map<string, Room>()
+const id = () => randomBytes(8).toString('hex')
+const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const code = () => Array.from({ length: 5 }, () => alphabet[randomInt(alphabet.length)]).join('')
+const send = (s: WebSocket, data: unknown) => {
+  if (s.readyState === 1) s.send(JSON.stringify(data))
+}
+const saveDir = process.env.SAVE_DIR || '.saves'
+mkdirSync(saveDir, { recursive: true })
+const file = (c: string) => saveDir + '/' + c + '.json'
+function save(r: Room) {
+  if (!r.solo || r.g.phase === 'lobby') return
+  const { g, host, code, tokens } = r
+  writeFileSync(file(code) + '.tmp', JSON.stringify({ g, host, code, tokens }), { mode: 0o600 })
+  renameSync(file(code) + '.tmp', file(code))
+}
+function room(solo: boolean, c: string) {
+  const r: Room = {
+    solo,
+    code: c,
+    g: fresh(),
+    host: '',
+    tokens: {},
+    input: {},
+    clients: new Map(),
+    last: {},
+    empty: Date.now(),
+  }
+  rooms.set(c, r)
+  return r
+}
+function reset(r: Room) {
+  const old = r.g.players
+  r.g = fresh()
+  for (const [i, p] of Object.values(old).entries()) {
+    if (p.online) {
+      const q = (r.g.players[p.id] = newPlayer(p.id, p.name, i))
+      q.ready = true
+      r.input[p.id] = { ...idle(), yaw: q.yaw }
+    } else delete r.tokens[p.id]
+  }
+  r.g.phase = 'play'
+}
+function disconnect(r: Room, p: Player) {
+  r.clients.delete(p.id)
+  r.empty = Date.now()
+  p.online = false
+  p.ready = false
+  p.puzzle = ''
+  p.seat = -1
+  if (r.g.bus.driver === p.id) {
+    r.g.bus.driver = ''
+    p.x = 0
+    p.z = -3.6
+  }
+  if (r.host === p.id && r.clients.size) r.host = r.clients.keys().next().value!
+  if (!r.solo) {
+    r.g.store.push(...p.inv)
+    p.inv = []
+  }
+  save(r)
+}
+let tickMs = 0
+sockets.on('connection', (ws) => {
+  let r: Room | undefined,
+    uid = '',
+    count = 0,
+    start = 0,
+    lastAction = 0
+  const error = (error: string) => send(ws, { error })
+  ws.on('message', (raw) => {
+    const now = Date.now()
+    if (now - start >= 1000) {
+      count = 0
+      start = now
+    }
+    if (++count > 90) return
+    let m
+    try {
+      m = JSON.parse(raw.toString())
+    } catch {
+      return
+    }
+    if (!m || typeof m.type !== 'string') return
+    if (m.type === 'echo') {
+      send(ws, { echo: Number(m.t) })
+      return
+    }
+    if (!uid) {
+      if (!['create', 'join', 'resume'].includes(m.type)) return
+      const name = (typeof m.name === 'string' ? m.name : '').trim().slice(0, 18) || '1615'
+      const c = typeof m.code === 'string' ? m.code.toUpperCase() : ''
+      if (m.type === 'create') {
+        let key = code()
+        while (rooms.has(key) || existsSync(file(key))) key = code()
+        r = room(!!m.solo, key)
+      } else {
+        if (!/^[A-Z2-9]{5}$/.test(c)) return error('missing')
+        r = rooms.get(c)
+        if (!r && m.type === 'resume' && existsSync(file(c))) {
+          try {
+            const data = JSON.parse(readFileSync(file(c), 'utf-8'))
+            if (!data.g?.players || !data.tokens || data.code !== c) return error('missing')
+            r = Object.assign(room(true, c), data) as Room
+          } catch {
+            return error('missing')
+          }
+        }
+        if (!r) return error('missing')
+        if (m.type === 'resume') {
+          const match = Object.keys(r.tokens).find((k) => r!.tokens[k] === m.token)
+          if (!match || !r.g.players[match]) return error('missing')
+          uid = match
+          const old = r.clients.get(uid)
+          if (old && old !== ws) old.close(4001)
+        } else if (r.solo || r.g.phase !== 'lobby' || Object.keys(r.g.players).length >= 4)
+          return error('locked')
+      }
+      if (!uid) {
+        uid = id()
+        r.g.players[uid] = newPlayer(uid, name, Object.keys(r.g.players).length)
+        r.tokens[uid] = randomBytes(24).toString('hex')
+      }
+      if (!r.clients.size) r.host = uid
+      r.clients.set(uid, ws)
+      r.g.players[uid].online = true
+      r.input[uid] = { ...idle(), yaw: r.g.players[uid].yaw }
+      if (r.solo && r.g.phase === 'lobby') reset(r)
+      send(ws, { welcome: true, id: uid, code: r.code, token: r.tokens[uid], solo: r.solo })
+      return
+    }
+    if (!r || r.clients.get(uid) !== ws) return
+    const g = r.g,
+      p = g.players[uid]
+    if (!p) return
+    const host = r.host === uid
+    switch (m.type) {
+      case 'ready':
+        if (g.phase === 'lobby') p.ready = !p.ready
+        break
+      case 'start':
+        if (host && g.phase === 'lobby' && Object.values(g.players).every((q) => q.online && q.ready))
+          reset(r)
+        break
+      case 'restart':
+        if (host && g.phase !== 'lobby') reset(r)
+        break
+      case 'kick': {
+        if (typeof m.id !== 'string') break
+        const q = g.players[m.id]
+        if (host && q && q.id !== uid && g.phase === 'lobby' && Object.hasOwn(g.players, q.id)) {
+          r.clients.get(q.id)?.close(4002)
+          r.clients.delete(q.id)
+          delete g.players[q.id]
+          delete r.tokens[q.id]
+        }
+        break
+      }
+      case 'input':
+        if ([m.forward, m.right, m.yaw].every(Number.isFinite)) {
+          r.last[uid] = now
+          r.input[uid] = {
+            forward: clamp(m.forward, -1, 1),
+            right: clamp(m.right, -1, 1),
+            yaw: clamp(m.yaw, -100, 100),
+            sprint: !!m.sprint,
+            brake: !!m.brake,
+            reverse: !!m.reverse,
+          }
+        }
+        break
+      case 'act':
+        if (
+          typeof m.key === 'string' &&
+          now - lastAction >= 12 &&
+          Number.isInteger(m.n) &&
+          m.n >= 0 &&
+          m.n <= 100
+        ) {
+          lastAction = now
+          action(g, p, m.key, m.n)
+        }
+        break
+      case 'chat':
+        if (typeof m.text === 'string' && m.text.trim()) {
+          g.messages.push({ name: p.name, text: m.text.trim().slice(0, 167) })
+          g.messages = g.messages.slice(-12)
+        }
+        break
+      case 'signal': {
+        const peer = r.clients.get(m.to)
+        if (peer && peer !== ws) send(peer, { from: uid, signal: m.signal })
+        break
+      }
+    }
+  })
+  ws.on('close', () => {
+    if (r && r.clients.get(uid) === ws) disconnect(r, r.g.players[uid])
+  })
+  ws.on('error', () => ws.terminate())
+})
+let frame = 0,
+  previous = performance.now(),
+  accumulator = 0
+setInterval(() => {
+  const now = performance.now()
+  accumulator += Math.min(0.25, (now - previous) / 1000)
+  previous = now
+  while (accumulator >= 1 / 30) {
+    frame++
+    accumulator -= 1 / 30
+    for (const [code, r] of rooms) {
+      if (!r.clients.size) {
+        if (Date.now() - r.empty > 3600000) rooms.delete(code)
+        continue
+      }
+      for (const id of r.clients.keys())
+        if (Date.now() - r.last[id] > 500) r.input[id] = { ...idle(), yaw: r.g.players[id].yaw }
+      step(r.g, r.input, 1 / 30)
+      if (frame % 300 === 0) save(r)
+      if (frame % 2 === 0) {
+        const msg = JSON.stringify({ state: r.g, host: r.host, tickMs })
+        for (const ws of r.clients.values())
+          if (ws.readyState === 1 && ws.bufferedAmount < 64000) ws.send(msg)
+      }
+    }
+  }
+  tickMs = tickMs * 0.92 + (performance.now() - now) * 0.08
+}, 10)
+server.listen(port, host, () => console.log('Paskutinis Reisas ready at http://' + host + ':' + port))

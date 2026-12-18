@@ -1,0 +1,247 @@
+import './style.css'
+import { makeScene } from './scene.ts'
+import { Link, Voice } from './net.ts'
+import { Sound } from './audio.ts'
+import { Playing } from './play.ts'
+import { UI, by } from './ui.ts'
+import { pref, save, tr } from './text.ts'
+import { clamp } from '../shared/route.ts'
+import { driving } from '../shared/game.ts'
+
+async function boot() {
+  if (location.search.includes('inspect')) {
+    await (await import('./inspect.ts')).inspect()
+    return
+  }
+  const net = new Link(),
+    audio = new Sound(),
+    voice = new Voice(net)
+  const ui = new UI(net, audio, voice)
+  const v = await makeScene(),
+    game = new Playing(v)
+  game.reset()
+  const held = new Set<string>(),
+    down = (k: string) => +held.has(k)
+  let input = 0,
+    last = 0,
+    fps = 0,
+    lastTime = 0,
+    frames = 0,
+    scale = pref.scale,
+    frameTime = 0,
+    wasPlaying = false,
+    hudTime = 0
+  const resize = () => {
+    scale = pref.scale
+    v.size(scale)
+  }
+  ui.onDisplay = resize
+  window.onresize = resize
+  resize()
+  const focused = () => !ui.panel && net.current?.phase === 'play'
+  const actions: Record<string, string> = {
+    KeyP: 'power',
+    KeyL: 'lights',
+    KeyO: 'doors',
+    KeyH: 'heat',
+    KeyK: 'wipers',
+    KeyF: 'lamp',
+    KeyQ: 'exit',
+    KeyG: 'ping',
+  }
+  function press(k: string) {
+    if (k === 'KeyE') ui.interact()
+    if (actions[k]) net.act(actions[k])
+    if (k === 'KeyV' && net.current?.players[net.id].inside) game.external = !game.external
+    if (k === 'KeyI') ui.show('inventory')
+    if (k === 'KeyM') ui.show('map')
+    if (k === 'KeyT' || k === 'Enter') ui.show('chat')
+    if (k === 'KeyB') void voice.toggle()
+    if (k === 'Escape' || k === 'Tab') ui.show('pause')
+  }
+  window.addEventListener('keydown', (e) => {
+    const k = e.code
+    if (k === 'F3') {
+      e.preventDefault()
+      pref.perf = !pref.perf
+      save()
+      return
+    }
+    if (e.repeat) return
+    if (ui.panel === 'chat') {
+      if (k === 'Enter') {
+        net.send({ type: 'chat', text: (by('chat') as HTMLInputElement).value })
+        ui.show('')
+      }
+      if (k === 'Escape') ui.show('')
+      return
+    }
+    if (ui.panel === 'home' && ['ArrowUp', 'ArrowDown', 'Enter'].includes(k)) {
+      e.preventDefault()
+      const opts = Array.from(document.querySelectorAll<HTMLButtonElement>('.mainNav button:enabled'))
+      const i = opts.findIndex((o) => o.classList.contains('active'))
+      if (k === 'Enter') opts[Math.max(i, 0)].click()
+      else {
+        opts[i]?.classList.remove('active')
+        opts[(i + (k === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length].classList.add('active')
+      }
+      return
+    }
+    if (ui.panel === 'puzzle' && /^Digit[1-4]$/.test(k)) {
+      net.act('digit', Number(k.at(-1)))
+      return
+    }
+    if (['create', 'join'].includes(ui.panel) && k === 'Enter') {
+      ui.cmd('connect')
+      return
+    }
+    if (ui.panel) {
+      if (
+        (['Escape', 'Tab'].includes(k) &&
+          !['home', 'lobby', 'won', 'lost', 'connecting'].includes(ui.panel)) ||
+        (ui.panel === 'inventory' && k === 'KeyI') ||
+        (ui.panel === 'map' && k === 'KeyM')
+      ) {
+        e.preventDefault()
+        ui.cmd('back')
+      }
+      return
+    }
+    if (!focused()) return
+    held.add(k)
+    e.preventDefault()
+    press(k)
+  })
+  window.onkeyup = (e) => held.delete(e.code)
+  window.onblur = () => held.clear()
+  let drag = false
+  by('ui').addEventListener('mousedown', (e) => {
+    if (!focused() || e.button !== 0) return
+    if (game.look) {
+      net.act(game.look)
+      return
+    }
+    drag = true
+    if (!document.pointerLockElement)
+      by('ui')
+        .requestPointerLock?.()
+        ?.catch(() => {})
+  })
+  window.onmouseup = () => {
+    drag = false
+  }
+  document.onmousemove = (e) => {
+    if (!focused() || (!document.pointerLockElement && !drag)) return
+    game.yaw -= e.movementX * pref.sensitivity
+    game.pitch = clamp(game.pitch - e.movementY * pref.sensitivity, -1.47, 1.44)
+  }
+  document.addEventListener('pointerlockchange', () => {
+    if (!document.pointerLockElement && focused()) {
+      held.clear()
+      ui.show('pause')
+    }
+  })
+  let pads: boolean[] = []
+  setInterval(() => {
+    if (!net.current) return
+    if (performance.now() - input > 1500) {
+      input = performance.now()
+      net.send({ type: 'echo', t: input })
+    }
+    const pad = navigator.getGamepads?.()[0]
+    const axis = (i: number) => (Math.abs(pad?.axes[i] || 0) > 0.16 ? pad!.axes[i] : 0)
+    if (!focused()) held.clear()
+    else {
+      game.yaw += (down('ArrowLeft') - down('ArrowRight') - axis(2)) * 0.069
+      game.pitch = clamp(
+        game.pitch + (down('ArrowUp') - down('ArrowDown') - axis(3)) * 0.055,
+        -1.47,
+        1.47,
+      )
+      if (Math.abs(game.yaw) > Math.PI * 2) game.yaw %= Math.PI * 2
+      if (pad)
+        pads = pad.buttons.map((b, i) => {
+          if (b.pressed && !pads[i]) press(['KeyE', 'KeyQ', 'KeyO', 'KeyV'][i])
+          return b.pressed
+        })
+    }
+    const g = net.current,
+      p = g.players[net.id]
+    if (!p || g.phase !== 'play' || !game.lastMode) return
+    net.send({
+      type: 'input',
+      forward: down('KeyW') - down('KeyS') - (focused() ? axis(1) : 0),
+      right: down('KeyD') - down('KeyA') + (focused() ? axis(0) : 0),
+      sprint: down('ShiftLeft'),
+      brake: down('Space') || !!ui.panel,
+      reverse: down('KeyR'),
+      yaw: game.yaw,
+    })
+  }, 1000 / 30)
+  v.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault()
+    location.reload()
+  })
+  let wasDriver = false
+  v.renderer.setAnimationLoop((now) => {
+    const dt = now - last
+    last = now
+    frameTime += 0.08 * (dt - frameTime)
+    const g = net.current
+    if (g && g.phase !== 'lobby' && g.players[net.id]) {
+      const model = net.sample(now),
+        p = model.players[net.id]
+      game.render(model, net.id)
+      wasPlaying = true
+      const driver = driving(g, p)
+      if (!wasDriver && driver && g.bus.assist !== pref.assist) net.act('assist')
+      wasDriver = driver
+      audio.update(g, net.id, game.yaw + (p.inside ? g.bus.yaw : 0), pref.volume)
+      if (now - hudTime > 84) {
+        ui.hud(g, g.players[net.id], game.look)
+        voice.update(g)
+        hudTime = now
+      }
+    } else {
+      if (wasPlaying) {
+        game.reset()
+        wasPlaying = false
+        wasDriver = false
+      }
+      v.menu(now / 1000)
+    }
+    frames++
+    if (now - lastTime > 1200) {
+      fps = Math.round((frames * 1000) / (now - lastTime))
+      lastTime = now
+      frames = 0
+      const info = v.renderer.info
+      if (pref.dynamic && now > 3600) {
+        const target = pref.quality === 0 ? 54 : 34
+        const next = clamp(
+          scale + (fps < target * 0.85 ? -0.065 : fps > target * 1.16 ? 0.025 : 0),
+          Math.min(0.5, pref.scale),
+          pref.scale,
+        )
+        if (Math.abs(next - scale) > 0.004) {
+          scale = next
+          v.size(scale)
+        }
+      }
+      const stats = [
+        fps + ' FPS   ' + frameTime.toFixed(1) + ' ms   ' + Math.round(scale * 100) + '%',
+        info.render.calls + ' draws   ' + info.render.triangles + ' tris',
+        info.memory.textures + ' tex   ' + Object.keys(g?.players || {}).length + ' crew',
+        net.latency + ' ms RTT   ' + net.tickMs.toFixed(2) + ' ms tick',
+      ].join('\n')
+      by('stats').textContent = pref.perf ? stats : ''
+      document.body.dataset.fps = String(fps)
+    }
+    document.body.dataset.ready = 'true'
+  })
+}
+boot().catch((e) => {
+  console.error(e)
+  by('ui').textContent =
+    tr('Could not load WebGL 2 or the vehicle. ', 'Nepavyko įkelti WebGL 2 arba modelio. ') + e.message
+})

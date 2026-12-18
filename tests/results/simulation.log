@@ -1,0 +1,17 @@
+npm notice run test
+npm notice run tsx --test tests/*.test.ts
+✔ inertia and manual pole reset, speed restriction, lamp counterplay and defeat (65.09024ms)
+✔ full solo trip with steering assist on branch 0 (53.960049ms)
+✔ full solo trip with steering assist on branch 1 (40.202627ms)
+✔ concurrent seat, moving aisle, distinct contact points and revival (2.29943ms)
+✔ walking diagonally into the left flank slides along a rotated body (1.41845ms)
+✔ unpowered line, overspeed and cold dynamics are authoritative (18.371115ms)
+✔ wrong pulse resets puzzle, duplicate inventory transfer cannot mint tools (1.675825ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 515.219804

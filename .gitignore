@@ -1,0 +1,5 @@
+node_modules/
+.tools/
+dist/
+*.blend1
+.saves/
