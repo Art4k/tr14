@@ -17,6 +17,14 @@ Playable shift. Server simulation, power, collector patterns, storage, rescue, t
 
 **Checks.** All seven [simulation tests](tests/results/simulation.log) passed, including a defeat, revival, braking at a dead section, collector loss, inventory limits and rotated collision regression. The [production build](tests/results/build.log) passed with a size warning. Brave used hardware ANGLE on the HD 630 for [the four-preset benchmark](PERFORMANCE.md). See [current limitations](KNOWN_ISSUES.md) for what still needs field testing and refinement.
 
+## 2026-12-19 · Network smoothing
+
+A two-player session showed heavy stutter. The client drew snapshots by arrival time with no buffer and did not predict its own movement. It now predicts walking and driving, interpolates on game time behind an adaptive delay and blends corrections. The server queues and acknowledges walking commands. All ten unit tests passed, including three new ones in tests/net.test.ts, as did the production build and the four-client protocol test. The VOICE=1 co-op browser run passed in Chrome on Windows with GPU flags. With SOFTWARE=1 that run failed on this machine at the first kit pickup, on both the previous and the new code. See [measurements](PERFORMANCE.md).
+
+## 2026-12-19 · Horn, cabin light and windscreen
+
+Three cab switches were added: horn, cabin light and windscreen heater. Snow and ice now build up on the front panes. The wipers clear only their arc and the heater melts the ice. Saves without the new fields load with defaults. Eleven unit tests, the build, the four-client protocol test and the VOICE=1 co-op browser run passed. Clean, snowed, wiped and frosted states were inspected in Chrome on Windows. Committed screenshots predate this change.
+
 ## Visual evidence
 - [Menu](screenshots/menu.jpg) · [Lobby](screenshots/lobby.jpg) · [Two workers](screenshots/cooperative.jpg) · [Front steps](screenshots/depot.jpg)
 - [Map](screenshots/map.jpg) · [Collector drums](screenshots/collectors.jpg) · [Cockpit](screenshots/cockpit.jpg) · [Moving passenger](screenshots/moving-passenger.jpg) · [Chase view](screenshots/chase.jpg)

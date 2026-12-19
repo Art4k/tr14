@@ -1,5 +1,11 @@
-import { dist, clamp } from '../shared/route.ts'
-import { position, type Game } from '../shared/game.ts'
+import { dist, clamp, type Point } from '../shared/route.ts'
+import { position, walk, type Game, type Player } from '../shared/game.ts'
+import { idle, vehicleStep, type Bus, type Input } from '../shared/vehicle.ts'
+const STEP = 1000 / 30
+const mix = (a: number, b: number, f: number) => a + (b - a) * f
+const turn = (a: number, b: number, f: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * f
+const mode = (g: Game, p: Player) => [p.inside, p.seat, g.bus.driver === p.id, p.down > 0].join()
+type Offset = { x: number; z: number; yaw: number }
 export class Link {
   ws?: WebSocket
   id = ''
@@ -10,11 +16,30 @@ export class Link {
   tickMs = 0
   retry = false
   current?: Game
-  previous?: Game
-  stamp = 0
   onChange = () => {}
   onError = (s: string) => {}
   onSignal = (id: string, data: any) => {}
+  // Server timeline. Seconds to subtract from the local clock to get a game time.
+  private buffer: Game[] = []
+  private arrivals: number[] = []
+  private trips: number[] = []
+  private behind = NaN // teammates and a bus someone else drives, shown slightly in the past
+  private ahead = NaN // the bus we drive, shown at the time our input will reach the server
+  private shown = 0
+  private last = 0
+  // Own movement
+  private seq = 0
+  private next = 0
+  private pending: { seq: number; input: Input }[] = []
+  private history: { t: number; input: Input }[] = []
+  private from?: Player
+  private to?: Player
+  // Corrections still being blended out, by player id or 'bus'
+  private offsets = new Map<string, Offset>()
+  // Milliseconds of interpolation delay currently in use.
+  get delay() {
+    return this.arrivals.length ? Math.round((this.behind - Math.min(...this.arrivals)) * 1000) : 0
+  }
   send(data: object) {
     if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(data))
   }
@@ -42,14 +67,15 @@ export class Link {
         localStorage.lastRoom = resume
       }
       if (m.state) {
-        this.previous = this.current
-        this.stamp = performance.now()
-        this.current = m.state
         this.host = m.host
         this.tickMs = m.tickMs
+        this.receive(m.state, m.ack?.[this.id] ?? 0, performance.now())
         this.onChange()
       }
-      if (m.echo) this.latency = Math.round(performance.now() - m.echo)
+      if (m.echo) {
+        this.trips = [...this.trips, performance.now() - m.echo].slice(-7)
+        this.latency = Math.round([...this.trips].sort((a, b) => a - b)[this.trips.length >> 1])
+      }
       if (m.signal) this.onSignal(m.from, m.signal)
     }
     ws.onclose = (e) => {
@@ -70,29 +96,185 @@ export class Link {
     const old = this.ws
     this.ws = undefined
     old?.close()
-    this.current = this.previous = undefined
+    this.current = undefined
     this.id = ''
     this.retry = false
+    this.seq = 0
+    this.pending = []
+    this.trips = []
+    this.rewind()
   }
-  // Delayed remote interpolation, bounded extrapolation of our own last step.
-  sample(now: number) {
+  private rewind() {
+    this.buffer = []
+    this.arrivals = []
+    this.history = []
+    this.offsets.clear()
+    this.from = this.to = undefined
+    this.behind = this.ahead = NaN
+    this.shown = 0
+  }
+  private receive(g: Game, ack: number, now: number) {
+    const old = this.current
+    if (!old || g.phase !== old.phase || g.time < old.time) this.rewind()
+    const before = this.buffer.length ? this.view(now) : undefined
+    this.current = g
+    this.buffer.push(g)
+    if (this.buffer.length > 40) this.buffer.shift()
+    this.arrivals.push(now / 1000 - g.time)
+    if (this.arrivals.length > 90) this.arrivals.shift()
+    if (g.phase !== 'play') return
+    if (Number.isNaN(this.behind)) this.tune(0)
+    this.reconcile(g, ack)
+    if (!before) return
+    // Whatever this snapshot changed about the present moment is blended in, not jumped to.
+    const after = this.view(now)
+    this.carry('bus', before.bus, after.bus, 7)
+    for (const [id, p] of Object.entries(after.players)) {
+      const q = before.players[id]
+      if (id === this.id) continue
+      if (q && q.inside === p.inside && q.seat === p.seat) this.carry(id, q, p, 3)
+      else this.offsets.delete(id)
+    }
+  }
+  private carry(id: string, a: Offset, b: Offset, limit: number) {
+    const o = this.offsets.get(id) ?? { x: 0, z: 0, yaw: 0 }
+    o.x += a.x - b.x
+    o.z += a.z - b.z
+    if (id === 'bus') o.yaw += turn(0, a.yaw - b.yaw, 1)
+    if (Math.hypot(o.x, o.z) > limit) this.offsets.delete(id)
+    else this.offsets.set(id, o)
+  }
+  // Replay the commands the server has not simulated yet on top of its answer.
+  private reconcile(g: Game, ack: number) {
+    const p = g.players[this.id]
+    if (!p) return
+    this.pending = this.pending.filter((o) => o.seq > ack)
+    const now = { ...p }
+    for (const o of this.pending) walk(g, now, o.input, STEP / 1000)
+    const { from, to } = this
+    if (!from || !to || mode(g, to) !== mode(g, now) || dist(to, now) > 3) {
+      this.from = this.to = now
+      this.offsets.delete(this.id)
+      return
+    }
+    const x = now.x - to.x,
+      z = now.z - to.z
+    this.from = { ...from, x: from.x + x, z: from.z + z, walk: from.walk + now.walk - to.walk }
+    this.to = now
+    const o = this.offsets.get(this.id) ?? { x: 0, z: 0, yaw: 0 }
+    this.offsets.set(this.id, { x: o.x - x, z: o.z - z, yaw: 0 })
+  }
+  // Issue fixed-step commands on a steady schedule, independent of the frame rate.
+  pump(now: number, read: () => Input) {
+    const g = this.current
+    if (!g || !this.to) return
+    if (now - this.next > 250) this.next = now
+    while (now >= this.next) {
+      this.next += STEP
+      const input = read()
+      // Nothing confirmed for a second: stand still and avoid a long rubber band.
+      if (this.pending.length > 30) input.forward = input.right = 0
+      this.seq++
+      this.send({ type: 'input', seq: this.seq, ...input })
+      this.pending.push({ seq: this.seq, input })
+      if (this.pending.length > 90) this.pending.shift()
+      this.history.push({ t: now / 1000 - this.ahead, input })
+      if (this.history.length > 60) this.history.shift()
+      this.from = this.to
+      this.to = { ...this.to! }
+      walk(g, this.to, input, STEP / 1000)
+    }
+  }
+  // Follow the observed jitter by running the two clocks slightly fast or slow.
+  private tune(dt: number) {
+    const sorted = [...this.arrivals].sort((a, b) => a - b),
+      best = sorted[0],
+      jitter = sorted[Math.floor((sorted.length - 1) * 0.95)] - best
+    const follow = (at: number, goal: number) =>
+      Math.abs(at - goal) < 0.5 ? at + clamp(goal - at, -0.08 * dt, 0.08 * dt) : goal
+    this.behind = follow(this.behind, best + clamp(jitter + 0.04, 0.06, 0.35))
+    this.ahead = follow(this.ahead, best - Math.min(this.latency / 1000, 0.4))
+  }
+  private predicted(g: Game, now: number) {
+    const b: Bus = { ...g.bus, poles: [...g.bus.poles] }
+    const until = Math.min(now / 1000 - this.ahead, g.time + 0.6)
+    for (let t = g.time; until - t > 1e-5; t += STEP / 1000) {
+      const input = this.history.findLast((h) => h.t <= t + STEP / 1000)?.input
+      vehicleStep(b, input ?? idle(), g.grid, Math.min(STEP / 1000, until - t), g.storm)
+    }
+    return b
+  }
+  private view(now: number) {
     const g = this.current!,
-      old = this.previous
-    if (!old || g.phase !== old.phase) return g
-    const a = clamp((now - this.stamp) / 66.667, 0, 1.35)
-    function smooth<P extends { x: number; z: number }>(x: P, y: P, f: number) {
-      if (!y || dist(x, y) > 3) return x
-      return { ...x, x: y.x + (x.x - y.x) * f, z: y.z + (x.z - y.z) * f }
+      list = this.buffer,
+      end = list[list.length - 1]
+    const time = Math.min(now / 1000 - this.behind, end.time + 0.2)
+    let i = list.findIndex((o) => o.time >= time)
+    if (i < 0) i = list.length - 1
+    const b = list[i],
+      a = list[Math.max(0, i - 1)],
+      span = b.time - a.time
+    // Positions may run a little past the newest snapshot. Everything else stops there.
+    const far = span > 0 ? Math.max(0, (time - a.time) / span) : 1,
+      f = Math.min(1, far)
+    const place = <P extends Point>(p: P, q: P, reach: number) =>
+      dist(p, q) > reach
+        ? { x: (f < 1 ? p : q).x, z: (f < 1 ? p : q).z }
+        : { x: mix(p.x, q.x, far), z: mix(p.z, q.z, far) }
+    let bus: Bus
+    if (g.bus.driver === this.id) bus = this.predicted(g, now)
+    else {
+      bus = { ...g.bus, ...place(a.bus, b.bus, 3 + 20 * span), yaw: turn(a.bus.yaw, b.bus.yaw, far) }
+      for (const k of ['v', 'steer', 'acc', 'open'] as const) bus[k] = mix(a.bus[k], b.bus[k], f)
+      bus.travel = mix(a.bus.travel, b.bus.travel, far)
     }
-    const bus = smooth(g.bus, old.bus, a)
-    bus.yaw = old.bus.yaw + (g.bus.yaw - old.bus.yaw) * a
-    const players = { ...g.players }
-    for (const [id, p] of Object.entries(players)) {
-      const q = old.players[id]
-      if (q?.inside === p.inside && q.seat === p.seat)
-        players[id] = smooth(p, q, id === this.id ? a + 0.65 : a)
+    const players: Record<string, Player> = {}
+    for (const [id, p] of Object.entries(g.players)) {
+      const from = a.players[id],
+        to = b.players[id]
+      if (id === this.id || !from || !to) players[id] = { ...p }
+      else {
+        const same = from.inside === to.inside && from.seat === to.seat
+        const { inside, seat } = f < 1 ? from : to
+        players[id] = {
+          ...p,
+          ...place(from, to, same ? 2 + 7 * span : -1),
+          yaw: turn(from.yaw, to.yaw, f),
+          walk: mix(from.walk, to.walk, f),
+          inside,
+          seat,
+        }
+      }
     }
-    return { ...g, players, bus }
+    const ghost = a.ghost && b.ghost && g.ghost ? place(a.ghost, b.ghost, 3) : g.ghost
+    return { ...g, time, bus, players, ghost }
+  }
+  // The state to draw: own movement predicted, everything else interpolated between snapshots.
+  sample(now: number): Game {
+    const g = this.current!
+    if (g.phase !== 'play' || !this.buffer.length) return g
+    const dt = clamp((now - this.last) / 1000, 0, 1)
+    this.last = now
+    this.tune(dt)
+    const out = this.view(now)
+    out.time = this.shown = Math.max(this.shown, out.time)
+    const me = out.players[this.id]
+    if (me && this.from && this.to) {
+      const f = clamp(1 - (this.next - now) / STEP, 0, 1)
+      for (const k of ['x', 'z', 'walk'] as const) me[k] = mix(this.from[k], this.to[k], f)
+    }
+    const fade = Math.exp(-dt / 0.12)
+    for (const [id, o] of this.offsets) {
+      o.x *= fade
+      o.z *= fade
+      o.yaw *= fade
+      const body = id === 'bus' ? out.bus : out.players[id]
+      if (!body) continue
+      body.x += o.x
+      body.z += o.z
+      body.yaw += o.yaw
+    }
+    return out
   }
 }
 export class Voice {

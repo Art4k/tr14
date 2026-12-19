@@ -105,11 +105,12 @@ export class Playing {
     bus.lod(0)
     bus.root.position.set(0, 0, 0)
     bus.root.rotation.set(0, 0, 0)
-    bus.pose(0, 0, 0, 0, 0, [true, true], 86)
+    bus.pose(0, 0, 0, 0, 0, { power: true, lights: true, cabin: true }, 86)
     bus.poles.forEach((f, i) => f(new V(i ? 0.31 : -0.31, 5.51, 6.27)))
     this.kit.visible = false
     this.torch.intensity = 0
     lights(true)
+    bus.screen(0, 0, true, false)
     city.update(0, 0, 2)
     this.lastMode = ''
     this.external = false
@@ -144,10 +145,11 @@ export class Playing {
       b.travel,
       b.steer,
       b.v,
-      [b.power, b.lights, b.heat, b.wipers, b.doors],
+      { ...b, horn: b.horn > 0 },
       b.battery,
     )
-    lights(b.lights)
+    lights(b.lights, b.cabin)
+    bus.screen(b.snow, b.frost, b.cabin, true)
     for (let i = 0; i < 2; i++) {
       const c = contact(b, i),
         tip = bus.root.worldToLocal(new V(c.x, c.y, c.z))

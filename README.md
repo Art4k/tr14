@@ -34,7 +34,8 @@ E | Context action, board, take or leave a seat, loot, revive or start a puzzle
 Q | Leave by the nearest door while standing next to it. Open first if closed
 F, I, M | Flashlight, inventory, route selection and stops
 1–4 | Enter the fictional symbol sequence
-P, O, H, L, K | Line switch, doors, heating, lights, wipers
+P, O, H, L, K | Line switch, doors, heating, headlights, wipers
+N, J, C | Cabin light, windscreen heater, horn
 W, S, A / D, Space | Accelerate, brake, steer, emergency brake
 R + W from rest | Reverse
 V | External view while aboard

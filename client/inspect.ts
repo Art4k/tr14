@@ -53,7 +53,7 @@ export async function inspect() {
     sun.intensity = dark ? 0.31 : 1.88
     fill.intensity = dark ? 0.28 : 1.41
     scene.environmentIntensity = dark ? 0.086 : 0.43
-    bus.pose(0, 0, 0, 0, 0, [dark, dark], 100)
+    bus.pose(0, 0, 0, 0, 0, { power: dark, lights: dark, cabin: dark }, 100)
     resize()
   }
   function resize() {

@@ -16,6 +16,8 @@ async function join(data) {
       c.host = m.host
       c.g = m.state
       c.tickMs = m.tickMs
+      c.ack = m.ack[c.id]
+      c.size = raw.length
     } else Object.assign(c, m)
   })
   c.send(data)
@@ -50,11 +52,18 @@ async function run() {
   act(first, 'interact')
   await delay(128)
   act(first, 'interact')
+  const bytes = first.ws._socket.bytesRead,
+    since = Date.now()
   for (let n = 0; n < 100; n++) {
-    for (const c of team) c.send({ type: 'input', forward: 0, right: 0, yaw: Math.sin(n * 0.1) })
+    for (const c of team)
+      c.send({ type: 'input', seq: n + 1, forward: 0, right: 0, yaw: Math.sin(n * 0.1) })
     if (n % 12 === 0) team.forEach((c) => act(c, 'lamp'))
     await delay(33)
   }
+  const rate = (first.ws._socket.bytesRead - bytes) / (Date.now() - since)
+  await delay(250)
+  assert(team.every((c) => c.ack === 100))
+  console.log('Snapshot', first.size, 'bytes as JSON,', rate.toFixed(1), 'kB/s on the wire')
   assert(team.every((c) => c.count > 39 && c.g.players[first.id].inside && c.g.picked))
   console.log(
     'Snapshots in four independent clients',

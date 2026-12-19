@@ -17,4 +17,19 @@ Start on Low with adaptive resolution on this GPU. Use F3 to see FPS, smoothed f
 
 The GLB uses Meshopt geometry compression. Static primitives are batched by material, trees and facades are instanced, nearby details are culled separately from the district, and the world is built on demand in 64 m sections. The section cache is retained across the bounded route. Snow is a single GPU point draw with an adjustable range. Shadows under the bus use a soft contact texture in gameplay. The inspection scene uses a shadow map. Mirror refresh frequency and particle counts scale with quality. A ring of reusable footprint meshes limits trail cost.
 
+## Network smoothness
+
+tests/wan.ts runs the real client link, command queue and simulation on a virtual clock with latency, jitter and stalls. The table compares the 2026-12-18 client with the 2026-12-19 rewrite. Stutter is the 99th percentile change of the drawn bus speed between consecutive 60 Hz frames. The bus travels at roughly 10 m/s. Response is the time from pressing forward to visible movement.
+
+Link, each way | Client | Driver stutter | Passenger stutter | Peak drawn bus speed | Walk response
+---|---|---:|---:|---:|---:
+1 ms, 2 ms jitter | old | 8.1 m/s | 8.3 m/s | 15 m/s | 20 ms
+1 ms, 2 ms jitter | new | 0.6 m/s | 0.4 m/s | 12 m/s | 20 ms
+25 ms, 15 ms jitter | old | 11.2 m/s | 10.4 m/s | 24 m/s | 120 ms
+25 ms, 15 ms jitter | new | 0.8 m/s | 0.3 m/s | 12 m/s | 20 ms
+50 ms, 40 ms jitter, 200 ms stalls | old | 32.4 m/s | 23.9 m/s | 128 m/s | 203 ms
+50 ms, 40 ms jitter, 200 ms stalls | new | 0.9 m/s | 0.8 m/s | 12 m/s | 20 ms
+
+With four idle players in the localhost protocol test a 2.2 kB snapshot costs 3.1 kB/s per client on the wire. Movement raises this figure. F3 shows the round trip and the interpolation buffer.
+
 Reproduce with `npm run build` then `sh tests/server-run.sh node tests/perf.mjs`. Prefix with ONLY=0, 1, 2 or 3 to select one preset. Use one browser test at a time for comparable measurements.

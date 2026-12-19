@@ -7,6 +7,7 @@ import { UI, by } from './ui.ts'
 import { pref, save, tr } from './text.ts'
 import { clamp } from '../shared/route.ts'
 import { driving } from '../shared/game.ts'
+import type { Input } from '../shared/vehicle.ts'
 
 async function boot() {
   if (location.search.includes('inspect')) {
@@ -45,6 +46,9 @@ async function boot() {
     KeyO: 'doors',
     KeyH: 'heat',
     KeyK: 'wipers',
+    KeyC: 'horn',
+    KeyN: 'cabin',
+    KeyJ: 'glass',
     KeyF: 'lamp',
     KeyQ: 'exit',
     KeyG: 'ping',
@@ -142,9 +146,25 @@ async function boot() {
     }
   })
   let pads: boolean[] = []
+  const read = (): Input => {
+    const pad = focused() ? navigator.getGamepads?.()[0] : null
+    const axis = (i: number) => (Math.abs(pad?.axes[i] || 0) > 0.16 ? pad!.axes[i] : 0)
+    return {
+      forward: clamp(down('KeyW') - down('KeyS') - axis(1), -1, 1),
+      right: clamp(down('KeyD') - down('KeyA') + axis(0), -1, 1),
+      sprint: !!down('ShiftLeft'),
+      brake: !!down('Space') || !!ui.panel,
+      reverse: !!down('KeyR'),
+      yaw: game.yaw,
+    }
+  }
+  // Called every frame, and by a timer so a slow or hidden page keeps reporting.
+  const pump = () => {
+    if (net.current?.phase === 'play' && game.lastMode) net.pump(performance.now(), read)
+  }
   setInterval(() => {
     if (!net.current) return
-    if (performance.now() - input > 1500) {
+    if (performance.now() - input > 500) {
       input = performance.now()
       net.send({ type: 'echo', t: input })
     }
@@ -165,18 +185,7 @@ async function boot() {
           return b.pressed
         })
     }
-    const g = net.current,
-      p = g.players[net.id]
-    if (!p || g.phase !== 'play' || !game.lastMode) return
-    net.send({
-      type: 'input',
-      forward: down('KeyW') - down('KeyS') - (focused() ? axis(1) : 0),
-      right: down('KeyD') - down('KeyA') + (focused() ? axis(0) : 0),
-      sprint: down('ShiftLeft'),
-      brake: down('Space') || !!ui.panel,
-      reverse: down('KeyR'),
-      yaw: game.yaw,
-    })
+    pump()
   }, 1000 / 30)
   v.renderer.domElement.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
@@ -189,7 +198,8 @@ async function boot() {
     frameTime += 0.08 * (dt - frameTime)
     const g = net.current
     if (g && g.phase !== 'lobby' && g.players[net.id]) {
-      const model = net.sample(now),
+      pump()
+      const model = net.sample(performance.now()),
         p = model.players[net.id]
       game.render(model, net.id)
       wasPlaying = true
@@ -232,7 +242,7 @@ async function boot() {
         fps + ' FPS   ' + frameTime.toFixed(1) + ' ms   ' + Math.round(scale * 100) + '%',
         info.render.calls + ' draws   ' + info.render.triangles + ' tris',
         info.memory.textures + ' tex   ' + Object.keys(g?.players || {}).length + ' crew',
-        net.latency + ' ms RTT   ' + net.tickMs.toFixed(2) + ' ms tick',
+        net.latency + ' ms RTT   ' + net.delay + ' ms buffer   ' + net.tickMs.toFixed(2) + ' ms tick',
       ].join('\n')
       by('stats').textContent = pref.perf ? stats : ''
       document.body.dataset.fps = String(fps)

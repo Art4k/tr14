@@ -13,8 +13,13 @@ export const newBus = () => ({
   doors: true,
   open: 1,
   lights: false,
+  cabin: false,
   heat: false,
   wipers: false,
+  glass: false, // windscreen heater
+  snow: 0, // loose snow on the windscreen, 0 to 1
+  frost: 0, // ice on the windscreen, 0 to 1
+  horn: 0, // seconds left to sound
   power: false,
   poles: [false, false],
   battery: 86,
@@ -123,11 +128,27 @@ export function vehicleStep(b: Bus, h: Input, grid: boolean[], dt: number, storm
   }
   b.battery = clamp(
     b.battery +
-      dt * (active ? 0.51 : -((b.lights ? 0.12 : 0) + (b.heat ? 0.27 : 0) + (b.wipers ? 0.03 : 0))),
+      dt *
+        (active
+          ? 0.51
+          : -(
+              (b.lights ? 0.09 : 0) +
+              (b.cabin ? 0.03 : 0) +
+              (b.heat ? 0.27 : 0) +
+              (b.glass ? 0.18 : 0) +
+              (b.wipers ? 0.03 : 0)
+            )),
     0,
     100,
   )
-  if (b.battery <= 0 && !active) b.lights = b.heat = b.wipers = false
+  if (b.battery <= 0 && !active) b.lights = b.cabin = b.heat = b.glass = b.wipers = false
+  b.horn = Math.max(0, b.horn - dt)
+  b.snow = clamp(b.snow + dt * (b.wipers ? -0.7 : 0.012 + storm * 0.05), 0, 1)
+  b.frost = clamp(
+    b.frost + dt * (b.glass ? -0.07 : (0.004 + storm * 0.01) * (b.warm > 10 ? 0.4 : 1)),
+    0,
+    1,
+  )
   b.warm +=
     ((b.heat ? (b.doors ? 2 : 23) : b.doors ? -23 : -7) - b.warm) * dt * (b.doors ? 0.041 : 0.022)
 }

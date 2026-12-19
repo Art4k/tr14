@@ -38,7 +38,10 @@ const terms: Record<string, string[]> = {
   evacuate: ['Evacuate', 'Evakuotis'],
   power: ['Line switch', 'Tinklas'],
   heat: ['Heating', 'Šildymas'],
-  lights: ['Lights', 'Šviesos'],
+  lights: ['Headlights', 'Žibintai'],
+  cabin: ['Cabin light', 'Salono šviesa'],
+  glass: ['Windscreen heater', 'Stiklo šildymas'],
+  horn: ['Horn', 'Signalas'],
   wipers: ['Wipers', 'Valytuvai'],
   doors: ['Doors', 'Durys'],
   cell: ['Battery', 'Baterija'],
@@ -115,6 +118,10 @@ export function objective(g: Game, p: Player) {
       return tr('Brake [S] · stop in ', 'Stabdykite [S] · už ') + Math.round(distance) + ' m'
     if (Math.abs(distance) < 29 && Math.abs(b.v) < 0.1)
       return tr('Stand [E] · open [O] · leave [Q]', 'Atsistoti [E] · durys [O] · išlipti [Q]')
+    if (b.frost > 0.45 && !b.glass)
+      return tr('Windscreen iced over · heat it [J]', 'Stiklas apšalo · įjunkite jo šildymą [J]')
+    if (b.snow > 0.45 && !b.wipers)
+      return tr('Snow on the windscreen · wipers [K]', 'Stiklas užsnigtas · įjunkite valytuvus [K]')
   }
   if (k === 'grid1' || k === 'grid2')
     return (

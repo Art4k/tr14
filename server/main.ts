@@ -4,8 +4,9 @@ import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync } from '
 import { WebSocketServer, WebSocket } from 'ws'
 import sirv from 'sirv'
 import { action, fresh, newPlayer, step, type Game, type Player } from '../shared/game.ts'
-import { idle, type Input } from '../shared/vehicle.ts'
+import { idle, newBus, type Input } from '../shared/vehicle.ts'
 import { clamp } from '../shared/route.ts'
+import { Inbox, pack } from './inbox.ts'
 
 const port = Number(process.env.PORT || 1615),
   host = process.env.HOST || '127.0.0.1'
@@ -42,7 +43,12 @@ server.on('request', (req, res) =>
     res.end()
   }),
 )
-const sockets = new WebSocketServer({ noServer: true, maxPayload: 16384 })
+const sockets = new WebSocketServer({
+  noServer: true,
+  maxPayload: 16384,
+  // Consecutive snapshots are nearly identical, so a shared window shrinks them to one small packet.
+  perMessageDeflate: { threshold: 256, zlibDeflateOptions: { level: 1 } },
+})
 server.on('upgrade', (req, sock, head) => {
   if (req.url !== '/room') return
   if (
@@ -62,6 +68,8 @@ type Room = {
   tokens: Record<string, string>
   clients: Map<string, WebSocket>
   input: Record<string, Input>
+  inbox: Record<string, Inbox>
+  sent: number
   last: Record<string, number>
   empty: number
 }
@@ -89,6 +97,8 @@ function room(solo: boolean, c: string) {
     host: '',
     tokens: {},
     input: {},
+    inbox: {},
+    sent: 0,
     clients: new Map(),
     last: {},
     empty: Date.now(),
@@ -99,6 +109,7 @@ function room(solo: boolean, c: string) {
 function reset(r: Room) {
   const old = r.g.players
   r.g = fresh()
+  for (const box of Object.values(r.inbox)) box.clear()
   for (const [i, p] of Object.values(old).entries()) {
     if (p.online) {
       const q = (r.g.players[p.id] = newPlayer(p.id, p.name, i))
@@ -110,6 +121,7 @@ function reset(r: Room) {
 }
 function disconnect(r: Room, p: Player) {
   r.clients.delete(p.id)
+  delete r.inbox[p.id]
   r.empty = Date.now()
   p.online = false
   p.ready = false
@@ -168,6 +180,8 @@ sockets.on('connection', (ws) => {
           try {
             const data = JSON.parse(readFileSync(file(c), 'utf-8'))
             if (!data.g?.players || !data.tokens || data.code !== c) return error('missing')
+            // Saves from before a control was added lack its field.
+            data.g.bus = { ...newBus(), ...data.g.bus }
             r = Object.assign(room(true, c), data) as Room
           } catch {
             return error('missing')
@@ -190,6 +204,7 @@ sockets.on('connection', (ws) => {
       }
       if (!r.clients.size) r.host = uid
       r.clients.set(uid, ws)
+      r.inbox[uid] = new Inbox()
       r.g.players[uid].online = true
       r.input[uid] = { ...idle(), yaw: r.g.players[uid].yaw }
       if (r.solo && r.g.phase === 'lobby') reset(r)
@@ -234,6 +249,7 @@ sockets.on('connection', (ws) => {
             brake: !!m.brake,
             reverse: !!m.reverse,
           }
+          r.inbox[uid]?.push(m.seq, r.input[uid])
         }
         break
       case 'act':
@@ -281,16 +297,27 @@ setInterval(() => {
         if (Date.now() - r.empty > 3600000) rooms.delete(code)
         continue
       }
-      for (const id of r.clients.keys())
-        if (Date.now() - r.last[id] > 500) r.input[id] = { ...idle(), yaw: r.g.players[id].yaw }
-      step(r.g, r.input, 1 / 30)
-      if (frame % 300 === 0) save(r)
-      if (frame % 2 === 0) {
-        const msg = JSON.stringify({ state: r.g, host: r.host, tickMs })
-        for (const ws of r.clients.values())
-          if (ws.readyState === 1 && ws.bufferedAmount < 64000) ws.send(msg)
+      const moves: Record<string, Input[]> = {}
+      for (const id of r.clients.keys()) {
+        moves[id] = r.inbox[id].take()
+        if (Date.now() - r.last[id] > 500) {
+          r.input[id] = { ...idle(), yaw: r.g.players[id].yaw }
+          if (!moves[id].length) moves[id].push(r.input[id])
+        }
       }
+      step(r.g, r.input, 1 / 30, moves)
+      if (frame % 300 === 0) save(r)
     }
+  }
+  // Once per wake-up, so a late timer does not emit a stale snapshot just ahead of a fresh one.
+  for (const r of rooms.values()) {
+    if (!r.clients.size || frame - r.sent < (r.g.phase === 'play' ? 1 : 2)) continue
+    r.sent = frame
+    const ack = Object.fromEntries(Object.entries(r.inbox).map(([id, box]) => [id, box.ack]))
+    const msg = pack({ state: r.g, host: r.host, tickMs, ack })
+    // Skip a congested socket. A fresh state later beats a backlog of old ones.
+    for (const ws of r.clients.values())
+      if (ws.readyState === 1 && ws.bufferedAmount < 16000) ws.send(msg)
   }
   tickMs = tickMs * 0.92 + (performance.now() - now) * 0.08
 }, 10)

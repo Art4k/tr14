@@ -4,6 +4,18 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { canvas, plane, sign, grit, beam, V, fade } from './art.ts'
 export const pi = Math.PI
+// Cab switches. The wheel separates the pair on the left from the main row.
+const switches = [
+  ['power', 'TINKLAS', -0.39],
+  ['lights', 'ŽIBINTAI', -0.298],
+  ['cabin', 'SALONAS', -0.206],
+  ['heat', 'ŠILUMA', -0.114],
+  ['wipers', 'VALYT.', -0.022],
+  ['doors', 'DURYS', 0.07],
+  ['horn', 'SIGNALAS', -1.1],
+  ['glass', 'STIKLAS', -0.995],
+] as const
+type States = Partial<Record<(typeof switches)[number][0], boolean>>
 const plate = canvas(512, 128, (g) => {
   g.fillStyle = '#e7e4dc'
   g.fillRect(0, 0, 512, 128)
@@ -160,27 +172,92 @@ export async function vehicle() {
     p.add(n)
     needles.push(p)
   })
-  const controls = ['power', 'lights', 'heat', 'wipers', 'doors'].map((action, i) => {
+  const controls = switches.map(([action, text, x]) => {
     const cap = new T.Mesh(
       new T.CylinderGeometry(0.028, 0.029, 0.03, 16),
-      new T.MeshStandardMaterial({ color: i === 4 ? 0x9a2316 : 0x326e57 }),
+      new T.MeshStandardMaterial({ color: action === 'doors' ? 0x9a2316 : 0x326e57 }),
     )
-    cap.position.set(-0.429 + i * 0.118, 1.52, -5.051)
+    cap.position.set(x, 1.52, -5.051)
     cap.userData.action = action
     root.add(cap)
     plane(
       root,
-      sign(['TINKLAS', 'ŠVIESOS', 'ŠILUMA', 'VALYT.', 'DURYS'][i], '#2b2d2e', '#fff', 3.2),
+      sign(text, '#2b2d2e', '#fff', 3.2),
       cap.position.x,
       1.51,
       -5.003,
-      0.104,
-      0.029,
+      0.084,
+      0.027,
       0,
       0.64,
     ).rotation.x = -pi / 2
     return cap
   })
+  // Snow and ice on the two raked front panes. The wipers only reach the area their blades sweep.
+  const ice = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    uniforms: { snow: { value: 0 }, frost: { value: 0 }, light: { value: 0 } },
+    vertexShader: `
+ attribute float pane;
+ varying vec3 at;
+ varying vec2 coord;
+ void main(){
+ coord=uv;
+ at=vec3(position.xy,pane);
+ gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+ }`,
+    fragmentShader: `
+ uniform float snow, frost, light;
+ varying vec3 at;
+ varying vec2 coord;
+ float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+ float noise(vec2 p){
+ vec2 i=floor(p),f=fract(p);
+ f=f*f*(3.-2.*f);
+ return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
+ }
+ void main(){
+ // Blade path: a vertical blade carried by a .634 m parallel arm.
+ float u=at.x-at.z*.528;
+ float y=at.y-1.467-sqrt(max(0.,.402-u*u));
+ float swept=smoothstep(-.385,-.36,u)*(1.-smoothstep(.39,.415,u))
+ *smoothstep(-.335,-.31,y)*(1.-smoothstep(.335,.36,y));
+ float fine=noise(at.xy*95.),grain=noise(at.xy*21.)*.6+noise(at.xy*47.)*.4;
+ float level=mix(max(snow,.3),snow,swept);
+ float flakes=smoothstep(1.-level,1.25-level,grain*.75+fine*.25)*min(1.,level*3.);
+ vec2 e=min(coord,1.-coord)*vec2(1.02,1.35);
+ float edge=min(min(e.x,e.y)/.5,1.);
+ float ferns=noise(at.xy*vec2(13.,9.)+noise(at.xy*34.)*2.6);
+ float rime=smoothstep(0.,.45,frost*1.75-edge*.8-ferns*.5)*(.8+.2*fine);
+ float a=max(flakes*.86,rime*.93);
+ vec3 c=mix(vec3(.5,.59,.68),vec3(.72,.77,.8),fine)*(.085+.13*light);
+ gl_FragColor=vec4(c,a);
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
+ }`,
+  })
+  const panes = [-1, 1].map((s) => {
+    const geo = new T.PlaneGeometry(1.03, 1.35),
+      at = geo.getAttribute('position')
+    for (let i = 0; i < at.count; i++) {
+      const y = at.getY(i)
+      at.setXYZ(i, at.getX(i) + s * 0.542, y + 2.239, -5.52 + y * 0.061)
+    }
+    geo.setAttribute('pane', new T.Float32BufferAttribute([s, s, s, s], 1))
+    const m = new T.Mesh(geo, ice)
+    m.renderOrder = 1
+    m.visible = false
+    root.add(m)
+    return m
+  })
+  function screen(snow: number, frost: number, cabin: boolean, visible: boolean) {
+    panes.forEach((m) => (m.visible = visible))
+    ice.uniforms.snow.value = snow
+    ice.uniforms.frost.value = frost
+    ice.uniforms.light.value = +cabin
+  }
   const shadow = new T.Mesh(
     new T.PlaneGeometry(6.7, 20.56),
     new T.MeshBasicMaterial({
@@ -261,7 +338,7 @@ export async function vehicle() {
     roll: number,
     steer: number,
     speed: number,
-    states: boolean[],
+    states: States,
     battery: number,
   ) {
     for (const s of [-1, 1]) {
@@ -291,15 +368,21 @@ export async function vehicle() {
         (p.rotation.z =
           2.31 -
           4.62 *
-            (i === 2 ? speed * 0.045 : i === 0 ? battery / 100 : states[0] ? 0.47 + i * 0.023 : 0.08)),
+            (i === 2
+              ? speed * 0.045
+              : i === 0
+                ? battery / 100
+                : states.power
+                  ? 0.47 + i * 0.023
+                  : 0.08)),
     )
-    controls.forEach((o, i) => o.material.emissive.setHex(states[i] ? 0xff9f3c : 0x290900))
-    mats.Lens.emissive.setHex(states[1] ? 0xffe4ad : 0x000000)
+    controls.forEach((o, i) => o.material.emissive.setHex(states[switches[i][0]] ? 0xff9f3c : 0x290900))
+    mats.Lens.emissive.setHex(states.lights ? 0xffe4ad : 0x000000)
     mats.Lens.emissiveIntensity = 3
-    mats.Tube.emissive.setHex(states[1] ? 0xfff3d9 : 0x000000)
-    mats.Stop.emissive.setHex(states[0] ? 0x9b1104 : 0)
+    mats.Tube.emissive.setHex(states.cabin ? 0xfff3d9 : 0x000000)
+    mats.Stop.emissive.setHex(states.power ? 0x9b1104 : 0)
   }
   poles.forEach((p, i) => p(new V(i ? 0.31 : -0.31, 5.53, 6.42)))
-  pose(0, 0, 0, 0, 0, [false, false], 100)
-  return { root, pose, poles, controls, mats, lod }
+  pose(0, 0, 0, 0, 0, {}, 100)
+  return { root, pose, screen, poles, controls, mats, lod }
 }

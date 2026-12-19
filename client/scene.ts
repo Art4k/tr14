@@ -28,10 +28,10 @@ export async function makeScene() {
     glow(bus.root, d * 0.712, 0.81, -5.733, 0.73, 0xffe6c6, 0.89),
     glow(bus.root, d * 0.983, 3.051, -5.64, 0.52, 0xffaa51, 0.72),
   ])
-  function lights(on: boolean) {
+  function lights(on: boolean, cabin = on) {
     head.intensity = on ? 590 : 0
-    inside.intensity = on ? 13 : 1.75
-    inside.color.setHex(on ? 0xfff1de : 0xff2b10)
+    inside.intensity = cabin ? 13 : 1.75
+    inside.color.setHex(cabin ? 0xfff1de : 0xff2b10)
     bulbs.forEach((o) => (o.visible = on))
   }
   function size(scale: number) {
@@ -42,7 +42,7 @@ export async function makeScene() {
   }
   size(0.84)
   city.update(0, 0, 2)
-  bus.pose(0, 0, 0, 0, 0, [true, true], 100)
+  bus.pose(0, 0, 0, 0, 0, { power: true, lights: true, cabin: true }, 100)
   function menu(t: number) {
     camera.position.set(-7.3 + 0.46 * Math.sin(t * 0.095), 1.39, -12.1)
     camera.lookAt(new V(2.77, 2.14, -2.6))

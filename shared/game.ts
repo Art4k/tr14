@@ -229,9 +229,13 @@ export function action(g: Game, p: Player, a: string, n = 0) {
   if (
     p.inside &&
     (driving(g, p) || p.z < -3.09) &&
-    ['power', 'lights', 'heat', 'wipers', 'assist'].includes(a)
+    ['power', 'lights', 'cabin', 'heat', 'wipers', 'glass', 'assist', 'horn'].includes(a)
   ) {
-    const k = a as 'power' | 'lights' | 'heat' | 'wipers' | 'assist'
+    if (a === 'horn') {
+      if (b.horn < 0.15 && b.battery > 0) b.horn = 0.7
+      return
+    }
+    const k = a as 'power' | 'lights' | 'cabin' | 'heat' | 'wipers' | 'glass' | 'assist'
     b[k] = !b[k]
     return
   }
@@ -353,7 +357,7 @@ function allowed(g: Game, x: number, z: number) {
   }
   return true
 }
-function walk(g: Game, p: Player, h: Input, dt: number) {
+export function walk(g: Game, p: Player, h: Input, dt: number) {
   if (p.puzzle || p.down) return
   if (h.yaw !== undefined) p.yaw = h.yaw
   if (driving(g, p) || p.seat >= 0) return
@@ -382,7 +386,13 @@ function walk(g: Game, p: Player, h: Input, dt: number) {
   }
   p.walk += m * v
 }
-export function step(g: Game, inputs: Record<string, Input>, dt: number) {
+// moves lists the walking commands to consume this tick. Without it the held input applies once.
+export function step(
+  g: Game,
+  inputs: Record<string, Input>,
+  dt: number,
+  moves?: Record<string, Input[]>,
+) {
   const team = Object.values(g.players).filter((p) => p.online)
   if (g.phase !== 'play' || !team.length) return
   g.time += dt
@@ -390,7 +400,7 @@ export function step(g: Game, inputs: Record<string, Input>, dt: number) {
   vehicleStep(b, inputs[b.driver] ?? idle(), g.grid, dt, g.storm)
   director(g, team, dt)
   for (const p of team) {
-    walk(g, p, inputs[p.id] ?? idle(), dt)
+    for (const h of moves ? (moves[p.id] ?? []) : [inputs[p.id] ?? idle()]) walk(g, p, h, dt)
     const exposed = !p.inside && nearby(g, p) < 0
     if (p.lamp) {
       p.charge = Math.max(0, p.charge - dt * 0.24)
