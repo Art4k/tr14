@@ -105,6 +105,8 @@ Tinklą galima įjungti tik paėmus dėžę.
 - Kai stiklas užsninga arba apšąla, vairuotojas gauna užuominą ekrane.
 - Vaizdas iš išorės [V] stiklą apeina.
 
+Pirmą kartą per pamainą pajudėjus visa įgula išgirsta išvykimo garsą (`public/departure.wav`).
+
 ### Kas gali sugesti
 
 - **Iešmas greičiau nei 40 km/h:** nukrenta vienas ūsas ir 3 s dingsta srovė.

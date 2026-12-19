@@ -11,6 +11,11 @@ export class Sound {
   tracks: Record<string, { g: GainNode; o: OscillatorNode | BiquadFilterNode }> = {}
   last?: Game
   stride = 0
+  // The clip for the first time 1615 moves in a shift.
+  clip?: AudioBuffer
+  playing?: AudioBufferSourceNode
+  departed?: boolean
+  clock = 0
   volume = 0.64
   begin() {
     if (this.c) {
@@ -29,6 +34,11 @@ export class Sound {
     this.source.refDistance = 4
     this.source.rolloffFactor = 1.35
     this.source.connect(f)
+    fetch('/departure.wav')
+      .then((r) => r.arrayBuffer())
+      .then((data) => c.decodeAudioData(data))
+      .then((clip) => (this.clip = clip))
+      .catch((e) => console.warn('departure.wav', e))
     this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate)
     const data = this.noise.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
@@ -62,6 +72,31 @@ export class Sound {
       g.connect(name === 'wind' ? f : ['hum', 'breath'].includes(name) ? main : this.source)
       this.tracks[name] = { g, o }
     }
+  }
+  // True once per shift. Someone who joins a bus already under way does not hear it late.
+  departs(g: Game) {
+    const moved = Math.abs(g.bus.travel) > 0.05
+    if (g.time < this.clock) {
+      this.departed = false
+      this.silence()
+    }
+    this.clock = g.time
+    const first = this.departed === false && moved
+    this.departed = this.departed || moved
+    return first
+  }
+  silence() {
+    this.playing?.stop()
+    this.playing = undefined
+  }
+  // Straight to the master bus, so the whole crew hears it wherever they stand.
+  depart() {
+    if (!this.c || !this.clip) return
+    this.silence()
+    const n = (this.playing = this.c.createBufferSource())
+    n.buffer = this.clip
+    n.connect(this.master)
+    n.start()
   }
   // A two-tone electric horn, held for as long as the simulation sounds it.
   honk() {
@@ -115,6 +150,7 @@ export class Sound {
   }
   update(g: Game, id: string, yaw: number, volume: number) {
     if (!this.c) return
+    if (this.departs(g)) this.depart()
     const c = this.c,
       t = c.currentTime,
       p = g.players[id],
@@ -187,6 +223,9 @@ export class Sound {
   }
   stop() {
     this.master?.gain.setTargetAtTime(0, this.c!.currentTime, 0.05)
+    this.silence()
+    this.departed = undefined
+    this.clock = 0
     this.last = undefined
     this.stride = 0
   }
