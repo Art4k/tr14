@@ -72,7 +72,7 @@ Veikia ir žaidimų pultas: lazdelės, veiksmas, išlipimas, durys ir kamera. Ki
 
 ### Mygtukai
 
-Aštuoni mygtukai yra prietaisų skydelyje: penki apvalūs dešinėje vairo pusėje, o signalas, salono šviesa ir stiklo šildymas – klavišai kairėje. Vairuotojas gali nusitaikyti į mygtuką ir spustelėti pele arba naudoti klavišą.
+Aštuoni mygtukai yra prietaisų skydelyje: penki apvalūs dešinėje vairo pusėje, o signalas, salono šviesa ir stiklo šildymas – klavišai kairėje. Vairuotojas ir bet kas, stovintis priekyje, gali nusitaikyti į mygtuką ir spustelėti pele arba naudoti klavišą.
 
 | Mygtukas | Klavišas | Ką daro | Kas gali valdyti |
 |---|---|---|---|
@@ -90,10 +90,11 @@ Tinklą galima įjungti tik paėmus dėžę.
 ### Važiavimas
 
 - Traukai reikia: vairuotojo, srovės, abiejų ūsų, uždarytų durų, pasirinktos linijos ir nesugedusio troleibuso.
-- Didžiausias greitis apie 64 km/h, atbulomis apie 13 km/h.
+- Didžiausias greitis 50 km/h, atbulomis apie 10 km/h. Iki 25 km/h įsibėgėjama per maždaug 9 s.
 - Vairavimo pagalba įjungta iš karto. Ją galima išjungti nustatymuose.
 - Ledas ir pūga prailgina stabdymą.
 - Keleiviai gali vaikščioti salone važiuojant, bet išlipti gali tik sustojus.
+- Į kabiną patenkama pro tarpą prie priekinių durų. Šalia vairuotojo telpa visa įgula.
 - Salone yra 16 sėdimų vietų. Atsisėdimas jokios naudos neduoda.
 
 ### Priekinis stiklas
@@ -109,6 +110,7 @@ Tinklą galima įjungti tik paėmus dėžę.
 - **Iešmas greičiau nei 40 km/h:** nukrenta vienas ūsas ir 3 s dingsta srovė.
 - **Per didelis nuokrypis nuo laidų** (apie 2,6 m): nukrenta ūsas. Reikia sustoti ir sulygiuoti iš naujo.
 - **Kelio kraštas** (apie 4,5 m): troleibusas staiga sustoja, korpusas nukenčia pagal greitį. Iš 36 km/h netenkama apie 16 %.
+- **Stovinti mašina ar kita kliūtis:** troleibusas sustoja, korpusas nukenčia taip pat kaip nuo kelio krašto. Dažniausiai nukrenta ir ūsas.
 - **Gedimas ties 1408 m** įvyksta visada, vieną kartą. Reikia įrankių ir dalių.
 - **Korpusą** iki 100 % sutaiso dalys, panaudotos salone turint įrankius.
 
@@ -128,9 +130,15 @@ Tinklą galima įjungti tik paėmus dėžę.
 - **Žibintuvėlio** baterijos užtenka maždaug 7 minutėms.
 - **Gaivinimas.** Prieiti ir spausti E. Su vaistinėle grįžta 80 sveikatos, be jos 33.
 
+### Kliūtys
+
+Pro pastatus, garažus, sienas, mašinas, medžius, stulpus, tvoras ir stotelių suolus pereiti negalima. Žaidėjas slysta palei jų kraštą.
+
 ### Daiktai
 
 Kuprinėje telpa 8 daiktai, troleibuso spintelėje 28. Spintelė yra prie vidurinių durų. Joje iš pradžių yra baterija, arbata, vaistinėlė, saugiklis, dalys ir įrankiai.
+
+Kiekvienas daiktas turi savo ikoną. Ji rodoma kuprinėje, spintelėje ir ekrano apačioje dešinėje, kur matosi viskas, ką neši. Ieškant atsargų iš anksto matosi, koks daiktas bus paimtas.
 
 | Daiktas | Poveikis |
 |---|---|
@@ -188,7 +196,8 @@ Priartėjusi ji greičiau šaldo. Padeda žibintuvėlis, kitas žaidėjas, pasta
 - **Depo raktas.** Niekur nenaudojamas.
 - **Vaistinėlė Saulėtekio slėptuvėje.** Nepaimama, nes ten E visada reiškia evakuaciją.
 - **Antras išgelbėtasis.** Neduoda jokios naudos reiso metu.
-- **Išgelbėti žmonės ir gatvės automobiliai.** Tik vaizdas, automobiliai nejuda ir susidūrimų su jais nėra.
+- **Išgelbėti žmonės.** Tik vaizdas.
+- **Gatvės automobiliai.** Niekur nevažiuoja. Jie stovi vietoje, bet į juos galima atsitrenkti.
 
 ## Kaip pridėti troleibuso mygtuką
 

@@ -12,6 +12,7 @@ import {
   line,
   type Point,
 } from './route.ts'
+import { aboard, blocked, near, slide } from './obstacles.ts'
 import { newBus, vehicleStep, idle, live, type Input } from './vehicle.ts'
 export const stock = [
   'cell',
@@ -86,6 +87,9 @@ export const fresh = () => ({
 export type Game = ReturnType<typeof fresh>
 export const position = (g: Game, p: Player) => (p.inside ? world(g.bus, p.x, p.z) : p)
 export const driving = (g: Game, p: Player) => g.bus.driver === p.id
+// Anyone standing at the front can reach the switches, not only the driver.
+export const atControls = (g: Game, p: Player) =>
+  driving(g, p) || (p.inside && p.seat < 0 && !p.down && p.z < -3.09)
 export const branch = (g: Game) => Math.max(0, g.bus.branch)
 export const nearby = (g: Game, p: Player) => hut(position(g, p), branch(g))
 export const atStop = (g: Game) => sites.findIndex((o) => Math.abs(o.s + g.bus.z) < 29)
@@ -227,8 +231,7 @@ export function action(g: Game, p: Player, a: string, n = 0) {
     return
   }
   if (
-    p.inside &&
-    (driving(g, p) || p.z < -3.09) &&
+    atControls(g, p) &&
     ['power', 'lights', 'cabin', 'heat', 'wipers', 'glass', 'assist', 'horn'].includes(a)
   ) {
     if (a === 'horn') {
@@ -353,6 +356,8 @@ function allowed(g: Game, x: number, z: number) {
     if (Math.abs(dx) < 3.26 && dz < 4.26) {
       if (dx > 2.65 || dz > 3.64 || (dx < -2.691 && dz > 0.64) || (dx > -0.19 && dz < 0.72))
         return false
+      // The crate beside the cabinet.
+      if (Math.abs(dx) < 0.9 && z - a.z > 0.39 && z - a.z < 1.61) return false
     }
   }
   return true
@@ -366,23 +371,28 @@ export function walk(g: Game, p: Player, h: Input, dt: number) {
   p.stamina = clamp(p.stamina + dt * (run ? -13 : 6), 0, 100)
   const v = (dt * (p.inside ? 1.98 : run ? 5.69 : 3.11)) / Math.max(1, m)
   const { x, z } = world(p, h.right * v, -h.forward * v)
-  if (p.inside) {
-    p.x = clamp(x, -0.45, 0.456)
-    p.z = clamp(z, -3.647, 4.739)
-  } else {
+  if (p.inside) Object.assign(p, aboard({ x, z }))
+  else {
+    const solid = near(-p.z),
+      free = !blocked(solid, p)
+    // Someone already inside an obstacle may walk out of it.
+    const open = (q: { x: number; z: number }) => allowed(g, q.x, q.z) && !(free && blocked(solid, q))
     // Resolve the normal in body coordinates so diagonal input slides around a rotated bus.
-    const next = local(g.bus, { x, z }),
+    let to = { x, z }
+    const next = local(g.bus, to),
       old = local(g.bus, p)
     if (Math.abs(next.x) < 1.475 && Math.abs(next.z) < 5.794) {
       if (Math.abs(old.x) >= 1.475) next.x = Math.sign(old.x) * 1.476
       else next.z = Math.sign(old.z) * 5.795
-      const slide = world(g.bus, next.x, next.z)
-      if (allowed(g, slide.x, slide.z)) Object.assign(p, slide)
-    } else if (allowed(g, x, z)) {
-      p.x = x
-      p.z = z
-    } else if (allowed(g, x, p.z)) p.x = x
-    else if (allowed(g, p.x, z)) p.z = z
+      to = world(g.bus, next.x, next.z)
+    }
+    if (free) to = slide(solid, p, to)
+    for (const q of [to, { x: to.x, z: p.z }, { x: p.x, z: to.z }])
+      if (open(q)) {
+        p.x = q.x
+        p.z = q.z
+        break
+      }
   }
   p.walk += m * v
 }

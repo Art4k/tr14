@@ -4,7 +4,15 @@ import { V, fade } from './art.ts'
 import { worker } from './worker.ts'
 import { depotKit } from './kit.ts'
 import { contact, newBus } from '../shared/vehicle.ts'
-import { branch, driving, position, target, type Game, type Player } from '../shared/game.ts'
+import {
+  atControls,
+  branch,
+  driving,
+  position,
+  target,
+  type Game,
+  type Player,
+} from '../shared/game.ts'
 import { clamp, dist, site, sites, world, type Point } from '../shared/route.ts'
 import { by } from './ui.ts'
 import { esc, pref } from './text.ts'
@@ -174,8 +182,9 @@ export class Playing {
     }
     camera.updateMatrixWorld()
     this.ray.setFromCamera(new T.Vector2(), camera)
+    this.ray.far = 1.9
     this.look =
-      driving(g, p) && !this.external
+      atControls(g, p) && !this.external
         ? this.ray.intersectObjects(bus.controls, false)[0]?.object.userData.action || ''
         : ''
     this.torch.position.copy(camera.position)

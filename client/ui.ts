@@ -1,9 +1,11 @@
 import { pref, save, tr, term, esc, objective } from './text.ts'
 import { Link, Voice } from './net.ts'
+import { icon, named } from './icons.ts'
 import { Sound } from './audio.ts'
 import {
   type Game,
   type Player,
+  atControls,
   driving,
   position,
   context,
@@ -71,7 +73,7 @@ export class UI {
     public voice: Voice,
   ) {
     by('ui').innerHTML =
-      '<div id="hud"><div id="objective"></div><div id="markers"></div><div id="prompt"></div><div id="bottom"></div><div id="team"></div><div id="log"></div><div id="stats"></div></div><div id="panel"></div>'
+      '<div id="hud"><div id="objective"></div><div id="markers"></div><div id="prompt"></div><div id="bottom"></div><div id="team"></div><div id="pack"></div><div id="log"></div><div id="stats"></div></div><div id="panel"></div>'
     net.onError = (k) => {
       this.sound.stop()
       this.voice.close()
@@ -148,6 +150,7 @@ export class UI {
       if (['inventory', 'store'].includes(this.panel)) this.show(this.panel)
     } else this.show('')
   }
+  packed = ''
   notify(s: string) {
     this.toast = s
     this.until = performance.now() + 2600
@@ -497,12 +500,12 @@ export class UI {
         ' ' +
         Math.round(p.charge) +
         '% · ' +
-        (p.coat ? term('coat') : '') +
+        (p.coat ? icon('coat') + ' ' + term('coat') : '') +
         '</div>' +
         p.inv
           .map((it, i) =>
             row(
-              term(it) + (it === 'tools' ? ' ×' + p.durability : ''),
+              named(it, it === 'tools' ? ' ×' + p.durability : ''),
               '<span>' +
                 (store
                   ? button('put:' + i, tr('Stow', 'Padėti'))
@@ -516,7 +519,9 @@ export class UI {
         (store
           ? '<h3>1615</h3>' +
             g.store
-              .map((it, i) => row(term(it), button('take:' + i, tr('Take', 'Imti'), p.inv.length >= 8)))
+              .map((it, i) =>
+                row(named(it), button('take:' + i, tr('Take', 'Imti'), p.inv.length >= 8)),
+              )
               .join('')
           : '') +
         actions(back() + (canStore(g, p) && !store ? button('store', term('store')) : ''))
@@ -601,13 +606,20 @@ export class UI {
       (this.voice.stream ? term(this.voice.status) : '')
     node.classList.toggle('driving', driver)
     const prompt = look || k
+    // Name what is on top of the pile before it is taken.
+    const found = !look && k === 'search' ? g.loot[nearby(g, p)]?.[0] : undefined
+    const pack = p.inv.map(icon).join('')
+    if (this.packed !== pack + pref.lt) {
+      this.packed = pack + pref.lt
+      by('pack').innerHTML = pack
+    }
     by('prompt').innerHTML = this.panel
       ? ''
       : this.until > t
         ? esc(this.toast)
         : prompt && prompt !== 'down' && (!driver || look || Math.abs(b.v) < 0.1)
           ? keys(look ? 'LMB' : 'E') +
-            term(prompt) +
+            (found ? tr('Take: ', 'Paimti: ') + named(found) : term(prompt)) +
             (p.inside &&
             !driver &&
             !look &&
@@ -649,7 +661,7 @@ export class UI {
       (p.lamp ? '☀ ' + Math.round(p.charge) + '%' : '') +
       sys +
       '</span></div><div class="stat">' +
-      (driver
+      (atControls(g, p)
         ? tr(
             'P line · O doors · H heat · L lamps · N cabin<br>K wipers · J glass · C horn · V view',
             'P srovė · O durys · H šiluma · L žibintai · N salonas<br>K valytuvai · J stiklas · C signalas · V kamera',

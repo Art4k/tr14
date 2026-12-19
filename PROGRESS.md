@@ -37,6 +37,10 @@ A two-player session showed heavy stutter. The client drew snapshots by arrival 
 
 Three cab switches were added: horn, cabin light and windscreen heater. Snow and ice now build up on the front panes. The wipers clear only their arc and the heater melts the ice. Saves without the new fields load with defaults. Eleven unit tests, the build, the four-client protocol test and the VOICE=1 co-op browser run passed. Clean, snowed, wiped and frosted states were inspected in Chrome on Windows. Committed screenshots predate this change.
 
+## 2026-12-19 · Solid street, kerbs, cab room and item icons
+
+Kerbs, pavement and snow ridges are now continuous strips along the road edge. They were unrotated boxes and looked stepped in bends. Building, car, tree and fence placement moved to shared/obstacles.ts and is solid for players and the bus. Scenery that stood on the other line near the fork is gone. Top speed fell from 64.5 to 50 km/h and peak acceleration from 1.33 to 0.85 m/s². Crew members can walk into the cab beside the driver and click its switches. All ten items have icons. New tests in tests/obstacles.test.ts cover both lanes, every obstacle kind, a car crash and the cab.
+
 ## Visual evidence
 - [Menu](screenshots/menu.jpg) · [Lobby](screenshots/lobby.jpg) · [Two workers](screenshots/cooperative.jpg) · [Front steps](screenshots/depot.jpg)
 - [Map](screenshots/map.jpg) · [Collector drums](screenshots/collectors.jpg) · [Cockpit](screenshots/cockpit.jpg) · [Moving passenger](screenshots/moving-passenger.jpg) · [Chase view](screenshots/chase.jpg)

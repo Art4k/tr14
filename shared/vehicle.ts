@@ -1,4 +1,5 @@
 import { clamp, line, heading, sites, world, wireY } from './route.ts'
+import { near, touches } from './obstacles.ts'
 export const newBus = () => ({
   x: 0,
   z: 0,
@@ -31,6 +32,8 @@ export const newBus = () => ({
   damaged: false,
   grace: 0,
 })
+// 50 km/h. Full power gives a loaded bus about 0.8 m/s² up to 25 km/h and less beyond.
+export const topSpeed = 13.9
 export type Bus = ReturnType<typeof newBus>
 export const idle = () => ({
   forward: 0,
@@ -82,10 +85,11 @@ export function vehicleStep(b: Bus, h: Input, grid: boolean[], dt: number, storm
     0.55,
   )
   b.steer += (steerTarget - b.steer) * dt * 3.1
-  const prev = b.v
-  const traction = throttle * Math.min(1.33, 9.78 / Math.max(1, Math.abs(b.v))) * (reverse ? -1 : 1)
+  const prev = b.v,
+    from = { x: b.x, z: b.z, yaw: b.yaw }
+  const traction = throttle * Math.min(0.85, 6 / Math.max(1, Math.abs(b.v))) * (reverse ? -1 : 1)
   const friction = stop ? (h.brake ? 5.25 : 3.71) * grip : throttle ? 0.089 : active ? 0.57 : 0.21
-  b.v = clamp(b.v + dt * traction, -3.6, 17.92)
+  b.v = clamp(b.v + dt * traction, -2.8, topSpeed)
   b.v = Math.sign(b.v) * Math.max(0, Math.abs(b.v) - friction * dt)
   b.acc = (b.v - prev) / dt
   b.yaw -= ((b.v * Math.tan(b.steer)) / 5.42) * dt * grip
@@ -141,6 +145,14 @@ export function vehicleStep(b: Bus, h: Input, grid: boolean[], dt: number, storm
     0,
     100,
   )
+  // Parked cars and street furniture stop the bus where it was before the step.
+  const solid = near(-b.z)
+  const hit = (at: typeof from) => solid.some((o) => touches({ ...at, w: 2.5, d: 11.3 }, o))
+  if (hit(b) && !hit(from)) {
+    if (Math.abs(prev) > 0.8) b.body = Math.max(0, b.body - Math.abs(prev) * 1.6)
+    Object.assign(b, from)
+    b.v = 0
+  }
   if (b.battery <= 0 && !active) b.lights = b.cabin = b.heat = b.glass = b.wipers = false
   b.horn = Math.max(0, b.horn - dt)
   b.snow = clamp(b.snow + dt * (b.wipers ? -0.7 : 0.012 + storm * 0.05), 0, 1)

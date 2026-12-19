@@ -349,6 +349,32 @@ h3 {
   right: 3.4vw;
   text-align: right;
 }
+#pack {
+  position: absolute;
+  right: 3.4vw;
+  bottom: 12.5vh;
+  display: flex;
+  gap: 0.3em;
+}
+#pack .icon {
+  width: 1.75em;
+  height: 1.75em;
+  padding: 0.16em;
+  background: #080e18b0;
+  border: 1px solid #fff3;
+}
+.icon {
+  width: 1.7em;
+  height: 1.7em;
+  flex: none;
+  vertical-align: middle;
+  paint-order: stroke;
+}
+.item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+}
 #log {
   position: absolute;
   bottom: 16vh;
