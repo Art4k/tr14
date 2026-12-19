@@ -2,7 +2,9 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import { canvas, plane, sign, grit, beam, V, fade } from './art.ts'
+import { canvas, plane, sign, beam, V } from './art.ts'
+import { instruments } from './instruments.ts'
+import { surfaces, footprint } from './surfaces.ts'
 export const pi = Math.PI
 const plate = canvas(512, 128, (g) => {
   g.fillStyle = '#e7e4dc'
@@ -27,31 +29,9 @@ const vvt = canvas(420, 122, (g) => {
     g.fillText('VVT'[i], i * 70, 103)
   })
 })
-const dial = canvas(256, 256, (g) => {
-  g.fillStyle = '#16171a'
-  g.fillRect(0, 0, 256, 256)
-  g.translate(128, 128)
-  for (let j = 0; j <= 40; j++) {
-    const a = ((j / 40) * 1.48 - 0.74) * pi
-    g.fillStyle = j > 33 ? '#df7055' : '#e0d7b6'
-    g.save()
-    g.rotate(a)
-    g.fillRect(-2, -118, 4, j % 5 === 0 ? 21 : 10)
-    g.restore()
-    if (j % 5 === 0) {
-      g.textAlign = 'center'
-      g.font = 'bold 23px sans-serif'
-      g.fillText(String(j * 2), 81 * Math.sin(a), -81 * Math.cos(a) + 6)
-    }
-  }
-  g.fillText('km/h', 0, 62)
-})
 export async function vehicle() {
   const root = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/1615.glb')).scene
   const get = (name: string) => root.getObjectByName(name)!
-  const paint = grit('cream'),
-    metal = grit('metal'),
-    glass = grit('glass')
   const mats: Record<string, T.MeshStandardMaterial> = {}
   root.traverse((o) => {
     if (!(o instanceof T.Mesh)) return
@@ -59,30 +39,8 @@ export async function vehicle() {
     mats[m.name] = m
     o.castShadow = m.name != 'Glass'
     o.receiveShadow = true
-    if (['Skirt', 'Ivory', 'Scarlet'].includes(m.name)) Object.assign(m, paint)
-    if (['Steel', 'Rim', 'Rust', 'Floor', 'Vinyl'].includes(m.name)) Object.assign(m, metal)
-    if (m.name === 'Glass') {
-      Object.assign(m, glass)
-      m.depthWrite = false
-      m.transparent = true
-      m.side = T.DoubleSide
-      m.opacity = 0.35
-      // Angle-dependent reflectance, with the dirt map contributing to obscuration.
-      m.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <opaque_fragment>',
-          `
- float rim = pow(1.0-clamp(abs(dot(normal,normalize(vViewPosition))),0.0,1.0),3.0);
- float streak = 1.0-texture2D(map,vMapUv).g;
- outgoingLight+=vec3(.043,.061,.084)*rim+vec3(.079,.067,.053)*streak;
- diffuseColor.a = clamp(diffuseColor.a+rim*.36+streak*.32,.0,.79);
- #include <opaque_fragment>`,
-        )
-      }
-      m.color.set(0x43515a)
-      m.forceSinglePass = true
-    }
   })
+  const { night, lens } = surfaces(mats)
   // The editable parts stay separate in Blender. Batch rigid GLB primitives once per identical material.
   for (const names of [
     ['Fascia', 'Roof', 'Windows', 'Chassis', 'Shell', 'Mirrors'],
@@ -110,6 +68,9 @@ export async function vehicle() {
     }
   }
   const distant = ['Saloon', 'Seats', 'Wear', 'Cab', 'Steering'].map(get)
+  get('Fascia').traverse((o) => {
+    if (o instanceof T.Mesh && !o.material.transparent) o.renderOrder = -1
+  })
   function lod(meters: number) {
     for (const obj of distant) obj.visible = meters < 43
   }
@@ -133,59 +94,12 @@ export async function vehicle() {
   plane(root, sign('GESINTUVAS', '#952620', '#fff'), -0.928, 1.646, -3.882, 0.354, 0.082)
   plane(root, sign('ATSARGINIS IŠĖJIMAS', '#295041', '#fff', 8), 0, 1.548, 5.432, 0.85, 0.083, pi)
   plane(root, sign('1615    VILNIUS', '#2a2826', '#fff'), -0.503, 2.85, -3.88, 0.611, 0.098)
-  const needles: T.Group[] = []
-  ;[-0.973, -0.812, -0.648, -0.44, -0.269, -0.11].forEach((x, i) => {
-    const r = i === 2 ? 0.099 : 0.057
-    const f = new T.Group()
-    f.position.set(x, 1.567, -5.188)
-    f.rotation.x = -0.982
-    root.add(f)
-    const disc = new T.Mesh(
-      new T.CircleGeometry(r, 36),
-      new T.MeshStandardMaterial({
-        map: dial,
-        emissiveMap: dial,
-        emissive: 0xffe6bf,
-        emissiveIntensity: 0.74,
-      }),
-    )
-    f.add(disc)
-    const p = new T.Group(),
-      n = new T.Mesh(
-        new T.BoxGeometry(0.004, r * 0.91, 0.003),
-        new T.MeshBasicMaterial({ color: 0xff673a }),
-      )
-    n.position.set(0, r * 0.39, 0.002)
-    f.add(p)
-    p.add(n)
-    needles.push(p)
-  })
-  const controls = ['power', 'lights', 'heat', 'wipers', 'doors'].map((action, i) => {
-    const cap = new T.Mesh(
-      new T.CylinderGeometry(0.028, 0.029, 0.03, 16),
-      new T.MeshStandardMaterial({ color: i === 4 ? 0x9a2316 : 0x326e57 }),
-    )
-    cap.position.set(-0.429 + i * 0.118, 1.52, -5.051)
-    cap.userData.action = action
-    root.add(cap)
-    plane(
-      root,
-      sign(['TINKLAS', 'ŠVIESOS', 'ŠILUMA', 'VALYT.', 'DURYS'][i], '#2b2d2e', '#fff', 3.2),
-      cap.position.x,
-      1.51,
-      -5.003,
-      0.104,
-      0.029,
-      0,
-      0.64,
-    ).rotation.x = -pi / 2
-    return cap
-  })
+  const dash = instruments(root)
+  const lenses = [-1, 1].map((s) => plane(root, lens, s * 0.712, 0.803, -5.66, 0.214, 0.137, pi))
   const shadow = new T.Mesh(
-    new T.PlaneGeometry(6.7, 20.56),
+    new T.PlaneGeometry(5.5, 15),
     new T.MeshBasicMaterial({
-      color: 0x080604,
-      map: fade(),
+      map: footprint(),
       transparent: true,
       depthWrite: false,
       opacity: 1,
@@ -193,6 +107,7 @@ export async function vehicle() {
   )
   shadow.rotation.x = -pi / 2
   shadow.position.y = 0.019
+  shadow.renderOrder = -2
   root.add(shadow)
   const poles = [-1, 1].map((s) => {
     const shaft = new T.Group()
@@ -254,7 +169,7 @@ export async function vehicle() {
     }
   })
   const steering = get('Steering'),
-    axis = new V(0, 0.91, 0.42).normalize()
+    axis = new V(0, 0.7725, 0.635).normalize()
   function pose(
     doors: number,
     sweep: number,
@@ -286,14 +201,8 @@ export async function vehicle() {
       }
     }
     steering.quaternion.setFromAxisAngle(axis, -steer * 9)
-    needles.forEach(
-      (p, i) =>
-        (p.rotation.z =
-          2.31 -
-          4.62 *
-            (i === 2 ? speed * 0.045 : i === 0 ? battery / 100 : states[0] ? 0.47 + i * 0.023 : 0.08)),
-    )
-    controls.forEach((o, i) => o.material.emissive.setHex(states[i] ? 0xff9f3c : 0x290900))
+    dash.update(speed, states, battery)
+    for (const lamp of lenses) lamp.material.emissiveIntensity = states[1] ? 4 : 0
     mats.Lens.emissive.setHex(states[1] ? 0xffe4ad : 0x000000)
     mats.Lens.emissiveIntensity = 3
     mats.Tube.emissive.setHex(states[1] ? 0xfff3d9 : 0x000000)
@@ -301,5 +210,5 @@ export async function vehicle() {
   }
   poles.forEach((p, i) => p(new V(i ? 0.31 : -0.31, 5.53, 6.42)))
   pose(0, 0, 0, 0, 0, [false, false], 100)
-  return { root, pose, poles, controls, mats, lod }
+  return { root, pose, poles, controls: dash.controls, mats, lod, night, shadow }
 }

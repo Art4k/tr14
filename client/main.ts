@@ -216,7 +216,7 @@ async function boot() {
       lastTime = now
       frames = 0
       const info = v.renderer.info
-      if (pref.dynamic && now > 3600) {
+      if (pref.dynamic && wasPlaying && now > 3600) {
         const target = pref.quality === 0 ? 54 : 34
         const next = clamp(
           scale + (fps < target * 0.85 ? -0.065 : fps > target * 1.16 ? 0.025 : 0),

@@ -2,7 +2,7 @@ npm notice run build
 npm notice run tsc --noEmit && vite build
 vite v8.4.4 building client environment for production...
 transforming...
-✓ 30 modules transformed.
+✓ 36 modules transformed.
 rendering chunks...
 computing gzip size...
 dist/index.html                                                     0.51 kB │ gzip:   0.34 kB
@@ -18,13 +18,13 @@ dist/assets/oswald-latin-700-normal-UmC9Ev9x.woff                  16.07 kB
 dist/assets/oswald-latin-ext-700-normal-CJSSDThd.woff              16.13 kB
 dist/assets/barlow-condensed-latin-500-normal-HIEiP5Ov.woff        18.60 kB
 dist/assets/barlow-condensed-latin-500-normal-BgYH2mbd.woff2       21.42 kB
-dist/assets/index-C04CYZMx.css                                      7.61 kB │ gzip:   2.60 kB
-dist/assets/inspect-C8_6h89n.js                                    23.96 kB │ gzip:   6.21 kB
-dist/assets/index-BcmmhTr_.js                                     737.07 kB │ gzip: 197.89 kB
+dist/assets/index-DArtbHuY.css                                      8.42 kB │ gzip:   2.84 kB
+dist/assets/inspect-CqHh0dZ3.js                                    24.77 kB │ gzip:   6.62 kB
+dist/assets/index-YwYFT-R9.js                                     765.65 kB │ gzip: 208.33 kB
 
 [plugin builtin:vite-reporter] 
 (!) Some chunks are larger than 500 kB after minification. Consider:
 - Using dynamic import() to code-split the application
 - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
-✓ built in 1.14s
+✓ built in 741ms

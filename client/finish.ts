@@ -30,8 +30,8 @@ export function finish(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Came
  }`,
   })
   const quad = new FullScreenQuad(material)
-  return () => {
-    if (pref.quality < 2) {
+  return (menu = false) => {
+    if (pref.quality < (menu ? 1 : 2)) {
       if (target.width > 1) target.setSize(1, 1)
       renderer.render(scene, camera)
       return

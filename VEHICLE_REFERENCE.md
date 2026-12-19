@@ -21,4 +21,13 @@ Open [inspection](http://127.0.0.1:1615/?inspect), use the view buttons and drag
 
 ## Editing
 
-Run the Blender script from the root using assets/build.sh. It writes the named part meshes with UVs to assets/1615.blend, exports a GLB and compresses the geometry with Meshopt. Manual edits to the .blend need a separate saved copy before regeneration. Dynamic lettering, dirt maps, instruments, electrical contacts, coils and shoe motion are editable in client/art.ts and client/vehicle.ts. They appear in the browser in addition to the GLB. The clear floor envelope, aisle and seat positions are in shared/game.ts. The low-detail view is produced at runtime by dropping small components at distance. The primary silhouette is retained.
+Run the Blender script from the root using assets/build.sh. It writes the named part meshes with UVs to assets/1615.blend, exports a GLB and compresses the geometry with Meshopt. Manual edits to the .blend need a separate saved copy before regeneration. The generator calls assets/occlusion.py to bake a 2048 × 2048 local occlusion atlas. Its Contact UVs occupy the second set. Keep the first set for the browser's repeating surface maps. The packer checks both sets before writing the compressed file. The asset test checks the exported pivot locations against the route and vehicle dimensions.
+
+Dynamic lettering and collector motion are editable in client/vehicle.ts. Material maps, glass reflections and ground contact are in client/art.ts and client/surfaces.ts. The gauges, switches and fare terminal face are in client/instruments.ts. They appear in the browser in addition to the GLB. The clear floor envelope, aisle and seat positions are in shared/game.ts. The low-detail view is produced at runtime by dropping small components at distance. The primary silhouette is retained.
+
+
+## Winter material pass
+
+The [driver study](screenshots/cab.jpg) follows the photo’s two-spoke wheel, lacquered panel, grouped small instruments and separate fare terminal. The coloured controls retain the original game actions. Only the speed and battery readings are calibrated to those game quantities. The auxiliary scales, counter and terminal legends are illustrative. No evidence identifies them as the exact fittings in 1615.
+
+The [saloon study](screenshots/saloon.jpg) uses the burgundy cushions and metal seat frames from the first interior photo with the orange rails and pale ceiling from the second. The three pairs of door leaves, original seat positions and clear central aisle are retained. The glass uses an angular skyline drawn in the browser, with reduced reflection strength looking out from the cab. The six photographs remain outside the shipped game.

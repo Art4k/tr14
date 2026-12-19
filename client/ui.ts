@@ -598,6 +598,7 @@ export class UI {
         )
         .join('') +
       (this.voice.stream ? term(this.voice.status) : '')
+    node.classList.toggle('driving', driver)
     const prompt = look || k
     by('prompt').innerHTML = this.panel
       ? ''

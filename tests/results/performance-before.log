@@ -1,0 +1,6 @@
+Paskutinis Reisas ready at http://127.0.0.1:1616
+ANGLE (Intel, Mesa Intel(R) HD Graphics 630 (KBL GT2), OpenGL ES 3.2)
+{"quality":0,"scale":0.56,"width":1075,"height":604,"frames":248,"seconds":6.033099999999999,"meanFPS":41.106562132237165,"p95ms":33.400000000001455,"overlay":"44 FPS   23.1 ms   56%\n188 draws   136515 tris\n37 tex   1 crew\n2 ms RTT   0.05 ms tick"}
+{"quality":1,"scale":0.75,"width":1440,"height":810,"frames":185,"seconds":6.033100000000002,"meanFPS":30.664169332515613,"p95ms":50,"overlay":"31 FPS   31.6 ms   75%\n198 draws   145803 tris\n37 tex   1 crew\n1 ms RTT   0.05 ms tick"}
+{"quality":2,"scale":1,"width":1920,"height":1080,"frames":114,"seconds":6.049800000000003,"meanFPS":18.843598135475546,"p95ms":66.70000000000073,"overlay":"19 FPS   52.6 ms   100%\n221 draws   151492 tris\n38 tex   1 crew\n4 ms RTT   0.05 ms tick"}
+{"quality":3,"scale":1.22,"width":2342,"height":1317,"frames":75,"seconds":6.0165,"meanFPS":12.465719272001994,"p95ms":100,"overlay":"13 FPS   79.6 ms   122%\n221 draws   151492 tris\n38 tex   1 crew\n5 ms RTT   0.07 ms tick"}

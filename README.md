@@ -24,6 +24,8 @@ Open [the depot](http://127.0.0.1:1615) in a WebGL 2 desktop browser. Choose **N
 4. At each stop, brake to zero. Use **E** to stand, **O** to open and **Q** to leave by a door. Enter through the gap on the road-facing side of the building and press **E**. The first interaction operates the relay or rescues a survivor. Subsequent interactions search supplies. Watch for the left-side fault after the second junction.
 5. The end shelter requires the whole connected crew nearby. The clock keeps running while menus are open. See [the route and survival rules](GAME_DESIGN.md).
 
+![The driver's view leaving Antakalnis](screenshots/driver.jpg)
+
 ## Controls
 
 Input | Action
@@ -51,6 +53,8 @@ npm run build
 npm start
 ```
 
+Restart the production server after each rebuild so it picks up the new asset filenames. Use `npm run dev` for live previews during editing.
+
 To serve on a private LAN use `HOST=0.0.0.0 PORT=1615 npm start`. Other players enter the host's LAN address and port in their browsers. A room code joins players on the same server. For internet hosting place a single production process behind a TLS reverse proxy, forward the original Host header and allow WebSocket upgrades at /room. Use a persistent writable SAVE_DIR for solo saves. The default is .saves. The web client chooses wss on HTTPS. No external service or deployment is configured.
 
 Voice is optional. It requests microphone access only after **B** or the menu voice action. Use HTTPS or localhost. Direct peer connections use empty ICE server configuration by default. To support peers separated by NAT, configure VITE_ICE_SERVERS as a JSON array of RTCIceServer entries at build time with your own STUN and TURN service. Browser build variables are visible to clients, so avoid embedding permanent private credentials. Text and pings remain available.
@@ -64,14 +68,17 @@ npx playwright install chromium --only-shell
 sh tests/server-run.sh node tests/network.mjs
 VOICE=1 sh tests/server-run.sh node tests/browser.mjs
 TRIP=1 sh tests/server-run.sh node tests/browser.mjs
+DEPOT=1 sh tests/server-run.sh node tests/view.mjs
 sh tests/server-run.sh node tests/perf.mjs
 ```
 
 The test wrapper starts a private production instance with disposable saves on 1616. Override PORT for a different free port. It needs curl. Browser tests select the local Brave executable on this Arch machine or use Playwright Chromium. Set SOFTWARE=1 for the fallback. The full solo trip takes several minutes in real time. VOICE=1 uses a synthetic audio source, without a physical microphone.
 
-Open [the inspection scene](http://127.0.0.1:1615/?inspect). Run `BLENDER=/path/to/blender sh assets/build.sh` to regenerate the model with Blender 4.3.2. With the local game running, `node tests/inspect.mjs reference front rear left right roof saloon cab night` captures the views. Run `sh tests/comparison.sh` with FFmpeg to assemble the local-only photo comparisons.
+Open [the inspection scene](http://127.0.0.1:1615/?inspect) to orbit 1615, or jump to [the cab](http://127.0.0.1:1615/?inspect=cab) and [the aisle](http://127.0.0.1:1615/?inspect=saloon). Run `BLENDER=/path/to/blender sh assets/build.sh` to regenerate the model. The current assets were built with Blender 5.3.1. The contact shadow bake takes several minutes on the test desktop. With the local game running, `node tests/inspect.mjs reference front rear left right roof saloon cab night` captures the views. Run `sh tests/comparison.sh` with FFmpeg to assemble the local-only photo comparisons.
 
 Read [vehicle notes](VEHICLE_REFERENCE.md), [architecture](ARCHITECTURE.md), [asset terms](ASSET_LICENSES.md), [measurements](PERFORMANCE.md), [test history](PROGRESS.md) and [known limitations](KNOWN_ISSUES.md).
 
+![Daylight inspection of 1615](screenshots/reference.jpg)
+![Driver’s instruments](screenshots/cab.jpg)
 ![Two players in the depot](screenshots/cooperative.jpg)
 ![View down the moving aisle](screenshots/moving-passenger.jpg)

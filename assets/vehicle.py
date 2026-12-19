@@ -1,7 +1,7 @@
 """Run blender -b -t 2 -P assets/vehicle.py from the project root.
 Author space uses metres, X right, Y up, Z aft. Each part owns its pivot.
 """
-import bpy,bmesh,os,math,random
+import bpy,bmesh,os,math,random,sys
 from mathutils import Vector as V
 from math import sin,cos,pi
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -10,7 +10,7 @@ S=(-1,1)
 mats={}
 def color(name,h,rough=.6,metal=0):
     m=mats[name]=bpy.data.materials.new(name)
-    m.use_nodes=True
+    if bpy.app.version < (5,0,0):m.use_nodes=True
     p=m.node_tree.nodes.get('Principled BSDF').inputs
     c=[(int(h[i:i+2],16)/255)**2.2 for i in [0,2,4]]+[1]
     m.diffuse_color=c
@@ -22,6 +22,10 @@ def color(name,h,rough=.6,metal=0):
         m.surface_render_method='BLENDED'
 for spec in [('Ivory','dec5a7'),('Skirt','a32a1e'),('Scarlet','c74336'),('Rubber','221e1d'),('Black','101217'),('Steel','928e85',.39,.6),('Bright','d9d4c7',.25,.62),('Glass','35444a',.19,.12),('Rust','743b25'),('Salt','c7ad94'),('Amber','ce570e',.31),('Lens','d8d1b6',.18,.32),('Vinyl','69222a',.44),('Floor','38393d'),('Rail','df7024'),('Tube','fff7df'),('Stop','962023'),('Dash','303033'),('Green','268968'),('Pole','e8bb67'),('Rim','897969',.53,.39),('Mirror','8da2aa',.18,.76)]:
     color(*spec)
+color('Console','222329',.29,.21)
+color('Leather','19191c',.48)
+color('Liner','e6e1d6',.45)
+color('Tire','211f1e',.76)
 def xyz(v):return (v[0],-v[2],v[1])
 def part(name,p=(0,0,0),bevel=.004):
     global verts,faces,indices,origin,label,edge
@@ -47,7 +51,8 @@ def finish():
     bpy.context.collection.objects.link(obj)
     if edge:
         b=obj.modifiers.new('Rolled edge','BEVEL')
-        b.width=edge;b.segments=2;b.use_clamp_overlap=False;b.harden_normals=True
+        b.width=edge;b.segments=1 if label in ('Cab','Roof','Fascia') else 2
+        b.use_clamp_overlap=False;b.harden_normals=True
 def geom(k,vs,fs):
     i=len(verts);verts.extend(xyz(V(p)-origin) for p in vs)
     for f in fs:faces.append(tuple(i+j for j in f));indices.append(k)
@@ -73,21 +78,54 @@ def rod(k,a,b,r,n=9,r2=None):
     solid(k,loop(a,r),loop(b,r2 or r))
 def path(k,pts,r,n=8):
     for a,b in zip(pts,pts[1:]):rod(k,a,b,r,n)
+def pipe(k,pts,r,n=8):
+    # Continuous tubing around closed planar curves, with no end caps at bends.
+    points=list(map(V,pts))
+    axis=(points[1]-points[0]).cross(points[len(points)//2]-points[0]).normalized()
+    loops=[]
+    fs=[]
+    for i,p in enumerate(points):
+        tangent=(points[(i+1)%len(points)]-points[i-1]).normalized()
+        side=tangent.cross(axis)
+        loops.extend(p+r*(axis*cos(j*2*pi/n)+side*sin(j*2*pi/n)) for j in range(n))
+        fs.extend(bridge(n,i*n,((i+1)%len(points))*n))
+    geom(k,loops,fs)
 def disc(k,x,y,z,r,d,n=16):rod(k,(x,y,z-d/2),(x,y,z+d/2),r,n)
 def trim(z,y,x,w,h,d=.05,k='Ivory'):box(k,x,y,z,d,h,w)
 def arch(x,z,r):return [(x,.52+r*sin(i*pi/26),z+r*cos(i*pi/26)) for i in range(27)]
 part('Chassis',bevel=0)
 box('Black',0,.565,0,1.65,.28,10.96)
+for s in S:
+    box('Rubber',s*.69,.36,0,.108,.179,10.89)
+    box('Black',s*.54,.299,-5.356,.186,.107,.495)
+    rod('Steel',(s*.494,.246,-5.446),(s*.672,.246,-5.446),.025)
+for z in [-4.39,-1.69,.67,3.722]:
+    box('Dash',0,.366,z,1.365,.179,.104)
 for z in [-3,2.42]:
     rod('Black',(-1,.52,z),(1,.52,z),.14)
-    for s in S:box('Floor',s*.753,.887,z,.2,.327,1.19)
+    for s in S:
+        box('Floor',s*.753,.887,z,.2,.327,1.19)
+        # Return the wheel opening into a deep, dark well under the saloon.
+        def lip(x,r,t):return (s*x,.52+r*sin(t*pi/16),z+r*cos(t*pi/16))
+        for i in range(16):
+            profile=[(.57,i),(.57,i+1),(.603,i+1),(.603,i)]
+            solid('Rubber',*[[lip(x,r,t) for r,t in profile] for x in [.805,1.246]])
+        for e in S:
+            box('Black',s*1.03,.403,z+e*.596,.409,.279,.039)
+        box('Rubber',s*1.041,.31,z+.64,.413,.382,.021)
 box('Floor',0,.729,0,1.67,.05,11)
 for a,b in [(-5.5,-3.56),(-2.44,1.86),(2.98,5.5)]:
     for s in S:box('Floor',1.016*s,.729,(a+b)/2,.36,.05,b-a)
 for z in [-4.57,-.26,4.27]:
+    box('Rubber',.855,.555,z,.049,.39,1.194)
     for j in range(2):
-        box('Rubber',1.1,.37+.17*j,z,.29,.08,1.21)
-        box('Steel',1.24,.41+.17*j,z,.02,.018,1.21)
+        x=1.165-.191*j
+        box('Rubber',x,.37+.17*j,z,.198,.08,1.19)
+        box('Steel',x+.087,.406+.17*j,z,.022,.028,1.19)
+        box('Dash',x-.09,.476+.17*j,z,.02,.147,1.19)
+        for d in range(4):box('Black',x-.052+d*.032,.411+.17*j,z,.012,.005,1.18)
+    for s in S:
+        box('Dash',1.02,.531,z+s*.6,.41,.429,.016)
 part('Shell',bevel=0)
 # Compound chamfered corner pillars, waist and upper cornice
 for s in S:
@@ -97,10 +135,10 @@ for s in S:
             solid(k,[(x,b,z) for x,y,z in a],[(x,t,z) for x,y,z in a])
         for x,z in [(1.084,5.5),(1.21,5.31)]:
             box('Ivory',s*x,2.25,f*z,.078,1.42,.079)
-        for k,off in [('Black',0),('Glass',.014)]:
-            if k=='Black':continue
-            for y in [1.579,2.912]:
-                rod('Rubber',(s*1.09,y,f*5.53),(s*1.245,y,f*5.316),.027)
+        for y in [1.579,2.912]:
+            rod('Rubber',(s*1.09,y,f*5.53),(s*1.245,y,f*5.316),.027)
+        box('Rim',s*1.251,.928,f*5.271,.009,1.255,.012)
+        rod('Amber',(s*1.245,.664,f*5.213),(s*1.262,.664,f*5.213),.042,14)
         box('Ivory',s*1.207,2.25,5.24*f,.076,1.4,.136)
     trim(0,3.054,1.204*s,10.63,.151,.093,'Scarlet')
     trim(0,2.944,1.203*s,10.58,.075,.09)
@@ -144,6 +182,11 @@ for s in S:
         for z in [-4.57,-.26,4.27]:
             trim(z,2.838,1.205,1.204,.17,.074)
             trim(z,2.754,1.251,1.21,.032,.019,'Steel')
+            trim(z,2.833,1.249,.243,.094,.035,'Rim')
+            trim(z,2.833,1.269,.217,.071,.013,'Tube')
+            for t in S:
+                for y in [.482,1.64,2.507]:
+                    rod('Steel',(1.259,y-.053,z+t*.602),(1.259,y+.053,z+t*.602),.014)
     if s<0:
         trim(-4.003,1.387,-1.254,.48,.42,.015)
         ring('Rim',-4.003,1.387,-1.263,.48,.42,.006,.02,.005,True)
@@ -206,13 +249,19 @@ for s in S:
     box('Rubber',s*.344,3.315,.17,.27,.15,1.16)
     for i in S:rod('Rust',(s*.344+i*.076,3.352,-.29),(s*.344+i*.076,3.526,.53),.048)
     rod('Steel',(s*.344-.127,3.42,.12),(s*.344+.127,3.42,.12),.069)
+    for i in range(4):
+        disc('Rubber',s*.344,3.412,-.354+.036*i,.071,.024)
+    path('Rubber',[(s*.344,3.42,-.298),(s*.486,3.39,-.61),(s*.64,3.33,-.67),(s*.726,3.28,-.658)],.019)
+    path('Steel',[(s*.409,3.219,5.22),(s*.409,3.58,5.22),(s*.463,3.62,5.22),(s*.535,3.61,5.22),(s*.561,3.524,5.22)],.014)
 part('Fascia',bevel=.004)
 for f in S:
     h=1.253 if f<0 else 1.46
     box('Ivory',0,.29+h/2,f*5.5,2.17,h,.102)
-    box('Scarlet',0,.405,f*5.6,2.195,.214,.14)
+    rect('Scarlet',0,.421,f*5.6,2.195,.214,.14,.018)
     for s in S:
-        box('Skirt',s*.567,.422,f*5.671,.095,.189,.04)
+        rect('Skirt',s*.567,.422,f*5.671,.103,.188,.04,.019)
+        for y in [.358,.483]:disc('Rim',s*.567,y,f*5.696,.011,.014,6)
+        box('Black',s*.873,.293,f*5.479,.341,.074,.119)
         disc('Rust',s*.984,.409,f*5.679,.053,.021)
         disc('Lens' if f<0 else 'Stop',s*.984,.409,f*5.696,.04,.019)
     rect('Black',0,.407,f*5.674,.349,.096,.018,.027)
@@ -225,8 +274,7 @@ for s in S:
     x=s*.712
     for k,w,h,z in [('Rubber',.308,.239,-5.616),('Bright',.285,.221,-5.629),('Black',.247,.18,-5.641),('Lens',.221,.145,-5.65)]:
         rect(k,x,.803,z,w,h,.017,.044)
-    for i in range(-5,6):box('Steel',x+i*.017,.804,-5.66,.004,.124,.004)
-    box('Bright',x,.809,-5.665,.196,.007,.006)
+    for i in S:disc('Steel',x+i*.131,.803,-5.645,.007,.014,8)
     rect('Rust',s*.909,.801,-5.619,.095,.205,.03,.02)
     rect('Amber',s*.909,.803,-5.641,.078,.18,.019,.016)
     for y in [.73,.87]:disc('Steel',s*.91,y,-5.654,.006,.008)
@@ -240,23 +288,40 @@ for s in S:
     disc('Rubber',s*.304,1.46,5.58,.139,.108)
     disc('Skirt',s*.304,1.46,5.649,.116,.067)
     disc('Rust',s*.304,1.46,5.692,.071,.03)
+    disc('Skirt',s*.304,1.46,5.706,.055,.022)
+    disc('Steel',s*.304,1.46,5.723,.016,.018,6)
+    for j in range(6):
+        disc('Rim',s*.304+.092*sin(j*pi/3),1.46+.092*cos(j*pi/3),5.685,.008,.013,6)
+    rod('Steel',(s*.304,1.563,5.694),(s*.304,1.64,5.694),.02)
     for i,k in enumerate(['Stop','Amber']):
         box('Rubber',s*(.814+i*.154),.796,5.564,.141,.227,.03)
-        for j in S:box(k if j>0 else 'Stop',s*(.814+i*.154),.796+j*.051,5.587,.12,.091,.029)
+        for j in S:
+            rect(k if j>0 else 'Stop',s*(.814+i*.154),.796+j*.051,5.587,.12,.091,.029,.012)
+            for t in [-.022,0,.022]:
+                box('Rust',s*(.814+i*.154),.796+j*.051+t,5.602,.111,.004,.004)
 box('Rim',0,.232,5.53,2.21,.21,.03)
 part('Mirrors',bevel=0)
 for s in S:
-    x=-1.52 if s<0 else 1.43;z=-5.295 if s<0 else -5.566
-    for y in [1.973,2.525]:
-        path('Black',[(s*1.219,y,-5.211),(x-s*.027,y,z),(x,y+(.051 if y<2.1 else -.051),z),(x,2.23,z)],.013)
-    rect('Black',x,2.244,z,.205,.486,.069,.067)
-    rect('Mirror',x,2.244,z+.038,.179,.45,.012,.052)
+    x=-1.52 if s<0 else 1.43;z=-5.295 if s<0 else -5.625
+    # The kerb mirror is mounted above the driver's mirror.
+    rise=.22 if s>0 else 0
+    for y in [1.973+rise,2.525+rise]:
+        path('Black',[(s*1.219,y,-5.211),(x-s*.027,y,z),(x,y+(.051 if y<2.1+rise else -.051),z),(x,2.23+rise,z)],.013)
+    rect('Black',x,2.244+rise,z,.205,.486,.069,.067)
+    rect('Rubber',x,2.244+rise,z-.036,.183,.464,.018,.062)
+    rod('Black',(x-s*.096,1.992+rise,z-.018),(x-s*.096,2.495+rise,z-.018),.012)
+    for y in [2.019+rise,2.467+rise]:
+        disc('Steel',x-s*.093,y,z-.03,.011,.02,6)
+        box('Rubber',1.246*s,y,-5.211,.035,.092,.049)
+    rect('Mirror',x,2.244+rise,z+.038,.179,.45,.012,.052)
 for s in S:
     x=s*.528
     part('Wiper'+str(s),(x,1.467,-5.627),0)
     disc('Black',x,1.467,-5.627,.026,.044)
     for i in [-.019,.011]:
         rod('Black',(x+i,1.47,-5.633),(x+.405+i,1.955,-5.603),.009)
+        disc('Steel',x+i,1.467,-5.651,.008,.009,6)
+    disc('Rubber',x+.405,1.955,-5.609,.019,.016,8)
     part('Blade'+str(s),(x+.405,1.955,-5.603),0)
     rod('Rubber',(x+.403,1.63,-5.606),(x+.405,2.31,-5.563),.014)
     rod('Steel',(x+.403,1.77,-5.623),(x+.406,2.113,-5.601),.006)
@@ -266,18 +331,18 @@ for s in S:
         def axle(k,a,b,r,n=32):rod(k,(s*a,.52,z),(s*b,.52,z),r,n)
         profile=[(.896,.305),(.889,.45),(.923,.504),(.955,.52),(1.146,.52),(1.18,.509),(1.202,.479),(1.214,.38),(1.2,.313),(1.205,.287),(1.22,.301),(1.224,.311),(1.231,.306),(1.231,.281),(1.188,.264),(1.139,.246),(1.14,.209),(1.186,.184)]
         for idx,((a,r),(b,t)) in enumerate(zip(profile,profile[1:])):
-            geom('Rubber' if idx<9 else 'Rim',[(s*x,.52+d*sin(i*pi/24),z+d*cos(i*pi/24)) for x,d in [(a,r),(b,t)] for i in range(48)],bridge(48,0,48))
-        if j:axle('Rubber',.579,.902,.507)
+            geom('Tire' if idx<9 else 'Rim',[(s*x,.52+d*sin(i*pi/24),z+d*cos(i*pi/24)) for x,d in [(a,r),(b,t)] for i in range(48)],bridge(48,0,48))
+        if j:axle('Tire',.579,.902,.507)
         axle('Rim',1.112,1.19,.191)
         axle('Steel',1.19,1.235,.123)
         axle('Rim',1.23,1.25,.098)
         for i in range(10):
             a=i*pi/5
-            for k,x,r,t in [('Black',1.149,.237,.03),('Rust',1.196,.157,.021),('Steel',1.214,.157,.014)]:
+            for k,x,r,t in [('Black',1.164,.237,.035),('Rust',1.196,.157,.023),('Steel',1.222,.157,.016),('Rust',1.251,.079,.009)]:
                 y=.52+r*sin(a);l=z+r*cos(a)
                 rod(k,(s*(x-.02),y,l),(s*x,y,l),t,6 if t<.02 else 10)
         for r,x in [(.355,1.213),(.431,1.208),(.487,1.195)]:
-            path('Black',[(s*x,.52+r*sin(i*pi/24),z+r*cos(i*pi/24)) for i in range(49)],.0035,4)
+            pipe('Black',[(s*x,.52+r*sin(i*pi/24),z+r*cos(i*pi/24)) for i in range(48)],.0035,4)
         for i in range(54):
             a=i*pi/27
             path('Black',[(s*x,.52+.519*cos(a+t),z+.519*sin(a+t)) for x,t in [(.94,0),(1.05,.047),(1.16,0)]],.006,4)
@@ -294,6 +359,14 @@ for j,z in enumerate([-4.57,-.26,4.27]):
         trim(z+s*.018,1.53,1.217,.037,2.4,.085,'Rubber')
         rod('Rail',(1.143,1.37,c-s*.209),(1.143,2.621,c+s*.209),.018)
 part('Saloon',bevel=0)
+box('Liner',0,2.967,0,2.357,.069,10.82)
+box('Steel',0,2.928,0,.022,.012,10.82)
+for s in S:
+    # Coved ceiling above the glass and long aluminium window sills.
+    solid('Liner',*[[(s*x,y,z) for x,y in [(1.168,2.842),(1.195,2.948),(.94,2.948),(.94,2.929)]] for z in [-5.39,5.39]])
+    for a,b in ([(-5.18,5.18)] if s<0 else [(-3.957,-.86),(.355,3.664),(4.89,5.19)]):
+        trim((a+b)/2,1.751,s*1.164,b-a,.026,.072,'Steel')
+        trim((a+b)/2,.819,s*1.163,b-a,.115,.027,'Rubber')
 for y in [1.507,2.861]:
     box('Ivory',-.471,y,-3.929,1.38,.114,.066)
 box('Ivory',-.464,1.141,-3.929,1.417,.79,.07)
@@ -309,19 +382,27 @@ for s in S:
     for z in [-3.57,-.95,.435,3.513,4.922]:
         rod('Rail',(x,.757,z),(x,2.943,z),.018)
         for y in [.81,2.753,2.916]:rod('Steel',(x,y-.025,z),(x,y+.025,z),.027)
+        rod('Rim',(x,.754,z),(x,.775,z),.054,12,.037)
+        rod('Rail',(x,2.901,z),(x,2.935,z),.029,12,.063)
+        for y in [2.72,2.783]:rod('Rubber',(x,y-.008,z),(x,y+.008,z),.024)
     rod('Rail',(x,2.751,-3.87),(x,2.751,5.234),.017)
     for i in range(8):
         z=i*1.065-3.092
-        path('Rubber',[(x,2.752,z),(x,2.539,z-.078),(x,2.539,z+.078),(x,2.752,z)],.013)
+        rod('Rubber',(x,2.751,z-.022),(x,2.751,z+.022),.026)
+        rod('Rubber',(x,2.751,z),(x,2.649,z),.012)
+        path('Rubber',[(x,2.65,z),(x,2.563,z-.063),(x,2.544,z-.053),(x,2.544,z+.053),(x,2.563,z+.063),(x,2.65,z)],.011)
     for z in [-4.33,-2.19,.37,2.765,4.72]:
         box('Steel',s*.758,2.91,z,.166,.054,1.29)
         box('Tube',s*.758,2.868,z,.128,.045,1.18)
+        for t in S:box('Dash',s*.758,2.874,z+t*.581,.142,.054,.03)
     for z in [-2.46,2.128]:
         trim(z,1.157,s*1.142,1.385,.199,.082,'Steel')
         for i in range(6):trim(z,1.106+i*.023,s*1.098,1.223,.013,.012,'Black')
 for z in [-1.492,1.677,4.261]:
     box('Steel',0,.759,z,.747,.008,1.094)
     box('Floor',0,.767,z,.716,.008,1.062)
+    for s in S:
+        for d in S:rod('Bright',(s*.342,.771,z+d*.509),(s*.342,.774,z+d*.509),.009,6)
     box('Rubber',0,2.92,z,.297,.059,.301)
     for i in range(8):box('Steel',0,2.887,z-.134+i*.034,.246,.01,.012)
 rod('Stop',(-1,.78,-3.711),(-1,1.39,-3.711),.102)
@@ -330,36 +411,89 @@ box('Rail',.584,1.923,.441,.177,.31,.173)
 box('Black',.486,1.973,.441,.035,.069,.136)
 box('Steel',-.897,.96,-.171,.489,.411,.657)
 box('Green',-.897,1.186,-.171,.498,.054,.684)
+for z in [-.394,.052]:
+    box('Dash',-.64,1.144,z,.022,.117,.063)
+    box('Bright',-.625,1.142,z,.019,.083,.045)
 part('Seats',bevel=0)
 for x,zs in [(-.914,[-2.965,-2.191,-1.416,.718,1.49,2.275,3.046,3.825,4.638]),(.898,[-2.931,-2.147,-1.372,.93,1.701,2.468,3.23]),(-.655,[-4.452]),(0,[5.032]),(.476,[5.032]),(-.474,[5.032])]:
     for z in zs:
         box('Dash',x*.774,.946,z,.118,.383,.226)
         box('Black',x,1.126,z,.451,.05,.429)
-        rect('Vinyl' if z>-4 else 'Rim',x,1.195,z,.454,.102,.434,.047)
-        rect('Vinyl',x,1.443,z+.189,.446,.519,.092,.102)
-        path('Steel',[(x+a,y,z+.244) for a,y in [(-.229,1.098),(-.229,1.706),(-.196,1.765),(.196,1.765),(.229,1.706),(.229,1.098)]],.014)
-part('Cab',bevel=.005)
+        # Rolled vinyl edges with a welt around the slightly reclined back.
+        def cushion(cross,point):
+            loops=[point(a,b,t) for t,outline in cross for a,b in outline]
+            n=len(cross[0][1])
+            geom('Vinyl' if z>-4 else 'Rim',loops,[tuple(range(n)),tuple(range(len(loops)-n,len(loops)))]+
+                 sum([bridge(n,i*n,(i+1)*n) for i in range(len(cross)-1)],[]))
+        cushion([(y,circle(0,0,.458-t,.437-t,.045,3)) for y,t in [(1.142,.027),(1.177,0),(1.215,.005),(1.242,.064)]],
+                lambda a,b,t:(x+a,t,z+b))
+        def back(a,b,t):return (x+a,1.443+b,z+.177+t+b*.124)
+        cushion([(d,circle(0,0,.44-t,.522-t,.094,3)) for d,t in [(-.061,.077),(-.044,.013),(.022,0),(.049,.031)]],back)
+        pipe('Vinyl',[back(a,b,.036) for a,b in circle(0,0,.433,.515,.095,3)],.004,5)
+        path('Steel',[(x+a,y,z+.223+.125*(y-1.44)) for a,y in [(-.229,1.098),(-.229,1.69),(-.217,1.734),(-.177,1.749),(.177,1.749),(.217,1.734),(.229,1.69),(.229,1.098)]],.014)
+        for a in S:
+            box('Dash',x+a*.167,1.106,z,.037,.057,.379)
+part('Cab',bevel=.0017)
 box('Dash',-.514,1.241,-5.258,1.278,.441,.427)
 box('Dash',-1.071,1.222,-4.715,.241,.453,1.052)
-box('Black',-.525,1.479,-5.241,1.278,.049,.46)
+box('Console',-.525,1.479,-5.241,1.278,.049,.46)
+box('Bright',-.525,1.47,-5.008,1.274,.007,.01)
+box('Steel',-.525,1.424,-5.039,1.253,.011,.014)
+for x in [-1.132,-.912,-.515,-.239,.084]:
+    for z in [-5.32,-5.028]:
+        rod('Steel',(x,1.503,z),(x,1.508,z),.006,8)
+        box('Black',x,1.508,z,.008,.001,.002)
+for x in [-.946,-.648,-.342]:
+    box('Dash',x,1.511,-5.393,.245,.016,.076)
+    for t in range(13):box('Black',x-.105+t*.0175,1.52,-5.393,.011,.005,.059)
+for i in range(5):
+    x=-.429+i*.118
+    for k,y,r in [('Black',1.509,.036),('Bright',1.518,.032),('Rubber',1.523,.028)]:
+        rod(k,(x,y-.005,-5.065),(x,y+.005,-5.065),r,16)
+for i in range(4):
+    x=-1.071+i*.047
+    box('Black',x,1.517,-5.078,.045,.026,.07)
+    box('Stop' if i<2 else 'Green',x,1.532,-5.078,.039,.013,.061)
+    box('Liner',x,1.54,-5.069,.029,.005,.024)
+rod('Black',(-.651,1.415,-4.917),(-.899,1.512,-4.953),.011)
+rod('Leather',(-.898,1.513,-4.953),(-.967,1.54,-4.964),.018,12,.024)
 for x in [-.732,-.467]:
     box('Rubber',x,.848,-5.014,.134,.054,.183)
     for j in range(4):box('Steel',x,.879,-5.077+j*.038,.12,.011,.014)
 for x in [-.973,-.812,-.648,-.44,-.269,-.11]:
-    r=.101 if x==-.648 else .058
-    rod('Bright',(x,1.51,-5.227),(x,1.564,-5.191),r,32)
+    r=.099 if x==-.648 else .057
+    def gauge(t):return (x,1.567+.832*t,-5.188+.555*t)
+    for k,a,b,extra in [('Black',-.143,-.011,.012),('Steel',-.016,-.006,.009),('Bright',-.007,-.003,.006),('Rubber',-.004,-.001,.003)]:
+        rod(k,gauge(a),gauge(b),r+extra,32)
 for i in range(4):
     box('Rubber',-1.062,1.456,-4.417-i*.127,.131,.032,.079)
     box('Stop',-1.062,1.478,-4.417-i*.127,.063,.029,.054)
 rod('Black',(-.651,.755,-5.022),(-.651,1.536,-4.892),.048)
+for t in range(5):
+    y=.797+t*.027
+    rod('Rubber',(-.651,y,-5.003),(-.651,y+.018,-5.003),.094-.007*t,16)
+# Angled fare terminal on the passenger side of the desk.
+box('Dash',.226,1.17,-5.251,.186,.824,.161)
+box('Steel',.226,1.556,-5.206,.251,.214,.175)
+rect('Black',.226,1.568,-5.112,.239,.181,.02,.014)
+box('Rubber',.226,1.442,-5.114,.207,.033,.078)
+box('Liner',.226,1.437,-5.073,.122,.007,.062)
+for i in S:disc('Steel',.226+i*.109,1.491,-5.098,.006,.009,8)
 box('Steel',.31,2.646,-5.192,.361,.159,.059)
 box('Mirror',.31,2.646,-5.157,.327,.134,.016)
 box('Black',.872,1.561,-5.391,.277,.327,.033)
 part('Steering',(-.651,1.536,-4.892),0)
-def wheel(x,z):return (-.651+x,1.536-z*.42,-4.892+z*.91)
-path('Black',[wheel(.258*cos(i*pi/24),.258*sin(i*pi/24)) for i in range(49)],.017,10)
-for a in [0,pi,pi/2]:rod('Dash',wheel(0,0),wheel(.249*cos(a),.249*sin(a)),.044,8,.021)
-rod('Black',(-.651,1.503,-4.911),(-.651,1.58,-4.872),.079,18)
+def wheel(x,z):return (-.651+x,1.536-z*.635,-4.892+z*.7725)
+pipe('Leather',[wheel(.258*cos(i*pi/40),.258*sin(i*pi/40)) for i in range(80)],.018,14)
+for a in [.312,pi-.312]:
+    rod('Leather',wheel(0,0),wheel(.257*cos(a),.257*sin(a)),.047,12,.018)
+def horn(t):
+    return [V(wheel(x,z))+t*V((0,.7725,.635)) for x,z in circle(0,.009,.194,.129,.054)]
+solid('Black',horn(-.021),horn(.037))
+solid('Leather',horn(.037),horn(.044))
+for x in S:
+    a=V(wheel(x*.069,0))
+    rod('Dash',a+.044*V((0,.7725,.635)),a+.046*V((0,.7725,.635)),.005)
 part('Wear',bevel=0)
 # Stippled salt and corrosion under the glass, bumper and side hatches.
 for i in range(830):
@@ -395,6 +529,10 @@ for i in range(1560):
     h=random.random()*.013
     geom(random.choice(['Salt','Rust','Rim'] if y<3.19 else ['Rust']),[(x*s,y,z-w),(x*s,y+h,z+w),(x*s,y-h*random.uniform(1,4),z+.003)],[(0,1,2)])
 finish()
+sys.path.insert(0, os.path.dirname(__file__))
+sys.dont_write_bytecode=True
+from occlusion import bake
+bake(list(bpy.context.scene.objects),mats)
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath('assets/1615.blend'),compress=True)
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('public/1615.glb'),export_apply=True,export_yup=True,export_format='GLB')

@@ -1,43 +1,14 @@
 import * as T from 'three'
 import { makeScene } from './scene.ts'
-import { V, plane, sign, fade } from './art.ts'
-import { glow } from './city.ts'
-import { contact, live } from '../shared/vehicle.ts'
-import { context, branch, driving, position, target, type Game, type Player } from '../shared/game.ts'
-import { clamp, dist, local, site, sites, world, type Point } from '../shared/route.ts'
+import { V, fade } from './art.ts'
+import { worker } from './worker.ts'
+import { depotKit } from './kit.ts'
+import { contact, newBus } from '../shared/vehicle.ts'
+import { branch, driving, position, target, type Game, type Player } from '../shared/game.ts'
+import { clamp, dist, site, sites, world, type Point } from '../shared/route.ts'
 import { by } from './ui.ts'
-import { esc, pref, tr, term } from './text.ts'
+import { esc, pref } from './text.ts'
 type Scene = Awaited<ReturnType<typeof makeScene>>
-const bodyGeo = new T.CapsuleGeometry(0.5, 0.4, 4, 8)
-function worker(color: number) {
-  const group = new T.Group()
-  function body(c: number, x: number, y: number, z: number, w: number, h: number, d: number) {
-    const m = new T.Mesh(bodyGeo, new T.MeshLambertMaterial({ color: c }))
-    m.scale.set(w, h / 1.4, d)
-    m.position.set(x, y, z)
-    group.add(m)
-    return m
-  }
-  body(color, 0, 1.129, 0, 0.532, 0.878, 0.351)
-  body(0x28272a, 0, 1.475, 0, 0.426, 0.227, 0.403)
-  body(0x9d7359, 0, 1.61, -0.028, 0.255, 0.299, 0.259)
-  body(0x28262a, 0, 1.729, 0, 0.301, 0.214, 0.283)
-  body(0x2d2726, 0, 1.563, -0.114, 0.236, 0.146, 0.137)
-  const limbs = [-1, 1].map((s) => {
-    const arm = body(color, s * 0.279, 1.162, 0, 0.157, 0.678, 0.183)
-    const leg = body(0x222a35, s * 0.119, 0.503, 0, 0.201, 0.91, 0.233)
-    const boot = body(0x171719, s * 0.119, 0.11, -0.053, 0.218, 0.221, 0.374)
-    const band = body(0xd0b27a, s * 0.281, 1.23, 0, 0.164, 0.073, 0.189)
-    return (a: number, sit: boolean) => {
-      arm.rotation.x = s * a * 0.63
-      band.rotation.x = arm.rotation.x
-      leg.rotation.x = sit ? 0.749 : -s * a
-      leg.position.z = sit ? -0.14 : s * a * 0.27
-      boot.position.z = sit ? -0.345 : s * a * 0.51 - 0.046
-    }
-  })
-  return { group, pose: (a: number, sit: boolean) => limbs.forEach((f) => f(a, sit)) }
-}
 export class Playing {
   yaw = 0
   pitch = 0
@@ -48,7 +19,7 @@ export class Playing {
   lastT = 0
   actors = new Map<string, ReturnType<typeof worker>>()
   torch = new T.SpotLight(0xffefd7, 0, 30, 0.373, 0.61, 1.65)
-  kit = new T.Group()
+  kit = depotKit()
   arc = new T.PointLight(0x9acfff, 0, 4)
   flashes = 0
   ray = new T.Raycaster()
@@ -56,29 +27,37 @@ export class Playing {
   cursor = 0
   mirror = new T.WebGLRenderTarget(240, 128)
   rear = new T.PerspectiveCamera(66, 240 / 128, 0.12, 115)
+  side = new T.WebGLRenderTarget(128, 256)
+  sideCam = new T.PerspectiveCamera(54, 0.5, 0.08, 140)
   mirrorPlane: T.Mesh
   frames = 0
   constructor(public view: Scene) {
-    const { scene, bus } = view
+    const { scene, bus, camera } = view
     scene.add(this.torch, this.torch.target, this.kit, this.arc)
-    for (const [w, h, d, y, c] of [
-      [0.762, 0.36, 0.484, 0.194, 0xe29d3f],
-      [0.784, 0.066, 0.491, 0.397, 0x231e21],
-      [0.32, 0.154, 0.118, 0.472, 0x392c1c],
-    ]) {
-      const o = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshStandardMaterial({ color: c }))
-      o.position.y = y
-      this.kit.add(o)
-    }
-    plane(this.kit, sign('1615', '#21252c', '#ffda95'), 0.387, 0.21, 0, 0.346, 0.14, Math.PI / 2, 0.83)
-    glow(this.kit, 0, 0.59, 0, 1.46, 0xffbc53, 0.25)
-    this.kit.position.set(2.86, 0, -4.41)
     this.mirrorPlane = new T.Mesh(
       new T.PlaneGeometry(0.324, 0.132),
       new T.MeshBasicMaterial({ map: this.mirror.texture }),
     )
     this.mirrorPlane.position.set(0.31, 2.646, -5.147)
     bus.root.add(this.mirrorPlane)
+    // A convex field of view down the left flank. Flip the live image
+    // horizontally and crop it to the rounded lip of the mirror housing.
+    const inset = new T.Shape()
+    inset.absarc(0.038, 0.166, 0.049, 0, Math.PI / 2)
+    inset.absarc(-0.038, 0.166, 0.049, Math.PI / 2, Math.PI)
+    inset.absarc(-0.038, -0.166, 0.049, Math.PI, Math.PI * 1.5)
+    inset.absarc(0.038, -0.166, 0.049, Math.PI * 1.5, Math.PI * 2)
+    const face = new T.ShapeGeometry(inset, 5)
+    const uv = face.getAttribute('uv')
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5 - uv.getX(i) / 0.174, 0.5 + uv.getY(i) / 0.43)
+    const side = new T.Mesh(face, new T.MeshBasicMaterial({ map: this.side.texture, color: 0xbbc5d0 }))
+    side.position.set(-1.52, 2.244, -5.249)
+    // Neither mirror camera may sample its own render target. Frustum
+    // culling alone does not exclude surfaces close to the camera.
+    camera.layers.enable(1)
+    side.layers.set(1)
+    this.mirrorPlane.layers.set(1)
+    bus.root.add(side)
     const geo = new T.PlaneGeometry(0.16, 0.3),
       mat = new T.MeshBasicMaterial({ color: 0x151a25, map: fade(), transparent: true, opacity: 0.81 })
     for (let i = 0; i < 80; i++) {
@@ -105,8 +84,14 @@ export class Playing {
     bus.lod(0)
     bus.root.position.set(0, 0, 0)
     bus.root.rotation.set(0, 0, 0)
+    bus.shadow.position.set(0, 0.019, 0)
+    bus.shadow.rotation.y = 0
     bus.pose(0, 0, 0, 0, 0, [true, true], 86)
-    bus.poles.forEach((f, i) => f(new V(i ? 0.31 : -0.31, 5.51, 6.27)))
+    const parked = newBus()
+    bus.poles.forEach((f, i) => {
+      const { x, y, z } = contact(parked, i)
+      f(new V(x, y, z))
+    })
     this.kit.visible = false
     this.torch.intensity = 0
     lights(true)
@@ -125,19 +110,22 @@ export class Playing {
     const mode = p.inside ? (driving(g, p) ? 'cab' : p.seat >= 0 ? 'sit' : 'walk') : 'street'
     if (mode !== this.lastMode || t < this.lastT) {
       this.yaw = mode === 'street' ? (t < 3 ? 2.41 : p.yaw) : 0
-      this.pitch = mode === 'cab' ? -0.255 : mode === 'street' ? -0.253 : -0.063
+      this.pitch = mode === 'cab' ? -0.26 : mode === 'street' ? -0.253 : -0.063
       this.external = false
       this.lastMode = mode
       this.lastDistance = p.walk
     }
     this.lastT = t
     bus.lod(dist(loc, b))
+    city.reflect(renderer, camera)
     city.update(s, route, pref.quality === 0 ? 1 : pref.quality > 1 ? 3 : 2)
     if (g.event === 'dark') city.lamps[1].intensity = 0
     const yaw = p.inside ? b.yaw + this.yaw : this.yaw
     const running = Math.abs(b.v) > 0.08
     bus.root.position.set(b.x, running ? 0.009 * Math.sin(b.travel * 1.6) : 0, b.z)
     bus.root.rotation.set(-b.acc * 0.003, b.yaw, b.steer * Math.abs(b.v) * 0.009, 'YXZ')
+    bus.shadow.position.set(b.x, 0.019, b.z)
+    bus.shadow.rotation.set(-Math.PI / 2, b.yaw, 0, 'YXZ')
     bus.pose(
       b.open,
       b.wipers ? 0.5 - 0.5 * Math.cos(t * 5) : 0,
@@ -164,19 +152,21 @@ export class Playing {
     camera.fov = this.external ? 62 : pref.fov
     camera.updateProjectionMatrix()
     if (this.external && p.inside) {
-      const offset = world({ x: b.x, z: b.z, yaw }, -3.24, 14.4)
+      // Keep the camera in front of the depot doors at z = 13.7 m.
+      const offset = world({ x: b.x, z: b.z, yaw }, -3.37, 11.83)
+      offset.z = Math.min(12.93, offset.z)
       camera.position.set(offset.x, clamp(3.25 - this.pitch * 5, 1.3, 10), offset.z)
       camera.lookAt(b.x, 1.85, b.z)
     } else {
       const y = p.down
         ? 0.41
         : mode === 'cab'
-          ? 1.981
+          ? 1.964
           : mode === 'sit'
             ? 2.009
             : p.inside
               ? 2.379
-              : 1.646
+              : 1.59
       camera.position.set(loc.x, y + 0.021 * Math.sin(p.walk * 7), loc.z)
       camera.rotation.set(this.pitch, yaw, 0, 'YXZ')
     }
@@ -225,10 +215,11 @@ export class Playing {
       const a = this.actor(q.id, 0x685041),
         pt = position(g, q),
         sit = q.seat >= 0 || driving(g, q)
-      const y = (q.inside ? 0.754 : 0) - (sit ? 0.295 : 0)
+      const y = (q.inside ? 0.754 : 0) - (sit ? 0.35 : 0)
       a.group.position.set(pt.x, q.down ? 0.27 : y, pt.z)
-      a.group.rotation.set(q.down ? Math.PI / 2 : 0, q.yaw + (q.inside ? b.yaw : 0), 0, 'YXZ')
-      a.pose(Math.sin(q.walk * 4.55) * 0.519, sit)
+      const facing = (sit ? 0 : q.yaw) + (q.inside ? b.yaw : 0)
+      a.group.rotation.set(q.down ? Math.PI / 2 : 0, facing, 0, 'YXZ')
+      a.pose(q.walk, sit, driving(g, q), t)
       if (!this.external || q.id !== id) label(pt, y + 2, q.name + (q.down ? ' ✚' : ''), q.down > 0)
     }
     if (g.ghost) {
@@ -240,7 +231,7 @@ export class Playing {
       const a = this.actor('rescued' + i, i ? 0x383d44 : 0x844237),
         o = site(i + 2, route),
         pt = g.rescued[i] ? world(b, i ? 0.46 : -0.46, 5.024) : { x: o.x + 1.754, z: o.z - 1.42 }
-      a.group.position.set(pt.x, g.rescued[i] ? 1.027 : 0, pt.z)
+      a.group.position.set(pt.x, g.rescued[i] ? 0.404 : 0, pt.z)
       a.group.rotation.y = g.rescued[i] ? b.yaw : 1.51
       a.pose(0, g.rescued[i])
     }
@@ -261,12 +252,22 @@ export class Playing {
       m.position.set(pt.x, 0.023, pt.z)
     }
     winter.update(t, g.storm, s, route, bus.root, b.lights, renderer.domElement.height, pref.quality)
-    if (driving(g, p) && !this.external && this.frames++ % (pref.quality > 1 ? 5 : 12) === 0) {
-      this.rear.position.copy(bus.root.localToWorld(new V(0, 2.615, -3.79)))
-      this.rear.rotation.y = b.yaw + Math.PI
-      renderer.setRenderTarget(this.mirror)
-      renderer.render(scene, this.rear)
-      renderer.setRenderTarget(null)
+    if (driving(g, p) && !this.external) {
+      // Stagger the two mirrors so a driving frame adds at most one view.
+      const tick = this.frames++ % (pref.quality > 1 ? 6 : 12)
+      if (tick === 0) {
+        this.sideCam.position.copy(bus.root.localToWorld(new V(-1.56, 2.24, -5.21)))
+        this.sideCam.lookAt(bus.root.localToWorld(new V(-2.39, 1.51, 2.91)))
+        renderer.setRenderTarget(this.side)
+        renderer.render(scene, this.sideCam)
+        renderer.setRenderTarget(null)
+      } else if (tick === 3) {
+        this.rear.position.copy(bus.root.localToWorld(new V(0, 2.615, -3.79)))
+        this.rear.rotation.y = b.yaw + Math.PI
+        renderer.setRenderTarget(this.mirror)
+        renderer.render(scene, this.rear)
+        renderer.setRenderTarget(null)
+      }
     }
     this.view.draw()
   }
