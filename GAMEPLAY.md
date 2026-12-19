@@ -134,7 +134,7 @@ Pirmą kartą per pamainą pajudėjus visa įgula išgirsta išvykimo garsą (`p
 
 ### Kliūtys
 
-Pro pastatus, garažus, sienas, mašinas, medžius, stulpus, tvoras ir stotelių suolus pereiti negalima. Žaidėjas slysta palei jų kraštą.
+Pro pastatus, garažus, sienas, mašinas, medžius, stulpus, tvoras, kioskus, skelbimų stulpus, tilto turėklus ir stotelių suolus pereiti negalima. Žaidėjas slysta palei jų kraštą.
 
 ### Daiktai
 

@@ -2,7 +2,9 @@ import * as T from 'three'
 import { V, canvas, plane, sign, rng, fade } from './art.ts'
 import { road } from './road.ts'
 import { line, heading, site, sites, wireY } from '../shared/route.ts'
-import { curb, obstacles, type Box } from '../shared/obstacles.ts'
+import { crossing, curb, district, obstacles, river, type Box } from '../shared/obstacles.ts'
+import { block as bays, column, cottage, kiosk, tower, town, type Prop } from './buildings.ts'
+import { car } from './cars.ts'
 
 const glowMap = fade()
 export function glow(
@@ -227,27 +229,47 @@ function tree(B: Batch, x: number, z: number, r: () => number) {
   for (let i = 0; i < 8; i++)
     branch(new V(x + 0.11, h * (0.35 + 0.061 * i), z), i * 2.35, h * (0.106 + r() * 0.094), 3)
 }
-function building(B: Batch, o: Box, r: () => number) {
-  const { x, z, w, side: s } = o,
-    h = o.roll < 0.5 ? 17 : 26
-  B.box(s < 0 ? 0xc2c9d1 : 0xe9ddd2, x, h / 2, z, w, h, 31, 0, panel)
-  B.box(0x47474a, x, 0.47, z, w + 0.22, 0.94, 31.12)
-  for (const dz of [-12, 0, 12]) {
-    const front = x - (s * w) / 2
-    B.box(0x302d2b, front, 1.18, z + dz, 0.26, 2.38, 1.75)
-    B.box(iron, front - s * 0.67, 2.52, z + dz, 1.7, 0.185, 2.84)
-    B.box(white, front - s * 0.67, 2.64, z + dz, 1.76, 0.11, 2.92)
-    B.box(0xc18049, front - s * 0.141, 2.13, z + dz, 0.08, 0.23, 0.96, 0, electric)
+function building(prop: Prop, o: Box, r: () => number) {
+  if (o.style === 'town') return town(prop, o)
+  if (o.style === 'wood') return cottage(prop, o)
+  if (o.style === 'tower') return tower(prop, o)
+  const { w, d, h, side: s } = o,
+    front = (-s * w) / 2
+  prop(s < 0 ? 0xc2c9d1 : 0xe9ddd2, 0, h / 2, 0, w, h, d, panel, bays)
+  prop(0x47474a, 0, 0.47, 0, w + 0.22, 0.94, d + 0.12)
+  prop(white, 0, h + 0.13, 0, w + 0.46, 0.27, d + 0.42)
+  // The back row only shows through the fog.
+  if (d > 35) return
+  // The yard lane, the paths to the stairs and one path out to the pavement.
+  if (o.z < -55) {
+    prop(0x6f757d, front - s * (w / 2 - 3.2), 0.025, 0, 3.4, 0.05, 36)
+    prop(0x858c94, front - s * 8, 0.03, 6, 16, 0.06, 1.9)
   }
-  B.box(white, x, h + 0.13, z, w + 0.46, 0.27, 31.42)
+  for (const dz of [-12, 0, 12]) {
+    prop(0x858c94, front - s * 1.4, 0.03, dz, 2.8, 0.06, 1.9)
+    prop(0x302d2b, front, 1.18, dz, 0.26, 2.38, 1.75)
+    prop(iron, front - s * 0.67, 2.52, dz, 1.7, 0.185, 2.84)
+    prop(white, front - s * 0.67, 2.64, dz, 1.76, 0.11, 2.92)
+    prop(0xc18049, front - s * 0.141, 2.13, dz, 0.08, 0.23, 0.96, electric)
+    // Steps, a bin and a bench at each stair.
+    prop(0x6d6f72, front - s * 0.8, 0.09, dz, 1.5, 0.18, 2.4)
+    prop(0x3a4a44, front - s * 1.6, 0.42, dz + 2.1, 0.42, 0.84, 0.42)
+    prop(0x6a513c, front - s * 1.5, 0.46, dz - 2.5, 0.45, 0.07, 1.7)
+    for (const k of [-0.7, 0.7]) prop(0x55585b, front - s * 1.5, 0.22, dz - 2.5 + k, 0.4, 0.44, 0.09)
+  }
   for (let j = 0; j < 8; j++)
     for (const dz of [-9, 6]) {
       const y = ((j + 0.26) * h) / 8
-      B.box(0x746e64, x - (s * w) / 2, y, z + dz, 2.1, h * 0.041, 5.746)
-      B.box(white, x - (s * w) / 2, y + h * 0.021, z + dz, 2.18, 0.081, 5.78)
-      B.box(0x2f3035, x - s * (w / 2 + 0.92), y + h * 0.044, z + dz, 0.08, h * 0.042, 0.09)
+      prop(0x746e64, front, y, dz, 2.1, h * 0.041, 5.746)
+      prop(white, front, y + h * 0.021, dz, 2.18, 0.081, 5.78)
+      prop(0x2f3035, front - s * 0.92, y + h * 0.044, dz, 0.08, h * 0.042, 0.09)
     }
-  for (let i = 0; i < 4; i++) B.box(iron, x + r() * 3, h + 0.5, z + r() * 15, 1.1, 1, 1.2)
+  for (let i = 0; i < 4; i++) prop(iron, r() * 3, h + 0.5, r() * 13, 1.1, 1, 1.2)
+  // Roof aerials
+  for (const dz of [-8, 5]) {
+    prop(iron, -1, h + 1.7, dz, 0.05, 3.2, 0.05)
+    for (const y of [2.5, 2.9, 3.2]) prop(iron, -1, h + y, dz, 0.04, 0.04, 1.3)
+  }
 }
 function hut(B: Batch, i: number, branch: number) {
   const { x, z } = site(i, branch)
@@ -398,21 +420,13 @@ function depot(B: Batch) {
     0.41,
   )
 }
-type Prop = (
-  c: number,
-  dx: number,
-  y: number,
-  dz: number,
-  w: number,
-  h: number,
-  l: number,
-  mat?: T.Material,
-) => void
 // Boxes placed in the frame of a point on the ground.
 const props =
   (B: Batch, x: number, z: number, a: number): Prop =>
-  (c, dx, y, dz, w, h, l, mat = concrete) =>
-    B.box(
+  (c, dx, y, dz, w, h, l, mat = concrete, geo = cube, turn = 0) =>
+    B.add(
+      geo,
+      mat,
       c,
       x + dx * Math.cos(a) + dz * Math.sin(a),
       y,
@@ -420,8 +434,7 @@ const props =
       w,
       h,
       l,
-      a,
-      mat,
+      a + turn,
     )
 function details(B: Batch, s: number, b: number) {
   const x = line(s, b),
@@ -435,6 +448,29 @@ function details(B: Batch, s: number, b: number) {
       for (const y of [0.42, 0.74, 1.04, 1.45]) prop(0x264f46, 7.64 * d, y, -15, 0.171, 0.09, 32)
       prop(white, 7.64 * d, 1.534, -15, 0.194, 0.103, 32)
     }
+    for (const d of [-1, 1]) {
+      // Wings at the abutments, lanterns along the parapet and stone plinths at the corners.
+      for (const [from, dz] of [
+        [river[0], 1],
+        [river[1] - 32, -31],
+      ])
+        if (s === from) {
+          for (const y of [0.42, 0.74, 1.04, 1.45]) prop(0x264f46, 12.9 * d, y, dz, 10.4, 0.09, 0.171)
+          prop(white, 12.9 * d, 1.534, dz, 10.4, 0.103, 0.194)
+          for (let j = 0; j < 6; j++) prop(0x235044, (8.2 + j * 1.9) * d, 0.73, dz, 0.162, 1.44, 0.124)
+          prop(0x8b8983, 8.7 * d, 1.3, dz, 1.7, 2.6, 1.7)
+          prop(0xa5a39b, 8.7 * d, 2.7, dz, 2, 0.24, 2)
+          prop(white, 8.7 * d, 2.88, dz, 1.9, 0.14, 1.9)
+        }
+      for (const dz of [-8, -24]) {
+        prop(0x1f3a33, 7.64 * d, 2.5, dz, 0.12, 2.2, 0.12)
+        prop(0xffd9a0, 7.64 * d, 3.75, dz, 0.3, 0.42, 0.3, electric)
+        prop(0x1f3a33, 7.64 * d, 4.02, dz, 0.42, 0.12, 0.42)
+      }
+      // Piers with ice collars
+      prop(0x77756f, 5 * d, -3.1, -15, 5, 3.4, 2.6)
+      prop(white, 5 * d, -4.2, -15, 5.8, 0.3, 3.4)
+    }
     return
   }
   const index = s / 32
@@ -446,17 +482,17 @@ function details(B: Batch, s: number, b: number) {
     plane(B.group, sign('40', '#c79035', '#222', 1), x + 3.46, 4.27, z, 0.76, 0.76, 0, 0.51)
   }
   if (s > 0 && index % 5 === 3) {
-    B.box(0x555864, x, 0.003, z, 47, 0.008, 8.2)
-    for (let j = -5; j <= 5; j++) prop(0xbdb9ad, j, 0.024, 0, 0.474, 0.01, 2.44)
+    const back = crossing(s) ? 6.3 : 0
+    for (let j = -5; j <= 5; j++) prop(0xbdb9ad, j, 0.024, back, 0.474, 0.01, 2.44)
     for (const d of [-1, 1]) {
-      prop(iron, d * 5.58, 2.032, 2, 0.119, 4.064, 0.113)
-      prop(0x101419, d * 5.58, 3.535, 2, 0.421, 1.25, 0.375)
+      prop(iron, d * 6.5, 2.032, back + 2, 0.119, 4.064, 0.113)
+      prop(0x101419, d * 6.5, 3.535, back + 2, 0.421, 1.25, 0.375)
       for (let j = 0; j < 3; j++)
         prop(
           j === 1 ? 0xdd8a34 : 0x1e1a1b,
-          d * 5.58,
+          d * 6.5,
           3.903 - j * 0.362,
-          2.201,
+          back + 2.201,
           0.267,
           0.273,
           0.058,
@@ -474,30 +510,15 @@ function details(B: Batch, s: number, b: number) {
     plane(
       B.group,
       sign(streets[Math.min(5, Math.floor(s / 400))], '#234265', '#f1f0df', 6),
-      x - 5.8,
+      x - 6.5,
       4.564,
-      z + 2,
+      z + back + 2,
       3.36,
       0.536,
       a,
       0.34,
     )
   }
-}
-function car(prop: Prop, roll: number) {
-  const color = [0x3c4651, 0x563832, 0x334446, 0x7d817c][Math.floor(roll * 4)]
-  prop(color, 0, 0.58, 0, 1.846, 0.595, 4.473)
-  prop(0x191f28, 0, 1.016, 0, 1.63, 0.526, 2.719)
-  prop(white, 0, 1.357, 0, 1.763, 0.137, 2.754)
-  prop(white, 0, 0.927, -1.812, 1.837, 0.13, 0.979)
-  prop(white, 0, 0.927, 1.806, 1.837, 0.13, 0.911)
-  for (const k of [-1, 1]) {
-    prop(color, k * 0.813, 1.09, 0, 0.056, 0.524, 0.143)
-    prop(0x722322, k * 0.643, 0.65, 2.251, 0.436, 0.198, 0.064)
-    prop(0xb1a78e, k * 0.643, 0.65, -2.251, 0.436, 0.198, 0.064)
-    for (const j of [-1, 1]) prop(0x151719, k * 0.864, 0.341, 1.37 * j, 0.258, 0.598, 0.604)
-  }
-  prop(0x242326, 0, 0.392, 2.249, 1.84, 0.174, 0.059)
 }
 function wall(prop: Prop) {
   for (let j = 0; j < 8; j++) {
@@ -516,24 +537,83 @@ function garage(prop: Prop) {
     prop(white, 0, 3.191, dz, 7.024, 0.218, 3.452)
   }
 }
-const paving = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+const paving = new T.MeshLambertMaterial({
+  vertexColors: true,
+  side: T.DoubleSide,
+  map: canvas(512, 512, (g) => {
+    const r = rng(77)
+    g.fillStyle = '#d4d8dc'
+    g.fillRect(0, 0, 512, 512)
+    // Slabs showing through trodden snow.
+    for (let i = 0; i < 64; i++) {
+      const v = 120 + r() * 60
+      g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v + 6) + ',' + (r() < 0.4 ? 0.75 : 0.22) + ')'
+      g.fillRect((i % 8) * 64 + 2, Math.floor(i / 8) * 64 + 2, 60, 60)
+    }
+    for (let i = 0; i < 9000; i++) {
+      g.fillStyle = r() < 0.4 ? '#5a5c6426' : '#f4f6f833'
+      g.fillRect(r() * 512, r() * 512, r() * 9, r() * 13)
+    }
+    for (let i = 0; i < 46; i++) {
+      g.fillStyle = '#4d525b3c'
+      g.beginPath()
+      g.ellipse(r() * 512, r() * 512, 5, 14, r() * 0.7 - 0.35, 0, 7)
+      g.fill()
+    }
+  }),
+})
+paving.map!.wrapS = paving.map!.wrapT = T.RepeatWrapping
+paving.map!.repeat.set(0.25, 0.25)
+// Ice floes on dark water.
+const ice = canvas(1024, 512, (g) => {
+  const r = rng(31)
+  g.fillStyle = '#101c27'
+  g.fillRect(0, 0, 1024, 512)
+  for (let i = 0; i < 330; i++) {
+    const x = r() * 1024,
+      y = r() * 512,
+      size = 6 + r() ** 3 * 62,
+      v = 96 + r() * 84
+    g.fillStyle = 'rgb(' + v * 0.86 + ',' + v * 0.95 + ',' + v + ')'
+    g.beginPath()
+    for (let k = 0; k < 8; k++) {
+      const q = size * (0.62 + r() * 0.4),
+        a = (k * Math.PI) / 4
+      g.lineTo(x + q * 1.5 * Math.cos(a), y + q * Math.sin(a))
+    }
+    g.fill()
+  }
+})
+ice.wrapS = ice.wrapT = T.RepeatWrapping
+ice.repeat.set(9, 1)
 // Kerb stones, pavement and the ploughed ridge as strips that follow the road edge exactly.
 function kerbs(start: number, b: number) {
   const at: number[] = [],
     tint: number[] = [],
+    uv: number[] = [],
     inds: number[] = []
   const stone = new T.Color(0x8d9094),
     slab = new T.Color(0xa3adb5),
     drift = new T.Color(0xbac3cb)
   // Gaps for the crossing streets.
-  const open = (s: number) => s < 4 || (s > 36 && s % 160 > 90 && s % 160 < 102)
+  const street = (s: number) => {
+    const c = Math.round((s - 96) / 160) * 160 + 96
+    return crossing(c) ? Math.abs(s - c) : 99
+  }
+  const open = (s: number) => s < 4 || street(s) < 5
   const other = (s: number, x: number) =>
     s > 640 && s < 1280 && Math.abs(x - line(s, 1 - b)) < curb - 0.01
   const ridge = (s: number, d: number) => {
     const rough = 0.6 + 0.22 * Math.sin(s * 0.37 + d) + 0.18 * Math.sin(s * 0.83 + 2 * d)
     const stop = Math.min(...sites.map((o) => Math.abs(o.s - s)))
-    const gap = s > 36 ? Math.abs((s % 160) - 96) - 6 : s - 4
+    const gap = s > 36 ? street(s) - 6 : s - 4
     return 0.3 * rough * Math.min(1, Math.max(0, stop - 8) / 5) * Math.min(1, Math.max(0, gap) / 4)
+  }
+  // In the old town the pavement runs to the shop fronts, except at a stop or beside the other line.
+  const outer = (s: number, d: number) => {
+    if (district(s) !== 'town' || (d > 0 && sites.some((o) => Math.abs(o.s - s) < 14))) return 9.35
+    const gap = (line(s, 1 - b) - line(s, b)) * d
+    return Math.max(9.35, Math.min(17.4, gap > 0.1 ? gap / 2 : 17.4))
   }
   for (const d of [-1, 1]) {
     const strips: [T.Color, number, (s: number) => [number, number][]][] = [
@@ -564,9 +644,10 @@ function kerbs(start: number, b: number) {
       [
         slab,
         36,
-        () => [
+        (s) => [
           [9.35, 0.12],
-          [9.35, 0],
+          [outer(s, d), 0.12],
+          [outer(s, d), 0],
         ],
       ],
       [
@@ -584,6 +665,40 @@ function kerbs(start: number, b: number) {
         },
       ],
     ]
+    // The deck of the bridge over the river bed.
+    if (start + 64 > river[0] - 4 && start < river[1] + 4) {
+      const deck = (s: number, p: [number, number][]) =>
+        s >= river[0] - 2 && s <= river[1] + 2 ? p : p.map(([x]): [number, number] => [x, 0])
+      strips.push(
+        [
+          stone,
+          36,
+          (s) =>
+            deck(s, [
+              [9.35, 0.12],
+              [9.35, -0.4],
+            ]),
+        ],
+        [
+          new T.Color(0x2c5a4c),
+          36,
+          (s) =>
+            deck(s, [
+              [9.2, -0.4],
+              [9.2, -1.5],
+            ]),
+        ],
+        [
+          stone,
+          36,
+          (s) =>
+            deck(s, [
+              [9.2, -1.5],
+              [0, -1.6],
+            ]),
+        ],
+      )
+    }
     for (const [color, first, section] of strips)
       for (let s = start, joined = false; s <= start + 64; s += 2) {
         const points = section(s),
@@ -596,6 +711,7 @@ function kerbs(start: number, b: number) {
           k = points.length
         for (const [dx, y] of points) {
           at.push(x + d * dx, y, -s)
+          uv.push(dx + y, s)
           tint.push(color.r, color.g, color.b)
         }
         if (joined)
@@ -607,11 +723,78 @@ function kerbs(start: number, b: number) {
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
   g.setAttribute('color', new T.Float32BufferAttribute(tint, 3))
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   g.setIndex(inds)
   g.computeVertexNormals()
   return new T.Mesh(g, paving)
 }
 
+// Both arms of a side street, with ploughed edges and a lamp each.
+function sideStreet(B: Batch, s: number, b: number) {
+  const at: number[] = [],
+    uv: number[] = [],
+    inds: number[] = []
+  const x = line(s, b)
+  for (const d of [-1, 1]) {
+    const n = at.length / 3
+    for (let i = 0; i <= 8; i++)
+      for (let k = 0; k < 2; k++) {
+        at.push(x + d * (5 + i * 7), 0.006, -s + d * (k ? -4.2 : 4.2))
+        uv.push(k, (i * 7) / 16)
+      }
+    for (let i = 0; i < 8; i++) {
+      const v = n + i * 2
+      inds.push(v, v + 2, v + 1, v + 1, v + 2, v + 3)
+    }
+    for (const e of [-1, 1]) {
+      B.box(0x8d9094, x + d * 34.6, 0.07, -s + e * 4.3, 51, 0.15, 0.2)
+      B.box(0xb4bec7, x + d * 35, 0.1, -s + e * 5, 50, 0.3, 1.1)
+    }
+    const px = x + d * 29,
+      pz = -s - d * 5.2
+    B.rod(0x666569, new V(px, 0, pz), new V(px, 6.6, pz), 0.1)
+    B.box(iron, px, 6.66, pz + d * 0.9, 0.4, 0.18, 2)
+    B.box(0xffdab1, px, 6.55, pz + d * 1.4, 0.3, 0.08, 0.8, 0, electric)
+    glow(B.group, px, 6.4, pz + d * 1.4, 7.2, 0xff9439, 0.5)
+  }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  g.setIndex(inds)
+  g.computeVertexNormals()
+  const mesh = new T.Mesh(g, asphalt.material)
+  mesh.renderOrder = 1
+  B.group.add(mesh)
+}
+// Flat snow with the river bed cut across it.
+function terrain() {
+  const at: number[] = [],
+    uv: number[] = [],
+    inds: number[] = []
+  const rows = [
+    [-450, 0],
+    [river[0] + 3, 0],
+    [river[0] + 12, -5],
+    [river[1] - 12, -5],
+    [river[1] - 3, 0],
+    [2650, 0],
+  ]
+  rows.forEach(([s, y], i) => {
+    for (const k of [0, 1]) {
+      at.push(k ? 330 : -330, y, -s)
+      uv.push(k, (s + 450) / 3100)
+    }
+    const v = i * 2
+    if (i) inds.push(v - 2, v - 1, v, v, v - 1, v + 1)
+  })
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  g.setIndex(inds)
+  const flat = g.toNonIndexed()
+  flat.computeVertexNormals()
+  return flat
+}
 function chunk(j: number, b: number) {
   const B = new Batch(),
     fine = new Batch(),
@@ -620,12 +803,28 @@ function chunk(j: number, b: number) {
     solid = obstacles(j, b)
   for (const o of solid) {
     const prop = props(fine, o.x, o.z, o.yaw)
-    if (o.kind === 'building') building(B, o, r)
+    if (o.kind === 'building') building(props(B, o.x, o.z, o.yaw), o, r)
+    if (o.kind === 'kiosk') kiosk(prop, o, electric)
+    if (o.kind === 'column') column(prop, cylinder)
     if (o.kind === 'tree') tree(fine, o.x, o.z, r)
-    if (o.kind === 'car') car(prop, o.roll)
+    if (o.kind === 'car') car((g, m, c) => prop(c, 0, 0, 0, 1, 1, 1, m, g), o.roll)
     if (o.kind === 'wall') wall(prop)
     if (o.kind === 'garage') garage(prop)
-    if (o.kind === 'fence') {
+    if (o.style === 'picket')
+      for (let k = 0; k < 2; k++) {
+        prop(0x59483a, 0, 0.36 + k * 0.5, 0, 0.05, 0.08, o.d)
+        for (let i = k; i <= o.d * 4; i += 2)
+          prop(
+            i % 3 ? 0x6b5949 : 0x7d6a56,
+            -0.04 * o.side,
+            0.55,
+            i / 4 - o.d / 2,
+            0.03,
+            1.1 + (i % 4) * 0.03,
+            0.13,
+          )
+      }
+    else if (o.kind === 'fence') {
       for (let k = 0; k < 8; k++) prop(iron, 0, 0.52, 10.5 - k * 3, 0.057, 1.04, 0.057)
       for (const h of [0.48, 0.93]) prop(0x5d6164, 0, h, 0, 0.059, 0.059, 21.04)
     }
@@ -684,27 +883,111 @@ function chunk(j: number, b: number) {
   const street = new T.Mesh(g, asphalt.material)
   street.renderOrder = 1
   B.group.add(street, kerbs(start, b))
+  for (const s of [start, start + 32]) if (crossing(s)) sideStreet(B, s, b)
   const section = B.finish()
   const extra = fine.finish()
   extra.name = 'near'
   section.add(extra)
   return section
 }
+// The far side of the city: roofs, church towers and the television tower, just visible through
+// the haze. It travels with the crew, so it needs no fog and only one draw call.
+function skyline() {
+  const map = canvas(4096, 256, (g) => {
+    const r = rng(1994),
+      floor = 256
+    for (const [tone, low, high] of [
+      ['#21314580', 22, 74],
+      ['#1d2b3dcc', 10, 48],
+    ] as const) {
+      g.fillStyle = tone
+      for (let x = 0; x < 4096;) {
+        const w = 22 + r() * 74,
+          h = low + r() ** 2 * (high - low)
+        g.fillRect(x, floor - h, w, h)
+        if (r() < 0.3) {
+          g.beginPath()
+          g.moveTo(x, floor - h)
+          g.lineTo(x + w / 2, floor - h - w * 0.3)
+          g.lineTo(x + w, floor - h)
+          g.fill()
+        }
+        x += w + r() * 22
+      }
+    }
+    for (let i = 0; i < 520; i++) {
+      g.fillStyle = r() < 0.7 ? '#c8915a66' : '#a9b9c455'
+      g.fillRect(r() * 4096, floor - 6 - r() ** 2 * 40, 2, 3)
+    }
+    // Twin baroque towers and a domed one.
+    g.fillStyle = '#1b2838'
+    for (const x of [1500, 1530, 2640, 3370, 3398, 420]) {
+      g.fillRect(x, floor - 78, 15, 78)
+      g.beginPath()
+      g.ellipse(x + 7.5, floor - 78, 9, 9, 0, Math.PI, 0)
+      g.fill()
+      g.fillRect(x + 4, floor - 97, 7, 16)
+      g.fillRect(x + 7, floor - 112, 1.6, 18)
+    }
+    // The television tower: tapering shaft, round deck, stepped mast and warning lights.
+    const x = 2270
+    g.beginPath()
+    g.moveTo(x - 13, floor)
+    g.lineTo(x - 4, floor - 122)
+    g.lineTo(x + 4, floor - 122)
+    g.lineTo(x + 13, floor)
+    g.fill()
+    g.beginPath()
+    g.ellipse(x, floor - 124, 17, 6, 0, 0, 7)
+    g.fill()
+    g.fillRect(x - 11, floor - 134, 22, 9)
+    g.fillRect(x - 3, floor - 182, 6, 50)
+    g.fillRect(x - 1.5, floor - 222, 3, 42)
+    g.fillStyle = '#e0a060aa'
+    for (let i = -5; i <= 5; i++) g.fillRect(x + i * 2.8 - 1, floor - 126, 1.6, 2)
+    for (const y of [222, 182, 150, 88]) {
+      g.fillStyle = '#ff3d2c44'
+      g.beginPath()
+      g.arc(x, floor - y, 5, 0, 7)
+      g.fill()
+      g.fillStyle = '#ff6a50'
+      g.fillRect(x - 1.5, floor - y - 1.5, 3, 3)
+    }
+  })
+  map.wrapS = T.RepeatWrapping
+  const mesh = new T.Mesh(
+    new T.CylinderGeometry(200, 200, 78, 48, 1, true),
+    new T.MeshBasicMaterial({
+      map,
+      side: T.BackSide,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    }),
+  )
+  mesh.position.y = 38
+  mesh.renderOrder = -1
+  return mesh
+}
 export class City {
+  far = skyline()
   chunks = new Map<string, T.Group>()
   lamps = Array.from({ length: 4 }, () => new T.PointLight(0xff933d, 275, 24, 2))
-  ground = new T.Mesh(new T.PlaneGeometry(660, 3100), new T.MeshLambertMaterial({ map: snow }))
+  ground = new T.Mesh(terrain(), new T.MeshLambertMaterial({ map: snow }))
+  water = new T.Mesh(new T.PlaneGeometry(660, 84), new T.MeshLambertMaterial({ map: ice }))
   reflect(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, time = -1) {
     asphalt.reflect(renderer, this.scene, camera, this.ground, time)
   }
   constructor(public scene: T.Scene) {
     const ground = this.ground
     ground.renderOrder = 2
-    ground.rotation.x = -Math.PI / 2
-    ground.position.z = -1100
-    scene.add(ground, ...this.lamps)
+    this.water.rotation.x = -Math.PI / 2
+    this.water.position.set(0, -4.3, -(river[0] + river[1]) / 2)
+    scene.add(ground, this.water, this.far, ...this.lamps)
   }
   update(s: number, b: number, range: number) {
+    this.far.position.x = line(s, b)
+    this.far.position.z = -s
     const j = Math.floor(s / 64),
       active = new Set<string>()
     for (let i = j - range; i <= j + range; i++)

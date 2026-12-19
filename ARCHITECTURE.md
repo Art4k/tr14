@@ -6,7 +6,7 @@ The only writable simulation runs in server/main.ts. A monotonic accumulator adv
 
 shared/route.ts supplies the line functions, contact height, doors, sites and reference frame transforms. shared/vehicle.ts integrates a planar bicycle model with a bounded acceleration and power envelope, braking, rolling drag, ice and storm grip, lateral constraints, electrical interlocks, auxiliary load and cabin heat. This deliberately uses a constrained solver tailored to the contact line. It does not depend on a 3D rigid-body engine. Both contact points are solved separately against the same sampled four-metre wire segments the city draws.
 
-shared/obstacles.ts places every solid roadside object from a stable hash. The city draws the same list that walking and the bus collide with, so a visual change there also changes collision. It also defines the standing room aboard.
+shared/obstacles.ts places every solid roadside object from a stable hash. The city draws the same list that walking and the bus collide with, so a visual change there also changes collision. It also defines the districts, side streets and river bed. client/buildings.ts and client/cars.ts draw the building styles and parked cars. It also defines the standing room aboard.
 
 shared/game.ts covers the aisle, site collision volumes, inventory transfers, player condition, director, goals and outcome rules. Seated and standing occupants use bus-local positions. A pose transform yields world coordinates for markers, audio and teammate rendering. A passenger cannot leave while moving. Static rooms and the rotated bus use separate collision tests.
 

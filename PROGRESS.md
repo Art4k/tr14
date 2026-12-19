@@ -41,6 +41,10 @@ Three cab switches were added: horn, cabin light and windscreen heater. Snow and
 
 Kerbs, pavement and snow ridges are now continuous strips along the road edge. They were unrotated boxes and looked stepped in bends. Building, car, tree and fence placement moved to shared/obstacles.ts and is solid for players and the bus. Scenery that stood on the other line near the fork is gone. Top speed fell from 64.5 to 50 km/h and peak acceleration from 1.33 to 0.85 m/s². Crew members can walk into the cab beside the driver and click its switches. All ten items have icons. New tests in tests/obstacles.test.ts cover both lanes, every obstacle kind, a car crash and the cab.
 
+## 2026-12-19 · City districts, river and side streets
+
+The route now passes through distinct districts: panel estates with yards, an old town street with shop fronts, timber houses with glass towers behind them in Šnipiškės, and estates again beyond the river. The bridge spans a river bed with ice floes, with piers, lanterns, plinths and wing railings. Eleven crossings gained side streets with kerbs, lamps and parked cars. The zebra and lights moved before each side street. Parked cars have four body shapes. Pavement shows slabs and footprints. A hazy skyline with the television tower follows the crew. Placement stays in shared/obstacles.ts, which now also drops scenery that overlaps a side street, a stop building or other scenery. A new test checks the side streets and that nobody can walk down to the river. Committed screenshots predate this change.
+
 ## Visual evidence
 - [Menu](screenshots/menu.jpg) · [Lobby](screenshots/lobby.jpg) · [Two workers](screenshots/cooperative.jpg) · [Front steps](screenshots/depot.jpg)
 - [Map](screenshots/map.jpg) · [Collector drums](screenshots/collectors.jpg) · [Cockpit](screenshots/cockpit.jpg) · [Moving passenger](screenshots/moving-passenger.jpg) · [Chase view](screenshots/chase.jpg)

@@ -26,6 +26,18 @@ Start on Low with adaptive resolution on this GPU. Use F3 to see FPS, smoothed f
 
 Reproduce with `npm run build` then `sh tests/server-run.sh node tests/perf.mjs`. Prefix with ONLY=0, 1, 2 or 3 for one preset. Run one browser benchmark at a time.
 
+## City districts, 2026-12-19
+
+Twelve fixed views along the route, High, 1280 × 720, in Chrome on a Windows desktop. Frame rate stayed at the 75 Hz display cap in every view, before and after, so these runs do not show the headroom left. The HD 630 was not retested.
+
+View | Draws before | Draws after | Triangles before | Triangles after
+---|---:|---:|---:|---:
+Estate, 235 m | 258 | 274 | 182,194 | 192,600
+Old town entry, 610 m | 295 | 331 | 205,746 | 199,268
+Old town, 1120 m | 284 | 318 | 204,114 | 178,600
+Bridge approach, 1775 m | 252 | 266 | 164,814 | 170,084
+All twelve views | 2,771 | 3,011 | 1,829,119 | 1,833,077
+
 ## Network smoothness
 
 tests/wan.ts runs the real client link, command queue and simulation on a virtual clock with latency, jitter and stalls. The table compares the 2026-12-18 client with the 2026-12-19 rewrite. Stutter is the 99th percentile change of the drawn bus speed between consecutive 60 Hz frames. The bus travels at roughly 10 m/s. Response is the time from pressing forward to visible movement.

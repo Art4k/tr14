@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { fresh, newPlayer, step, action, position, type Player } from '../shared/game.ts'
 import { idle, topSpeed } from '../shared/vehicle.ts'
 import { line, heading, site, world, local, dist } from '../shared/route.ts'
-import { blocked, near, obstacles, touches, type Box } from '../shared/obstacles.ts'
+import { blocked, crossing, near, obstacles, river, touches, type Box } from '../shared/obstacles.ts'
 const every = () => {
   const out: [number, Box][] = []
   for (let j = 0; j < 36; j++)
@@ -82,7 +82,9 @@ test('nobody walks through a building, car, wall or tree, from any side', () => 
   for (const k of ['car', 'garage', 'wall', 'tree', 'pole', 'fence', 'bench']) assert(kinds.has(k), k)
 })
 test('a parked car stops and damages the bus, which can back away', () => {
-  const [, car] = every().find(([, o]) => o.kind === 'car' && o.z < -100)!
+  const [, car] = every().find(
+    ([, o]) => o.kind === 'car' && o.z < -100 && Math.abs(o.x - line(-o.z)) < 6,
+  )!
   const { g, b } = bus(-car.z - 14)
   b.assist = false
   Object.assign(b, world(car, -car.side * 0.9, 12), { yaw: car.yaw })
@@ -134,4 +136,32 @@ test('several people fit beside the driver and work the switches, the partition 
   assert(b.lights && b.horn > 0 && b.driver === 'p')
   go(0, -1, 60)
   assert(crew.every((q) => q.z < -4))
+})
+test('side streets stay open and nobody can step down to the river', () => {
+  let streets = 0
+  for (let s = 0; s < 2240; s += 32)
+    if (crossing(s))
+      for (const branch of s > 640 && s < 1280 ? [0, 1] : [0]) {
+        streets++
+        const street = { x: line(s, branch), z: -s, yaw: 0, w: 100, d: 8.4 }
+        for (const o of near(s))
+          if (o.kind !== 'car' && o.kind !== 'pole') assert(!touches(street, o), s + JSON.stringify(o))
+      }
+  assert(streets > 10)
+  const { g, p, b } = bus(130)
+  b.driver = ''
+  for (const from of [river[0] - 12, river[0] + 40, river[1] + 12])
+    for (const x of [-16.5, -11, -5, 5, 11, 16.5])
+      for (let k = 0; k < 16; k++) {
+        if (from === river[0] + 40 && Math.abs(x) > 6) continue
+        Object.assign(p, { inside: false, x: line(from) + x, z: -from })
+        for (let n = 0; n < 400; n++) {
+          g.time = 10
+          p.temp = 37
+          step(g, { p: { ...idle(), forward: 1, yaw: (k * Math.PI) / 8 } }, 1 / 30)
+          const s = -p.z
+          if (s > river[0] + 3 && s < river[1] - 3)
+            assert(Math.abs(p.x - line(s)) < 9.35, [from, x, k, p.x - line(s), s].join(' '))
+        }
+      }
 })
