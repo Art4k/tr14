@@ -45,7 +45,7 @@ async function client(width = 1100, height = 660) {
     console.error(e.message)
   })
   p.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text())
+    if (m.type() === 'error' || m.text().includes('GL_INVALID_OPERATION')) errors.push(m.text())
   })
   p.on('websocket', (ws) => {
     if (!ws.url().endsWith('/room')) return

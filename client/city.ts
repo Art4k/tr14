@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { V, canvas, plane, sign, rng, fade } from './art.ts'
+import { road } from './road.ts'
 import { line, heading, site, sites, wireY } from '../shared/route.ts'
 
 const glowMap = fade()
@@ -29,42 +30,6 @@ export function glow(
   return s
 }
 const random = rng(423)
-function road() {
-  const map = canvas(768, 1024, (g) => {
-    const img = g.createImageData(768, 1024)
-    for (let y = 0; y < 1024; y++)
-      for (let x = 0; x < 768; x++) {
-        const d = Math.min(
-          ...[117, 248, 512, 643].map((v) => Math.abs(x - v + 5 * Math.sin(y * 0.0061))),
-        )
-        const track = Math.exp((-d * d) / 630)
-        const slush = (Math.abs(x - 384) / 384) ** 5
-        const a = random(),
-          v =
-            93 +
-            66 * slush -
-            36 * track +
-            (a - 0.5) * 53 +
-            8 * Math.sin(x * 1.54) +
-            5 * Math.sin(0.53 * x + 0.07 * Math.sin(y / 30)) +
-            20 * random() ** 17
-        const i = (768 * y + x) * 4
-        img.data.set([v - 5, v, v + 6, 255], i)
-      }
-    g.putImageData(img, 0, 0)
-    for (let i = 0; i < 3200; i++) {
-      g.fillStyle = random() > 0.35 ? '#17232f1c' : '#d7e4f518'
-      g.fillRect(random() * 768, random() * 1024, random() * 4, random() * 140)
-    }
-    for (let j = 0; j < 2; j++) {
-      g.fillStyle = '#cec9b779'
-      g.fillRect(381, j * 512 + 49, 6, 224)
-    }
-  })
-  map.wrapS = map.wrapT = T.RepeatWrapping
-  map.anisotropy = 4
-  return new T.MeshStandardMaterial({ map, roughness: 0.43, metalness: 0.16 })
-}
 function block() {
   const lit: [number, number][] = []
   const map = canvas(1024, 1024, (g) => {
@@ -104,15 +69,58 @@ function block() {
     g.fillStyle = '#000'
     g.fillRect(0, 0, 1024, 1024)
     for (const [x, y] of lit) {
-      g.fillStyle = '#ffbb6e'
+      const shade = g.createLinearGradient(x, y + 30, x, y + 96)
+      shade.addColorStop(0, random() > 0.33 ? '#e7aa64' : '#d0dadf')
+      shade.addColorStop(1, '#804623')
+      g.fillStyle = shade
       g.fillRect(x + 25, y + 33, 59, 64)
+      for (let j = 0; j < 12; j++) {
+        g.fillStyle = 'rgba(20,18,26,' + random() * 0.46 + ')'
+        g.fillRect(x + 25 + j * 5, y + 33, 5, 64)
+      }
       g.fillStyle = '#563a25'
       g.fillRect(x + 49, y + 31, 3, 68)
       g.fillRect(x + 24, y + 49, 62, 2)
     }
   })
-  return new T.MeshLambertMaterial({ map, emissiveMap, emissive: 0xffe6c6 })
+  const mat = new T.MeshLambertMaterial({ map, emissiveMap, emissive: 0xffeddb })
+  // Shift illuminated flats by whole bays on each block.
+  emissiveMap.wrapS = T.RepeatWrapping
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <uv_vertex>',
+      `
+      #include <uv_vertex>
+      vEmissiveMapUv.x += floor(10.*fract(dot(instanceMatrix[3].xz,vec2(.13,.027))))*.1;
+    `,
+    )
+  }
+  return mat
 }
+// Small twigs on crossed cards extend the solid trunk and main branches.
+const crown = new T.PlaneGeometry()
+const twigs = new T.MeshLambertMaterial({
+  side: T.DoubleSide,
+  alphaTest: 0.32,
+  map: canvas(512, 512, (g) => {
+    const r = rng(14)
+    function limb(x: number, y: number, a: number, length: number, depth: number) {
+      const dx = Math.cos(a) * length,
+        dy = Math.sin(a) * length
+      g.lineWidth = 0.85 + depth * 0.52
+      g.strokeStyle = depth > 2 ? '#312829' : '#584d47'
+      g.beginPath()
+      g.moveTo(x, y)
+      g.lineTo(x + dx, y + dy)
+      g.stroke()
+      if (depth < 1) return
+      for (const d of [-1, 1])
+        limb(x + dx, y + dy, a + d * (0.18 + r() * 0.62), length * (0.55 + r() * 0.28), depth - 1)
+    }
+    for (let i = 0; i < 32; i++)
+      limb(256, 415 - i * 8, -Math.PI / 2 + (i % 2 ? 1 : -1) * (0.32 + r() * 0.95), 39 + r() * 33, 6)
+  }),
+})
 const cube = new T.BoxGeometry(),
   cylinder = new T.CylinderGeometry(0.76, 1, 1, 6),
   ball = new T.IcosahedronGeometry(1, 1)
@@ -214,13 +222,23 @@ function tree(B: Batch, x: number, z: number, r: () => number) {
     B.rod(0x282527, p, q, 0.011 * depth ** 1.53)
     if (depth > 1) for (const d of [-1, 1]) branch(q, a + d * r() * 1.39, l * 0.695, depth - 1)
   }
+  for (const a of [x, x + Math.PI / 2])
+    B.add(crown, twigs, 0xccc6c3, x + 0.12, 0.716 * h, z, h * 0.93, h, 1, a)
   for (let i = 0; i < 8; i++)
     branch(new V(x + 0.11, h * (0.35 + 0.061 * i), z), i * 2.35, h * (0.106 + r() * 0.094), 3)
 }
 function building(B: Batch, x: number, z: number, r: () => number, s: number) {
   const h = r() < 0.5 ? 17 : 26,
     w = 12 + r() * 3
-  B.box(0xffffff, x, h / 2, z, w, h, 31, 0, panel)
+  B.box(s < 0 ? 0xc2c9d1 : 0xe9ddd2, x, h / 2, z, w, h, 31, 0, panel)
+  B.box(0x47474a, x, 0.47, z, w + 0.22, 0.94, 31.12)
+  for (const dz of [-12, 0, 12]) {
+    const front = x - (s * w) / 2
+    B.box(0x302d2b, front, 1.18, z + dz, 0.26, 2.38, 1.75)
+    B.box(iron, front - s * 0.67, 2.52, z + dz, 1.7, 0.185, 2.84)
+    B.box(white, front - s * 0.67, 2.64, z + dz, 1.76, 0.11, 2.92)
+    B.box(0xc18049, front - s * 0.141, 2.13, z + dz, 0.08, 0.23, 0.96, 0, electric)
+  }
   B.box(white, x, h + 0.13, z, w + 0.46, 0.27, 31.42)
   for (let j = 0; j < 8; j++)
     for (const dz of [-9, 6]) {
@@ -337,7 +355,21 @@ function depot(B: Batch) {
   B.box(white, 0, 8.52, 22, 56, 0.3, 16.7)
   for (let i = -4; i <= 4; i++) {
     const x = i * 5.7
+    B.box(0x292c30, x, 3, 13.97, 5.27, 6.11, 0.42)
     B.box(0x344748, x, 2.977, 13.89, 4.978, 5.957, 0.27)
+    for (const d of [-1, 1]) {
+      B.box(0x726456, x + 2.56 * d, 3.98, 13.71, 0.123, 7.99, 0.18)
+      B.box(iron, x + d * 2.444, 3.005, 13.669, 0.091, 6.01, 0.16)
+      B.box(0x28272a, x + d * 2.409, 0.69, 13.18, 0.21, 1.38, 0.242)
+      for (let j = 0; j < 3; j++)
+        B.box(0xe4ac4f, x + d * 2.409, 0.389 + j * 0.363, 13.18, 0.219, 0.156, 0.25)
+      B.box(white, x + d * 2.409, 1.4, 13.18, 0.235, 0.047, 0.259)
+    }
+    B.box(iron, x, 6.28, 13.64, 5.06, 0.135, 0.75)
+    B.box(white, x, 6.36, 13.64, 5.09, 0.076, 0.78)
+    B.box(iron, x, 2.552, 13.69, 0.041, 5.109, 0.091)
+    B.box(0x766f64, x - 0.161, 1.163, 13.58, 0.247, 0.057, 0.089)
+    for (let j = 0; j < 28; j++) B.box(0x2d3f41, x, 0.19 + j * 0.204, 13.743, 4.92, 0.025, 0.034)
     for (let j = 0; j < 7; j++) B.box(0x25282c, x, 0.35 + j * 0.85, 13.73, 4.982, 0.042, 0.061)
     for (let j = -2; j <= 2; j++)
       B.box(
@@ -356,14 +388,14 @@ function depot(B: Batch) {
   }
   plane(
     B.group,
-    sign('VILNIAUS  TROLEIBUSŲ  PARKAS', '#382e2b', '#ded4bf', 13),
+    sign('VILNIAUS  TROLEIBUSŲ  PARKAS', '#362c29', '#e1d4bf', 15),
     0,
     7.236,
     13.65,
-    19,
-    1.26,
+    14.8,
+    0.88,
     Math.PI,
-    0.72,
+    0.41,
   )
 }
 function details(B: Batch, s: number, b: number, r: () => number) {
@@ -539,6 +571,27 @@ function chunk(j: number, b: number) {
         } else if (s < 55) {
           building(B, x + d * 38, z, r, d)
           tree(fine, x + d * 17, z - 5, r)
+          if (s >= 0) {
+            for (let k = 0; k < 6; k++) {
+              const edge = x + d * (d === 1 ? 5.99 : 6.96)
+              B.add(
+                ball,
+                concrete,
+                k % 2 ? 0x929cab : 0xa1adba,
+                edge,
+                0.035,
+                z - 4.9 * k - 3,
+                0.6,
+                0.21 + 0.16 * r(),
+                3.23,
+              )
+            }
+            tree(fine, x + d * 11.4, z - 15, r)
+            for (let k = 0; k < 8; k++) {
+              B.box(iron, x + d * 9, 0.52, z - 7 - k * 3, 0.057, 1.04, 0.057)
+            }
+            for (const h of [0.48, 0.93]) B.box(0x5d6164, x + d * 9, h, z - 17.5, 0.059, 0.059, 21.04)
+          }
         }
       }
     }
@@ -560,7 +613,11 @@ function chunk(j: number, b: number) {
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   g.setIndex(inds)
   g.computeVertexNormals()
-  B.group.add(new T.Mesh(g, asphalt))
+  // Draw the two large surfaces last among opaques. Let depth testing
+  // reject road fragments already hidden behind the bus and pavement.
+  const street = new T.Mesh(g, asphalt.material)
+  street.renderOrder = 1
+  B.group.add(street)
   const section = B.finish()
   const extra = fine.finish()
   extra.name = 'near'
@@ -570,8 +627,13 @@ function chunk(j: number, b: number) {
 export class City {
   chunks = new Map<string, T.Group>()
   lamps = Array.from({ length: 4 }, () => new T.PointLight(0xff933d, 275, 24, 2))
+  ground = new T.Mesh(new T.PlaneGeometry(660, 3100), new T.MeshLambertMaterial({ map: snow }))
+  reflect(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, time = -1) {
+    asphalt.reflect(renderer, this.scene, camera, this.ground, time)
+  }
   constructor(public scene: T.Scene) {
-    const ground = new T.Mesh(new T.PlaneGeometry(660, 3100), new T.MeshLambertMaterial({ map: snow }))
+    const ground = this.ground
+    ground.renderOrder = 2
     ground.rotation.x = -Math.PI / 2
     ground.position.z = -1100
     scene.add(ground, ...this.lamps)
@@ -598,7 +660,12 @@ export class City {
     this.lamps.forEach((l, i) => {
       const a = (Math.floor(s / 32) + i - 1) * 32
       l.position.set(line(a, b) + (a % 64 === 0 ? -4 : 4), 7.66, -a)
-      l.intensity = 255 * Math.min(1, Math.max(0, 2 - Math.abs(a - s) / 32))
+      // The service apron has its own cold floodlight beside the entrance.
+      if (a === -32) {
+        l.position.set(1.9, 5.1, -10)
+        l.color.setHex(0xb9dbff)
+      } else l.color.setHex(0xff9a4f)
+      l.intensity = (a === -32 ? 124 : 255) * Math.min(1, Math.max(0, 2 - Math.abs(a - s) / 32))
     })
   }
 }

@@ -72,17 +72,17 @@ Veikia ir žaidimų pultas: lazdelės, veiksmas, išlipimas, durys ir kamera. Ki
 
 ### Mygtukai
 
-Aštuoni mygtukai yra prietaisų skydelyje: šeši dešinėje vairo pusėje, signalas ir stiklo šildymas kairėje. Vairuotojas gali nusitaikyti į mygtuką ir spustelėti pele arba naudoti klavišą.
+Aštuoni mygtukai yra prietaisų skydelyje: penki apvalūs dešinėje vairo pusėje, o signalas, salono šviesa ir stiklo šildymas – klavišai kairėje. Vairuotojas gali nusitaikyti į mygtuką ir spustelėti pele arba naudoti klavišą.
 
 | Mygtukas | Klavišas | Ką daro | Kas gali valdyti |
 |---|---|---|---|
 | TINKLAS | P | Įjungia srovę, be jos nėra traukos | Vairuotojas arba stovintis priekyje |
 | ŽIBINTAI | L | Priekiniai žibintai | Vairuotojas arba stovintis priekyje |
-| SALONAS | N | Salono šviesa | Vairuotojas arba stovintis priekyje |
+| SALON. | N | Salono šviesa | Vairuotojas arba stovintis priekyje |
 | ŠILUMA | H | Šildo saloną | Vairuotojas arba stovintis priekyje |
 | VALYT. | K | Nuvalo sniegą nuo stiklo | Vairuotojas arba stovintis priekyje |
-| STIKLAS | J | Šildo priekinį stiklą, ištirpdo šerkšną | Vairuotojas arba stovintis priekyje |
-| SIGNALAS | C | Trumpas garso signalas, kol baterija neišsekusi | Vairuotojas arba stovintis priekyje |
+| STIKL. | J | Šildo priekinį stiklą, ištirpdo šerkšną | Vairuotojas arba stovintis priekyje |
+| SIGN. | C | Trumpas garso signalas, kol baterija neišsekusi | Vairuotojas arba stovintis priekyje |
 | DURYS | O | Visos trys durys kartu, tik stovint | Bet kas viduje arba lauke prie durų |
 
 Tinklą galima įjungti tik paėmus dėžę.
@@ -192,15 +192,15 @@ Priartėjusi ji greičiau šaldo. Padeda žibintuvėlis, kitas žaidėjas, pasta
 
 ## Kaip pridėti troleibuso mygtuką
 
-Kabinos mygtukai kuriami kode, todėl Blender modelio keisti nereikia. Naujam įjungiamam ir išjungiamam mygtukui reikia:
+Kabinos mygtukai kuriami kode, todėl Blender modelio keisti nereikia, kol yra laisvų vietų. Naujam įjungiamam ir išjungiamam mygtukui reikia:
 
 1. [shared/vehicle.ts](shared/vehicle.ts): būsenos lauko `newBus()` ir poveikio `vehicleStep()`.
 2. [shared/game.ts](shared/game.ts): pavadinimo leidžiamų veiksmų sąraše funkcijoje `action()`.
-3. [client/vehicle.ts](client/vehicle.ts): mygtuko vietos ir užrašo masyve `switches`.
+3. [client/instruments.ts](client/instruments.ts): mygtuko vietos ir užrašo masyve `switches`.
 4. [client/play.ts](client/play.ts): nieko, jei laukas yra `true` arba `false`. Mygtukas užsidega pats. Kitokią reikšmę reikia paversti, kaip padaryta su `horn`.
 5. [client/main.ts](client/main.ts): klavišo. Laisvi: U, X, Y, Z.
 6. [client/text.ts](client/text.ts) ir [client/ui.ts](client/ui.ts): pavadinimo ir pagalbos teksto lietuviškai ir angliškai.
 7. [client/audio.ts](client/audio.ts): garso, jei reikia.
 8. [tests/simulation.test.ts](tests/simulation.test.ts): testo.
 
-Mygtukų eilė jau pilna, tolesniems reikėtų antros eilės. Seni išsaugoti reisai trūkstamus laukus gauna iš `newBus()`.
+Kairėje laisvas liko vienas klavišas, tolesniems reikėtų naujos vietos ir Blender modelyje. Seni išsaugoti reisai trūkstamus laukus gauna iš `newBus()`.

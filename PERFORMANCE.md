@@ -1,21 +1,30 @@
 # Performance
 
-Measured on this workstation with an Intel Core i3-7100, Intel HD Graphics 630 (KBL GT2), 16 GB of RAM and Arch Linux. Playwright launched the installed Brave executable in headless mode with hardware ANGLE over Mesa OpenGL ES 3.2. The benchmark checked the WebGL renderer string. No software rendering results are mixed into this table.
+## 2026-12-19 · Winter depot
 
-The viewport was 1920 × 1080. Each sample measured animation frame timestamps for about six seconds after a 2.1 s settling period. The player stood at the depot facing 1615, with the local production server running and the performance HUD on. Dynamic resolution was disabled to keep the workload fixed. Other desktop processes were running. All rows come from one pass after the final model export. Raw benchmark output is recorded in tests/results/performance.log.
+Playwright ran the production build on an Intel Core i3-7100, Intel HD Graphics 630 (KBL GT2), 16 GB of RAM and Arch Linux. Headless Brave reported hardware ANGLE over Mesa OpenGL ES 3.2. The player stood at the depot facing 1615 at a 1920 × 1080 viewport, with the performance overlay on and adaptive resolution off. The test samples animation frame timestamps for about six seconds per preset following a 2.1 s settling period.
 
-Preset | Internal pixels | Frames / seconds | Mean FPS | 95th percentile frame | Calls | Triangles
----|---|---|---:|---:|---:|---:
-Low | 1075 × 604 | 249 / 6.017 | 41.4 | 33.4 ms | 188 | 136515
-Medium | 1440 × 810 | 189 / 6.016 | 31.4 | 50.0 ms | 198 | 145803
-High | 1920 × 1080 | 110 / 6.050 | 18.2 | 66.7 ms | 221 | 151492
-Ultra | 2342 × 1317 | 74 / 6.100 | 12.1 | 100 ms | 221 | 151492
+The control run used the original e799adf client, model and server on the same machine. The remaining columns describe the revised build. See the [control log](tests/results/performance-before.log) and [updated measurements](tests/results/performance.log).
 
-Draw and triangle counts are overlay samples. The GPU and server loads change as the player turns and moves. These short depot samples do not establish frame rates during an entire co-op session or on a 75 Hz display. The Low preset missed the requested 60 FPS. Medium reached the lower end of its target in this scene. The earlier presets at 66% and 84% measured 36.5 and 27.2 FPS. The current defaults reduce the number of submitted objects and lower render scale.
+Preset | Internal pixels | Original FPS | Frames / seconds | Updated FPS | 95th percentile frame | Calls | Triangles
+---|---|---:|---|---:|---:|---:|---:
+Low | 1075 × 604 | 41.1 | 262 / 6.017 | 43.5 | 33.4 ms | 211 | 168983
+Medium | 1440 × 810 | 30.7 | 211 / 6.017 | 35.1 | 49.9 ms | 222 | 178911
+High | 1920 × 1080 | 18.8 | 123 / 6.033 | 20.4 | 66.7 ms | 242 | 186654
+Ultra | 2342 × 1317 | 12.5 | 90 / 6.017 | 15.0 | 83.4 ms | 242 | 186654
 
-Start on Low with adaptive resolution on this GPU. Use F3 to see FPS, smoothed frame time, scale, calls, triangles, texture count, crew count, socket round-trip and server loop work time. Use Settings to tune resolution independently of preset. High and Ultra add a multisample render target, lens scatter and greater visibility distance.
+The numbers are individual samples. Desktop load varied, so the differences do not establish a repeatable speedup. An earlier pass before the draw order and face culling changes fell to 18.5 FPS on Low and 16.3 on Medium. The original measurements from December 18 were 41.4 and 31.4 respectively. These depot runs exclude the mirror updates while driving, co-op and the full trip. The Low preset still falls short of 60 FPS.
 
-The GLB uses Meshopt geometry compression. Static primitives are batched by material, trees and facades are instanced, nearby details are culled separately from the district, and the world is built on demand in 64 m sections. The section cache is retained across the bounded route. Snow is a single GPU point draw with an adjustable range. Shadows under the bus use a soft contact texture in gameplay. The inspection scene uses a shadow map. Mirror refresh frequency and particle counts scale with quality. A ring of reusable footprint meshes limits trail cost.
+Start on Low with adaptive resolution on this GPU. Use F3 to see FPS, smoothed frame time, scale, calls, triangles, texture count, crew count, socket round-trip and server loop work time. Settings can adjust scale independently. High and Ultra add multisampling, lens scatter and greater visibility distance. The menu also uses the multisample pass at Medium. The adaptive controller operates during gameplay.
+
+## Rendering costs
+
+- The Meshopt GLB grew from 1,765,512 to 4,337,732 bytes. It includes 123,913 triangles, repeating paint UVs and a second UV set for the 2048 × 2048 occlusion atlas. The packed PNG uses 747,110 bytes. The browser batches rigid primitives by material and culls the hidden sides of closed pieces. The shell draws early so it can occlude later work.
+- The city uses instanced trees and facades in cached 64 m sections. The wet road and snow ground draw late in the opaque pass. One 768 × 1024 texture packs the road normal and roughness. The menu projects a 640 × 360 reflection onto wet areas and refreshes it at most about three times per second. There is no planar reflection pass during play.
+- The driver-side mirror uses a 128 × 256 target and the cabin monitor uses 240 × 128. Their updates are staggered, once each per 12 driving frames on Low and Medium or per six on High and Ultra. The main view alone sees the mirror faces.
+- Snow is a single GPU point draw. A ring of meshes limits footprint cost. A textured chassis shadow remains level during suspension motion. The inspection scene also uses a directional shadow map.
+
+Reproduce with `npm run build` then `sh tests/server-run.sh node tests/perf.mjs`. Prefix with ONLY=0, 1, 2 or 3 for one preset. Run one browser benchmark at a time.
 
 ## Network smoothness
 
@@ -31,5 +40,3 @@ Link, each way | Client | Driver stutter | Passenger stutter | Peak drawn bus sp
 50 ms, 40 ms jitter, 200 ms stalls | new | 0.9 m/s | 0.8 m/s | 12 m/s | 20 ms
 
 With four idle players in the localhost protocol test a 2.2 kB snapshot costs 3.1 kB/s per client on the wire. Movement raises this figure. F3 shows the round trip and the interpolation buffer.
-
-Reproduce with `npm run build` then `sh tests/server-run.sh node tests/perf.mjs`. Prefix with ONLY=0, 1, 2 or 3 to select one preset. Use one browser test at a time for comparable measurements.

@@ -78,13 +78,13 @@ export function grit(type: string) {
   const mask = canvas(w, w, (g) => {
     g.fillStyle = '#fff'
     g.fillRect(0, 0, w, w)
-    if (type === 'glass') {
-      for (let i = 0; i < 148; i++) {
+    if (type !== 'metal') {
+      for (let i = 0; i < 235; i++) {
         const x = random() * w,
           y = random() * w,
           r = 2 + random() * 37
         const patch = g.createRadialGradient(x, y, 0, x, y, r)
-        patch.addColorStop(0, '#61513a43')
+        patch.addColorStop(0, type === 'glass' ? '#61513a51' : '#5d403121')
         patch.addColorStop(1, '#61513a00')
         g.fillStyle = patch
         g.fillRect(x - r, y - r, 2 * r, 2 * r)
@@ -95,7 +95,7 @@ export function grit(type: string) {
         y = random() * w,
         len = random() * 115
       const grad = g.createLinearGradient(x, y, x, y + len)
-      grad.addColorStop(0, 'rgba(82,51,24,.22)')
+      grad.addColorStop(0, type === 'metal' ? '#49352912' : '#52331839')
       grad.addColorStop(1, '#afa28f00')
       g.fillStyle = grad
       g.fillRect(x, y, random() * (type === 'glass' ? 5 : 3), len)
@@ -110,14 +110,18 @@ export function grit(type: string) {
   const pix = mask.image.getContext('2d')!.getImageData(0, 0, w, w).data
   for (let i = 0; i < data.length; i += 4) {
     const d = 255 - pix[i + 2]
-    data.set([255 - d * 0.38, 186 + random() * 54 + d * 0.1, 255 - d, 255], i)
-    n.set([120 + random() * 16, 120 + random() * 16, 255, 255], i)
+    data.set([255, Math.min(255, 176 + random() * 52 + d * 0.73), 255 - d, 255], i)
+    n.set([119 + random() * 18, 119 + random() * 18, 255, 255], i)
   }
   const orm = new T.DataTexture(data, w, w),
     normal = new T.DataTexture(n, w, w)
   for (const t of [orm, normal, mask]) {
     t.wrapS = t.wrapT = T.RepeatWrapping
+    t.flipY = false
+    t.generateMipmaps = true
+    t.magFilter = T.LinearFilter
+    t.minFilter = T.LinearMipmapLinearFilter
     t.needsUpdate = true
   }
-  return { map: mask, roughnessMap: orm, aoMap: orm, metalnessMap: orm, normalMap: normal }
+  return { map: mask, roughnessMap: orm, normalMap: normal }
 }

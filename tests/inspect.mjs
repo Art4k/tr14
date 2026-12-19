@@ -11,7 +11,7 @@ for (const name of process.argv.slice(2)) {
   await p.evaluate(
     (name) =>
       Array.from(document.querySelectorAll('button'))
-        .find((b) => b.textContent === name)
+        .find((b) => b.dataset.view === name)
         .click(),
     name,
   )

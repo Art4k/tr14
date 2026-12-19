@@ -7,7 +7,7 @@ Playable shift. Server simulation, power, collector patterns, storage, rescue, t
 
 ## 2026-12-18 · Local release candidate
 
-**Current handoff.** The client, authoritative room server, compressed vehicle, editable Blender file and ten project documents are in the workspace. Run npm run dev on port 1615. The production build in dist/ was generated with npm run build. Nothing was deployed externally.
+**December 18 handoff.** The client, authoritative room server, compressed vehicle, editable Blender file and ten project documents are in the workspace. Run npm run dev on port 1615. The production build in dist/ was generated with npm run build. Nothing was deployed externally.
 
 **Vehicle.** The six supplied files determined livery, body and cabin layout. The [final comparison](screenshots/comparison.jpg) and [alignment overlay](screenshots/overlay.jpg) use a camera fitted to 18 points. The last asset pass added narrower asymmetric mirror arms, hatch seams, localized chips, dark arch liners, upright pantograph blades and bowed collector geometry. The GLB is 1,765,512 bytes. The paired collectors, labels, weathering maps and instrument overlays come from editable browser code. Re-run the inspection pass after any vehicle change.
 
@@ -16,6 +16,18 @@ Playable shift. Server simulation, power, collector patterns, storage, rescue, t
 **Co-op.** The final [network and browser run](tests/results/multiplayer.log) passed. Two independent Playwright contexts on Brave created and joined a private room, readied and started, approached 1615, boarded together, competed for one seat, transferred inventory, drove, walked and sat in motion, handed over the wheel, exchanged text and a ping, disconnected, continued and restarted. A generated audio track verified WebRTC peer connection, receiving audio tracks and mute. The offline-page test hook initially assumed a mediaDevices API. It now checks availability before installing the synthetic source. No page or console errors were captured on the passing run. The same run verified solo continue, item use, localization and settings. Four independent WebSocket clients exercised capacity, host controls, invalid state rejection and slot resumption. A fifth client was rejected. Full-route evacuation was tested solo. Four simultaneous rendered browsers and WAN play were not tested.
 
 **Checks.** All seven [simulation tests](tests/results/simulation.log) passed, including a defeat, revival, braking at a dead section, collector loss, inventory limits and rotated collision regression. The [production build](tests/results/build.log) passed with a size warning. Brave used hardware ANGLE on the HD 630 for [the four-preset benchmark](PERFORMANCE.md). See [current limitations](KNOWN_ISSUES.md) for what still needs field testing and refinement.
+
+## 2026-12-19 · Vehicle and winter lighting
+
+**Model.** Rebuilt [1615](assets/1615.blend) in Blender 5.3.1 using the six supplied studies. The driver now has a two-spoke wheel, a lacquered desk, recessed gauges, separate controls and a fare terminal. The passenger cabin has shaped cushions, seat frames, lined window sills, curved ceiling edges and stepped entrances. The exterior gained detailed lenses, mirror fittings, wheel housings and roof hardware. [The comparison](screenshots/comparison.jpg) and [overlay](screenshots/overlay.jpg) use the existing calibrated camera. All six source photo checksums matched after the build.
+
+**Surface detail.** The old compression step discarded the repeating paint UVs because the browser attaches those textures after loading. The packer now preserves and checks both UV sets. The second holds a 2048 × 2048 contact shadow bake across 4,484 charts at 48 texels per metre. Reopening the saved scene confirmed 25 meshes with both sets, metre units and an embedded atlas. The 123,913-triangle GLB grew from 1.77 to 4.34 MB. A new asset test decodes it and verifies the named moving pivots, UVs and packed texture.
+
+**On the route.** The [depot](screenshots/apron.jpg) and [driver's view](screenshots/driver.jpg) show the revised glass, wet wheel tracks, roadside buildings and sodium-coloured street lighting. The menu projects a reflection of the parked scene onto wet pavement. The driver-side and saloon mirrors render on alternating frames at reduced frequency. Excluding mirror faces from the extra cameras fixed a WebGL feedback loop. The crew now walk and sit with articulated limbs, and the kit has a molded shell, clasps and handle. The server and shared simulation are unchanged.
+
+**Checks.** All eight [tests](tests/results/simulation.log) and the [production build](tests/results/build.log) passed. The [multiplayer run](tests/results/multiplayer.log) covered four socket clients and two independent browser contexts, including handover, reconnect and synthetic voice. Captured all nine inspection views and checked the Lithuanian controls at widths from 320 to 1280 pixels. See [measurements on the same GPU](PERFORMANCE.md) and [remaining limitations](KNOWN_ISSUES.md), including the illustrative instruments, static passenger-side mirror and the cost of High and Ultra.
+
+**Full trip.** The [solo browser run](tests/results/solo.log) drove the direct line, completed both relays and the breakdown puzzle, and [evacuated both survivors](screenshots/evacuation.jpg) in 279.83 simulation seconds. The odometer read 2,287 m. The final stop was at 2,231 m along the route.
 
 ## 2026-12-19 · Network smoothing
 
