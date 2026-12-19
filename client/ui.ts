@@ -434,7 +434,8 @@ export class UI {
           ['W S A D', tr('Accelerate · brake · steer', 'Greitis · stabdis · vairas')],
           ['R+W Space', tr('Reverse · emergency brake', 'Atbulinė eiga · stabdys')],
           ['P O H', tr('Power · doors · heat', 'Tinklas · durys · šildymas')],
-          ['L K V', tr('Lights · wipers · camera', 'Šviesos · valytuvai · kamera')],
+          ['L N C', tr('Headlights · cabin light · horn', 'Žibintai · salono šviesa · signalas')],
+          ['K J V', tr('Wipers · heat glass · camera', 'Valytuvai · stiklo šildymas · kamera')],
           ['F I M', tr('Torch · pack · map', 'Žibintas · kuprinė · žemėlapis')],
           ['T G B', tr('Chat · signal · voice', 'Žinutės · žyma · balsas')],
           ['Esc F3', tr('Menu · performance', 'Meniu · našumas')],
@@ -650,8 +651,8 @@ export class UI {
       '</span></div><div class="stat">' +
       (driver
         ? tr(
-            'P line · O doors · H heat · L lamps · K wipers · V view',
-            'P srovė · O durys · H šiluma · L šviesos · K valytuvai · V kamera',
+            'P line · O doors · H heat · L lamps · N cabin<br>K wipers · J glass · C horn · V view',
+            'P srovė · O durys · H šiluma · L žibintai · N salonas<br>K valytuvai · J stiklas · C signalas · V kamera',
           )
         : tr(
             'F torch · I pack · M map · T chat · Esc help',

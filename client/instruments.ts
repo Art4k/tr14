@@ -2,6 +2,17 @@ import * as T from 'three'
 import { canvas, sign, plane } from './art.ts'
 
 const pi = Math.PI
+const switches = [
+  ['power', 'TINKLAS', -0.429, 0xb32014],
+  ['lights', 'ŽIBINTAI', -0.311, 0x317752],
+  ['heat', 'ŠILUMA', -0.193, 0xae5a13],
+  ['wipers', 'VALYT.', -0.075, 0x2b7061],
+  ['doors', 'DURYS', 0.043, 0x9a2316],
+  ['horn', 'SIGN.', -1.071, 0xb32014],
+  ['cabin', 'SALON.', -1.024, 0xae7a13],
+  ['glass', 'STIKL.', -0.977, 0x317752],
+] as const
+export type States = Partial<Record<(typeof switches)[number][0], boolean>>
 // The small gauges illustrate the game's auxiliary systems. Only the centre
 // instrument is a speedometer. Its scale spans the full 80 km/h sweep.
 const faces: [string, number, boolean][] = [
@@ -108,44 +119,46 @@ export function instruments(root: T.Object3D) {
     f.add(needle, pin)
     return needle
   })
-  const controls = ['power', 'lights', 'heat', 'wipers', 'doors'].map((action, i) => {
+  const controls = switches.map(([action, text, x, color]) => {
+    // The main row uses round buttons. The rest cover the modelled rockers left of the wheel.
+    const rocker = x < -1
     const cap = new T.Mesh(
-      new T.CylinderGeometry(0.021, 0.026, 0.023, 24),
-      new T.MeshStandardMaterial({
-        color: [0xb32014, 0x317752, 0xae5a13, 0x2b7061, 0x9a2316][i],
-        roughness: 0.27,
-      }),
+      rocker ? new T.BoxGeometry(0.041, 0.018, 0.063) : new T.CylinderGeometry(0.021, 0.026, 0.023, 24),
+      new T.MeshStandardMaterial({ color, roughness: 0.27 }),
     )
-    cap.position.set(-0.429 + i * 0.118, 1.536, -5.065)
+    const y = rocker ? 1.537 : 1.536
+    cap.position.set(x, y, rocker ? -5.078 : -5.065)
     cap.userData.action = action
+    cap.userData.y = y
     root.add(cap)
     plane(
       root,
-      sign(['TINKLAS', 'ŠVIESOS', 'ŠILUMA', 'VALYT.', 'DURYS'][i], '#d2cbb7', '#17161a', 3.6),
-      cap.position.x,
+      sign(text, '#d2cbb7', '#17161a', rocker ? 2.6 : 3.6),
+      x,
       1.506,
       -5.024,
-      0.084,
-      0.021,
+      rocker ? 0.044 : 0.084,
+      rocker ? 0.017 : 0.021,
       0,
       0.19,
     ).rotation.x = -pi / 2
     return cap
   })
-  function update(speed: number, states: boolean[], battery: number) {
-    const powered = states[0]
+  function update(speed: number, states: States, battery: number) {
+    const powered = states.power
     const values = [
       battery / 100,
       powered ? 0.82 : 0.05,
       (Math.abs(speed) * 3.6) / 80,
       powered ? 0.68 : 0.12,
-      states[2] ? 0.62 : 0.17,
+      states.heat ? 0.62 : 0.17,
       powered ? 0.14 + Math.abs(speed) * 0.025 : 0,
     ]
     needles.forEach((n, i) => (n.rotation.z = 2.31 - 4.62 * Math.min(1, values[i])))
     controls.forEach((o, i) => {
-      o.material.emissive.copy(o.material.color).multiplyScalar(states[i] ? 1.45 : 0.035)
-      o.position.y = states[i] ? 1.531 : 1.536
+      const on = states[switches[i][0]]
+      o.material.emissive.copy(o.material.color).multiplyScalar(on ? 1.45 : 0.035)
+      o.position.y = o.userData.y - (on ? 0.005 : 0)
     })
   }
   return { controls, update }

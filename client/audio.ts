@@ -63,6 +63,29 @@ export class Sound {
       this.tracks[name] = { g, o }
     }
   }
+  // A two-tone electric horn, held for as long as the simulation sounds it.
+  honk() {
+    if (!this.c) return
+    const t = this.c.currentTime,
+      g = this.c.createGain(),
+      f = this.c.createBiquadFilter()
+    f.type = 'lowpass'
+    f.frequency.value = 1900
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(0.3, t + 0.03)
+    g.gain.setValueAtTime(0.3, t + 0.58)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7)
+    f.connect(g)
+    g.connect(this.source)
+    for (const hz of [349, 440]) {
+      const o = this.c.createOscillator()
+      o.type = 'sawtooth'
+      o.frequency.value = hz
+      o.connect(f)
+      o.start(t)
+      o.stop(t + 0.7)
+    }
+  }
   fx(freq: number, vol = 0.14, len = 0.19, noise = false, delay = 0, local = false) {
     if (!this.c) return
     const c = this.c,
@@ -116,7 +139,7 @@ export class Sound {
     a('overtones', 112 + speed * 35, gain * 0.39)
     a('wind', 365 + Math.sin(g.time * 0.68) * 108, 0.084 + g.storm * 0.21)
     a('tires', 560 + speed * 24, speed * 0.013)
-    a('tube', 101, b.lights ? 0.012 : 0)
+    a('tube', 101, b.cabin ? 0.012 : 0)
     a('compressor', 48 + Math.sin(t * 21) * 2, b.power && g.time % 32 < 4 ? 0.06 : 0)
     a('hum', 50, 0.06 / (1 + dist(point, site(nearby(g, p) < 0 ? 0 : nearby(g, p), b.branch))))
     a('breath', 666, p.stamina < 62 || p.temp < 35 ? 0.064 * (1 + Math.sin(t * 3)) : 0)
@@ -130,10 +153,16 @@ export class Sound {
         this.fx(1838, 0.36, 0.91, true)
         this.fx(86, 0.23, 0.197, false, 0.491)
       }
-      if (old.power !== b.power || old.lights !== b.lights) {
+      if (
+        old.power !== b.power ||
+        old.lights !== b.lights ||
+        old.cabin !== b.cabin ||
+        old.glass !== b.glass
+      ) {
         this.fx(484, 0.26, 0.08, true)
         this.fx(135, 0.2, 0.11)
       }
+      if (b.horn > old.horn) this.honk()
       if (old.v > 1 && b.v <= 1) this.fx(1456, 0.29, 0.69, true)
       if (b.poles.some((v, i) => old.poles[i] !== v)) {
         this.fx(3240, 0.6, 0.34, true)

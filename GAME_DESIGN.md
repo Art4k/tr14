@@ -6,7 +6,7 @@ At 03:17 the contact wires are the last working route through an empty winter ci
 
 The first player to collect the yellow case gets the crew key, two fuses, toolbox, components, tea and radio. The locker beside the middle doors has reserve supplies. Each player has eight slots, a torch and charge. The case is shared. If someone carrying tools disconnects in co-op, check the locker.
 
-Turn on the line switch, align each collector behind the bus and choose a route. The lit patterns are entirely fictional. More crew make the patterns longer. The driver needs power, two contacts, closed doors and a route selection. Heating provides recovery, lighting improves visibility, and both compete for auxiliary capacity during outages. Pole loss cuts torque. Slow down before wire junctions and avoid steering far from the line.
+Turn on the line switch, align each collector behind the bus and choose a route. The lit patterns are entirely fictional. More crew make the patterns longer. The driver needs power, two contacts, closed doors and a route selection. Snow settles on the windscreen until the wipers clear their arc, and ice creeps in from the edges until the windscreen heater melts it. Anyone in the front partition can work these switches. The cabin light is separate from the headlights. The horn only makes a sound. Heating provides recovery, lighting improves visibility, and both compete for auxiliary capacity during outages. Pole loss cuts torque. Slow down before wire junctions and avoid steering far from the line.
 
 Stop | Chainage | Purpose
 ---|---:|---

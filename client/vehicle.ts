@@ -3,7 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { canvas, plane, sign, beam, V } from './art.ts'
-import { instruments } from './instruments.ts'
+import { instruments, type States } from './instruments.ts'
+import { windscreen } from './windscreen.ts'
 import { surfaces, footprint } from './surfaces.ts'
 export const pi = Math.PI
 const plate = canvas(512, 128, (g) => {
@@ -176,7 +177,7 @@ export async function vehicle() {
     roll: number,
     steer: number,
     speed: number,
-    states: boolean[],
+    states: States,
     battery: number,
   ) {
     for (const s of [-1, 1]) {
@@ -202,13 +203,23 @@ export async function vehicle() {
     }
     steering.quaternion.setFromAxisAngle(axis, -steer * 9)
     dash.update(speed, states, battery)
-    for (const lamp of lenses) lamp.material.emissiveIntensity = states[1] ? 4 : 0
-    mats.Lens.emissive.setHex(states[1] ? 0xffe4ad : 0x000000)
+    for (const lamp of lenses) lamp.material.emissiveIntensity = states.lights ? 4 : 0
+    mats.Lens.emissive.setHex(states.lights ? 0xffe4ad : 0x000000)
     mats.Lens.emissiveIntensity = 3
-    mats.Tube.emissive.setHex(states[1] ? 0xfff3d9 : 0x000000)
-    mats.Stop.emissive.setHex(states[0] ? 0x9b1104 : 0)
+    mats.Tube.emissive.setHex(states.cabin ? 0xfff3d9 : 0x000000)
+    mats.Stop.emissive.setHex(states.power ? 0x9b1104 : 0)
   }
   poles.forEach((p, i) => p(new V(i ? 0.31 : -0.31, 5.53, 6.42)))
-  pose(0, 0, 0, 0, 0, [false, false], 100)
-  return { root, pose, poles, controls: dash.controls, mats, lod, night, shadow }
+  pose(0, 0, 0, 0, 0, {}, 100)
+  return {
+    root,
+    pose,
+    screen: windscreen(root),
+    poles,
+    controls: dash.controls,
+    mats,
+    lod,
+    night,
+    shadow,
+  }
 }

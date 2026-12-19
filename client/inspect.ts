@@ -70,7 +70,7 @@ export async function inspect() {
     controls.target.set(a, b, c)
     controls.update()
     const dark = view === 'night'
-    lights(dark, false)
+    lights(dark, dark, false)
     floor.material.color.setHex(dark ? 0x4d5865 : 0xbfc4c6)
     sun.color.setHex(dark ? 0x95baff : 0xfff1de)
     scene.background = new T.Color(dark ? 0x172334 : 0xd9dddd)
@@ -78,7 +78,7 @@ export async function inspect() {
     sun.intensity = dark ? 0.75 : 2.25
     fill.intensity = dark ? 0.28 : 1.08
     scene.environmentIntensity = dark ? 0.086 : 0.38
-    bus.pose(0, 0, 0, 0, 0, [dark, dark], 100)
+    bus.pose(0, 0, 0, 0, 0, { power: dark, lights: dark, cabin: dark }, 100)
     resize()
   }
   function resize() {

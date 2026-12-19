@@ -27,7 +27,7 @@ export async function makeScene() {
   }
   size(0.84)
   city.update(0, 0, 2)
-  bus.pose(0, 0, 0, 0, 0, [true, true], 100)
+  bus.pose(0, 0, 0, 0, 0, { power: true, lights: true, cabin: true }, 100)
   function menu(t: number) {
     camera.position.set(-6.64 + 0.41 * Math.sin(t * 0.095), 1.27, -12.4)
     camera.lookAt(new V(2.56, 1.985, -2.73))
@@ -53,10 +53,10 @@ export function vehicleLights(root: T.Object3D) {
     glow(root, d * 0.983, 3.051, -5.64, 0.52, 0xffaa51, 0.72),
     glow(root, d * 0.833, 0.754, 5.697, 1.52, 0xff3814, 0.46),
   ])
-  function lights(on: boolean, standby = true) {
+  function lights(on: boolean, cabin = on, standby = true) {
     head.intensity = on ? 590 : 0
-    inside.intensity = on ? 13 : standby ? 1.75 : 0
-    inside.color.setHex(on ? 0xfff1de : 0xff2b10)
+    inside.intensity = cabin ? 13 : standby ? 1.75 : 0
+    inside.color.setHex(cabin ? 0xfff1de : 0xff2b10)
     bulbs.forEach((o) => (o.visible = on))
   }
   return lights
