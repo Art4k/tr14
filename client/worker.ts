@@ -20,7 +20,7 @@ function joint(parent: T.Object3D, x: number, y: number, z: number) {
   const mesh = new T.Mesh(new T.BufferGeometry(), cloth)
   mesh.position.set(x, y, z)
   parent.add(mesh)
-  function piece(tint: number, rows: Row[], offset = 0, n = 12) {
+  function piece(tint: number, rows: Row[], offset = 0, n = 16) {
     const color = new T.Color(tint)
     for (const [j, [height, width, depth, shift = 0]] of rows.entries()) {
       const first = vertices.length / 3
@@ -51,13 +51,15 @@ function joint(parent: T.Object3D, x: number, y: number, z: number) {
   return { piece, finish }
 }
 
-export function worker(coat: number) {
+export function worker(coat: number, look = 0) {
   const group = new T.Group()
   const dark = 0x202129,
     boots = 0x1d1b19,
     jeans = 0x303443
   const uniform = coat === 0x685041
   const trim = uniform ? 0xe1cd94 : dark
+  const wool = uniform ? [0x7a2f2b, 0x2f5a6b, 0x8a6b2c, 0x3f5c41, 0x5a3f68][look % 5] : 0x30323a,
+    scarf = uniform ? [0x3c4a58, 0x5b3430, 0x3a3d45, 0x5f5646][look % 4] : 0x28272b
   const body = joint(group, 0, 0, 0)
   body.piece(
     coat,
@@ -112,14 +114,14 @@ export function worker(coat: number) {
     [1.628, 0.097, 0.105, -0.027],
     [1.724, 0.093, 0.092, -0.018],
   ])
-  body.piece(0x28272b, [
+  body.piece(scarf, [
     [1.511, 0.112, 0.127, -0.021],
     [1.568, 0.12, 0.143, -0.022],
     [1.61, 0.111, 0.134, -0.026],
     [1.621, 0.099, 0.113, -0.026],
   ])
   body.piece(
-    0x30323a,
+    wool,
     [
       [1.624, 0.112, 0.117, -0.015],
       [1.699, 0.116, 0.129, -0.013],
@@ -161,6 +163,64 @@ export function worker(coat: number) {
       s * 0.143,
     )
   }
+  // Hem cord, collar and a second reflective band.
+  if (uniform)
+    body.piece(trim, [
+      [0.985, 0.211, 0.139],
+      [1.02, 0.213, 0.142],
+    ])
+  if (uniform) {
+    // Rucksack with a lid, a rolled mat and straps.
+    body.piece(0x2f3a36, [
+      [0.96, 0.12, 0.05, 0.18],
+      [0.99, 0.15, 0.085, 0.2],
+      [1.2, 0.155, 0.095, 0.205],
+      [1.34, 0.14, 0.08, 0.195],
+      [1.37, 0.1, 0.05, 0.18],
+    ])
+    body.piece(0x232b29, [
+      [1.3, 0.158, 0.1, 0.2],
+      [1.35, 0.15, 0.095, 0.197],
+      [1.385, 0.11, 0.06, 0.185],
+    ])
+    body.piece(wool, [
+      [0.9, 0.17, 0.05, 0.2],
+      [0.93, 0.19, 0.065, 0.2],
+      [0.97, 0.19, 0.065, 0.2],
+      [1, 0.17, 0.05, 0.2],
+    ])
+    for (const s of [-1, 1])
+      body.piece(
+        0x1c2422,
+        [
+          [1.02, 0.02, 0.012, -0.142],
+          [1.25, 0.022, 0.012, -0.152],
+          [1.42, 0.022, 0.02, -0.12],
+        ],
+        s * 0.118,
+        6,
+      )
+  }
+  // Pompom, or ear flaps for the others.
+  if (look % 2)
+    body.piece(0xb9b3a6, [
+      [1.8, 0.015, 0.015],
+      [1.82, 0.04, 0.04],
+      [1.85, 0.045, 0.045],
+      [1.875, 0.02, 0.02],
+    ])
+  else
+    for (const s of [-1, 1])
+      body.piece(
+        wool,
+        [
+          [1.585, 0.012, 0.03],
+          [1.62, 0.02, 0.05],
+          [1.68, 0.018, 0.055],
+        ],
+        s * 0.112,
+        8,
+      )
   body.finish()
   const contact = new T.Mesh(bootShadow, shadow)
   contact.rotation.x = -Math.PI / 2
@@ -173,9 +233,10 @@ export function worker(coat: number) {
       [-0.282, 0.079, 0.084],
       [-0.245, 0.071, 0.075],
       [-0.18, 0.082, 0.089],
-      [-0.065, 0.09, 0.102],
-      [0.012, 0.077, 0.081],
-      [0.045, 0.036, 0.05],
+      [-0.065, 0.088, 0.104],
+      [-0.01, 0.088, 0.1],
+      [0.03, 0.068, 0.085, 0],
+      [0.055, 0.03, 0.05],
     ])
     sleeve.piece(trim, [
       [-0.158, 0.085, 0.094],

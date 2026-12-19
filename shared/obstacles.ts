@@ -12,7 +12,7 @@ export type Kind =
   | 'rail'
   | 'kiosk'
   | 'column'
-export type Style = '' | 'panel' | 'town' | 'wood' | 'tower' | 'picket'
+export type Style = '' | 'panel' | 'town' | 'wood' | 'tower' | 'picket' | 'spruce'
 // Full width and depth in metres, rotated by yaw about the centre. h is the wall height of a
 // building. roll is a stable random 0 to 1.
 export type Box = Point & {
@@ -115,7 +115,8 @@ export function obstacles(j: number, b: number) {
       // Stops and side streets have their opening in line with the span, so the pole stands past it.
       const past = crossing(s) || (d > 0 && sites.some((o) => o.s === s)) ? 5.8 : 0
       put('pole', line(s + past, b) + 7 * d, z - past, 0, 0.26, 0.26, d)
-      const tree = (dx: number, dz: number) => put('tree', x + d * dx, z - dz, 0, 0.32, 0.32, d)
+      const tree = (dx: number, dz: number, style: Style = '') =>
+        put('tree', x + d * dx, z - dz, 0, 0.32, 0.32, d, r(20 + dz), style)
       if (bridge) {
         beside('rail', 7.64 * d, -15, 0.2, 32)
         // Stone plinths and short wings keep people off the banks.
@@ -139,12 +140,15 @@ export function obstacles(j: number, b: number) {
           if (s % 64 === 32 && s < 1770)
             beside('building', 50 * d, 4, 21, 21, r(1), 'tower', 44 + r(0) * 34)
           tree(10.3 + r(2), 0.5 + r(3))
+          tree(27 + r(17) * 5, -3, 'spruce')
+          tree(26 + r(18) * 7, 13, 'spruce')
         } else {
           if (s % 64 === 32)
             beside('building', 30 * d, 0, 12 + r(0) * 3, 31, r(1), 'panel', r(1) < 0.5 ? 17 : 26)
           else if (s !== river[1]) beside('building', 62 * d, 6, 13, 40, r(1), 'panel', 26)
           tree(10 + r(2) * 6, 9)
-          tree(15 + r(3) * 3, 15)
+          tree(15 + r(3) * 3, 15, r(19) < 0.6 ? 'spruce' : '')
+          tree(19 + r(4) * 8, 21, 'spruce')
           // Residents' cars along the yard lane.
           if (s % 64 === 32 && !crossing(s))
             for (const [n, dz] of [

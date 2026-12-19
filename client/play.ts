@@ -77,7 +77,11 @@ export class Playing {
   }
   actor(id: string, c: number) {
     if (!this.actors.has(id)) {
-      const a = worker(c)
+      // Crew members differ by cap, scarf and rucksack.
+      const a = worker(
+        c,
+        [...id].reduce((n, k) => n + k.charCodeAt(0), 0),
+      )
       this.actors.set(id, a)
       this.view.scene.add(a.group)
     }

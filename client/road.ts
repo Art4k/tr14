@@ -3,7 +3,7 @@ import { canvas, rng } from './art.ts'
 
 // Seamless noise across 16 m road tiles. The same compacted snow mask
 // controls the albedo, roughness and the visibility of the reflected scene.
-function noise(w: number, h: number, random: () => number) {
+export function noise(w: number, h: number, random: () => number) {
   const field = new Float32Array(w * h)
   for (const [nx, ny, weight] of [
     [16, 12, 0.43],

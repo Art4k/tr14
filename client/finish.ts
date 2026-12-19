@@ -24,6 +24,10 @@ export function finish(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Came
  scatter+=max(light-.39,vec3(0.));
  }
  c+=.052*scatter;
+ // A little more colour, and quieter corners.
+ c=max(mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.1),0.);
+ vec2 q=coord-.5;
+ c*=1.-.5*dot(q,q);
  gl_FragColor=vec4(c,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>

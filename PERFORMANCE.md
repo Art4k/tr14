@@ -38,6 +38,17 @@ Old town, 1120 m | 284 | 318 | 204,114 | 178,600
 Bridge approach, 1775 m | 252 | 266 | 164,814 | 170,084
 All twelve views | 2,771 | 3,011 | 1,829,119 | 1,833,077
 
+## Roadside models and surroundings, 2026-12-19
+
+Frame cost with the display cap removed: the chase view is rendered and one pixel is read back so the GPU must finish. Median of 200 frames, averaged over four places (235, 610, 1120 and 1512 m) and two rounds, 1280 × 720, same Windows desktop. Before is commit b46527c, ahead of the city districts.
+
+Preset | Before | After
+---|---:|---:
+Low | 2.7 ms | 3.2 ms
+High | 3.5 ms | 3.8 ms
+
+Over the twelve route views on High, triangles rose by about 24 % and draws by about 7 % compared with the city districts alone. The HD 630 was not retested.
+
 ## Network smoothness
 
 tests/wan.ts runs the real client link, command queue and simulation on a virtual clock with latency, jitter and stalls. The table compares the 2026-12-18 client with the 2026-12-19 rewrite. Stutter is the 99th percentile change of the drawn bus speed between consecutive 60 Hz frames. The bus travels at roughly 10 m/s. Response is the time from pressing forward to visible movement.

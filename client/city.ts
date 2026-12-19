@@ -1,6 +1,19 @@
 import * as T from 'three'
 import { V, canvas, plane, sign, rng, fade } from './art.ts'
 import { road } from './road.ts'
+import {
+  crown,
+  flat,
+  needles,
+  pool,
+  shade,
+  sky,
+  snowfield,
+  spill,
+  spruce,
+  trodden,
+  twigs,
+} from './nature.ts'
 import { line, heading, site, sites, wireY } from '../shared/route.ts'
 import { crossing, curb, district, obstacles, river, type Box } from '../shared/obstacles.ts'
 import { block as bays, column, cottage, kiosk, tower, town, type Prop } from './buildings.ts'
@@ -100,46 +113,12 @@ function block() {
   }
   return mat
 }
-// Small twigs on crossed cards extend the solid trunk and main branches.
-const crown = new T.PlaneGeometry()
-const twigs = new T.MeshLambertMaterial({
-  side: T.DoubleSide,
-  alphaTest: 0.32,
-  map: canvas(512, 512, (g) => {
-    const r = rng(14)
-    function limb(x: number, y: number, a: number, length: number, depth: number) {
-      const dx = Math.cos(a) * length,
-        dy = Math.sin(a) * length
-      g.lineWidth = 0.85 + depth * 0.52
-      g.strokeStyle = depth > 2 ? '#312829' : '#584d47'
-      g.beginPath()
-      g.moveTo(x, y)
-      g.lineTo(x + dx, y + dy)
-      g.stroke()
-      if (depth < 1) return
-      for (const d of [-1, 1])
-        limb(x + dx, y + dy, a + d * (0.18 + r() * 0.62), length * (0.55 + r() * 0.28), depth - 1)
-    }
-    for (let i = 0; i < 32; i++)
-      limb(256, 415 - i * 8, -Math.PI / 2 + (i % 2 ? 1 : -1) * (0.32 + r() * 0.95), 39 + r() * 33, 6)
-  }),
-})
 const cube = new T.BoxGeometry(),
   cylinder = new T.CylinderGeometry(0.76, 1, 1, 6)
 const concrete = new T.MeshLambertMaterial(),
   electric = new T.MeshBasicMaterial(),
   asphalt = road(),
   panel = block()
-const snow = canvas(512, 512, (g) => {
-  g.fillStyle = '#adb7c1'
-  g.fillRect(0, 0, 512, 512)
-  for (let i = 0; i < 52000; i++) {
-    g.fillStyle = random() < 0.5 ? '#5c59641a' : '#eee9e621'
-    g.fillRect(random() * 512, random() * 512, random() * 6, random() * 8)
-  }
-})
-snow.wrapS = snow.wrapT = T.RepeatWrapping
-snow.repeat.set(28, 92)
 const white = 0xb9c2c7,
   iron = 0x323336
 class Batch {
@@ -215,23 +194,38 @@ class Batch {
     return this.group
   }
 }
-function tree(B: Batch, x: number, z: number, r: () => number) {
-  const h = 5 + r() * 6
+function tree(B: Batch, o: Box, r: () => number) {
+  const { x, z } = o
+  if (o.style === 'spruce') {
+    const h = 6.5 + o.roll * 6.5
+    B.rod(0x3a2f29, new V(x, 0, z), new V(x, h * 0.4, z), 0.17)
+    B.add(spruce, needles, 0xffffff, x, 0, z, h * 1.05, h, h * 1.05, o.roll * 9)
+    return
+  }
+  const h = 5.5 + r() * 6
   const trunk = new V(x, 0, z)
-  B.rod(iron, trunk, new V(x + 0.23, h * 0.87, z), 0.148)
+  B.rod(0x37312f, trunk, new V(x + 0.23, h * 0.87, z), 0.15)
+  // Root flare with snow banked against it.
+  B.rod(0x37312f, trunk, new V(x + 0.02, 0.5, z), 0.22)
+  B.rod(white, trunk, new V(x, 0.16, z), 0.42)
   function branch(p: T.Vector3, a: number, l: number, depth: number) {
     const q = p.clone().add(new V(Math.sin(a) * l, 0.4 * l + r() * l, Math.cos(a) * l))
-    B.rod(0x282527, p, q, 0.011 * depth ** 1.53)
+    const t = 0.011 * depth ** 1.53
+    B.rod(0x2d292a, p, q, t)
+    if (depth === 3) {
+      const up = new V(0, t * 0.75, 0)
+      B.rod(white, p.clone().add(up), q.clone().add(up), t * 0.62)
+    }
     if (depth > 1) for (const d of [-1, 1]) branch(q, a + d * r() * 1.39, l * 0.695, depth - 1)
   }
-  for (const a of [x, x + Math.PI / 2])
-    B.add(crown, twigs, 0xccc6c3, x + 0.12, 0.716 * h, z, h * 0.93, h, 1, a)
+  for (const a of [x, x + Math.PI / 3, x + (Math.PI * 2) / 3])
+    B.add(crown, twigs, 0xd6d6da, x + 0.12, 0.716 * h, z, h * 0.96, h, 1, a)
   for (let i = 0; i < 8; i++)
     branch(new V(x + 0.11, h * (0.35 + 0.061 * i), z), i * 2.35, h * (0.106 + r() * 0.094), 3)
 }
-function building(prop: Prop, o: Box, r: () => number) {
-  if (o.style === 'town') return town(prop, o)
-  if (o.style === 'wood') return cottage(prop, o)
+function building(prop: Prop, o: Box, r: () => number, near: Prop) {
+  if (o.style === 'town') return town(prop, o, near)
+  if (o.style === 'wood') return cottage(prop, o, near)
   if (o.style === 'tower') return tower(prop, o)
   const { w, d, h, side: s } = o,
     front = (-s * w) / 2
@@ -242,11 +236,11 @@ function building(prop: Prop, o: Box, r: () => number) {
   if (d > 35) return
   // The yard lane, the paths to the stairs and one path out to the pavement.
   if (o.z < -55) {
-    prop(0x6f757d, front - s * (w / 2 - 3.2), 0.025, 0, 3.4, 0.05, 36)
-    prop(0x858c94, front - s * 8, 0.03, 6, 16, 0.06, 1.9)
+    prop(0xa4a9ae, front - s * (w / 2 - 3.2), 0.025, 0, 3.4, 0.05, 36, trodden)
+    prop(0xbcc1c6, front - s * 8, 0.03, 6, 16, 0.06, 1.9, trodden)
   }
   for (const dz of [-12, 0, 12]) {
-    prop(0x858c94, front - s * 1.4, 0.03, dz, 2.8, 0.06, 1.9)
+    prop(0xbcc1c6, front - s * 1.4, 0.03, dz, 2.8, 0.06, 1.9, trodden)
     prop(0x302d2b, front, 1.18, dz, 0.26, 2.38, 1.75)
     prop(iron, front - s * 0.67, 2.52, dz, 1.7, 0.185, 2.84)
     prop(white, front - s * 0.67, 2.64, dz, 1.76, 0.11, 2.92)
@@ -485,7 +479,8 @@ function details(B: Batch, s: number, b: number) {
     const back = crossing(s) ? 6.3 : 0
     for (let j = -5; j <= 5; j++) prop(0xbdb9ad, j, 0.024, back, 0.474, 0.01, 2.44)
     for (const d of [-1, 1]) {
-      prop(iron, d * 6.5, 2.032, back + 2, 0.119, 4.064, 0.113)
+      const post = d < 0 ? 6.6 : 4.064
+      prop(iron, d * 6.5, post / 2, back + 2, 0.119, post, 0.113)
       prop(0x101419, d * 6.5, 3.535, back + 2, 0.421, 1.25, 0.375)
       for (let j = 0; j < 3; j++)
         prop(
@@ -510,8 +505,9 @@ function details(B: Batch, s: number, b: number) {
     plane(
       B.group,
       sign(streets[Math.min(5, Math.floor(s / 400))], '#234265', '#f1f0df', 6),
-      x - 6.5,
-      4.564,
+      // Above the usual height of the chase camera.
+      x - 7.4,
+      6.3,
       z + back + 2,
       3.36,
       0.536,
@@ -710,7 +706,7 @@ function kerbs(start: number, b: number) {
         const n = at.length / 3,
           k = points.length
         for (const [dx, y] of points) {
-          at.push(x + d * dx, y, -s)
+          at.push(x + d * dx, y - b * 0.004, -s)
           uv.push(dx + y, s)
           tint.push(color.r, color.g, color.b)
         }
@@ -735,11 +731,14 @@ function sideStreet(B: Batch, s: number, b: number) {
     uv: number[] = [],
     inds: number[] = []
   const x = line(s, b)
+  // Near the fork an arm can meet the other line, whose road stays clear.
+  const beside = (at: number, room: number) =>
+    s > 640 && s < 1280 && Math.abs(at - line(s, 1 - b)) < room
   for (const d of [-1, 1]) {
     const n = at.length / 3
     for (let i = 0; i <= 8; i++)
       for (let k = 0; k < 2; k++) {
-        at.push(x + d * (5 + i * 7), 0.006, -s + d * (k ? -4.2 : 4.2))
+        at.push(x + d * (5 + i * 7), 0.005 - b * 0.002, -s + d * (k ? -4.2 : 4.2))
         uv.push(k, (i * 7) / 16)
       }
     for (let i = 0; i < 8; i++) {
@@ -747,15 +746,22 @@ function sideStreet(B: Batch, s: number, b: number) {
       inds.push(v, v + 2, v + 1, v + 1, v + 2, v + 3)
     }
     for (const e of [-1, 1]) {
-      B.box(0x8d9094, x + d * 34.6, 0.07, -s + e * 4.3, 51, 0.15, 0.2)
-      B.box(0xb4bec7, x + d * 35, 0.1, -s + e * 5, 50, 0.3, 1.1)
+      for (let i = 0; i < 8; i++) {
+        const at = x + d * (12.3 + i * 6.375)
+        if (beside(at, 12.5)) continue
+        B.box(0x8d9094, at, 0.07, -s + e * 4.3, 6.375, 0.15, 0.2)
+        B.box(0xb4bec7, at, 0.1, -s + e * 5, 6.375, 0.3, 1.1)
+      }
     }
     const px = x + d * 29,
       pz = -s - d * 5.2
+    if (beside(px, 9)) continue
     B.rod(0x666569, new V(px, 0, pz), new V(px, 6.6, pz), 0.1)
     B.box(iron, px, 6.66, pz + d * 0.9, 0.4, 0.18, 2)
     B.box(0xffdab1, px, 6.55, pz + d * 1.4, 0.3, 0.08, 0.8, 0, electric)
     glow(B.group, px, 6.4, pz + d * 1.4, 7.2, 0xff9439, 0.5)
+    // No real light reaches this far from the line.
+    B.add(flat, spill, 0xb86428, px, 0.02, pz + d * 2, 19, 1, 17)
   }
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
@@ -766,26 +772,30 @@ function sideStreet(B: Batch, s: number, b: number) {
   mesh.renderOrder = 1
   B.group.add(mesh)
 }
-// Flat snow with the river bed cut across it.
+// Flat snow with the river bed cut across it. Small tiles keep the depth exact: one triangle
+// hundreds of metres long rounds differently from frame to frame and can cover the road.
 function terrain() {
   const at: number[] = [],
     uv: number[] = [],
     inds: number[] = []
-  const rows = [
-    [-450, 0],
+  const bed = [
     [river[0] + 3, 0],
     [river[0] + 12, -5],
     [river[1] - 12, -5],
     [river[1] - 3, 0],
-    [2650, 0],
   ]
+  const rows = [...bed]
+  for (let s = -450; s <= 2650; s += 31) if (s < bed[0][0] - 1 || s > bed[3][0] + 1) rows.push([s, 0])
+  rows.sort((a, b) => a[0] - b[0])
+  const across = 20
   rows.forEach(([s, y], i) => {
-    for (const k of [0, 1]) {
-      at.push(k ? 330 : -330, y, -s)
-      uv.push(k, (s + 450) / 3100)
+    for (let k = 0; k <= across; k++) {
+      at.push(-330 + (660 * k) / across, y, -s)
+      uv.push(k / across, (s + 450) / 3100)
+      const v = i * (across + 1) + k,
+        u = v - across - 1
+      if (i && k) inds.push(u - 1, u, v - 1, v - 1, u, v)
     }
-    const v = i * 2
-    if (i) inds.push(v - 2, v - 1, v, v, v - 1, v + 1)
   })
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
@@ -803,10 +813,27 @@ function chunk(j: number, b: number) {
     solid = obstacles(j, b)
   for (const o of solid) {
     const prop = props(fine, o.x, o.z, o.yaw)
-    if (o.kind === 'building') building(props(B, o.x, o.z, o.yaw), o, r)
-    if (o.kind === 'kiosk') kiosk(prop, o, electric)
-    if (o.kind === 'column') column(prop, cylinder)
-    if (o.kind === 'tree') tree(fine, o.x, o.z, r)
+    // Contact shade: spread beyond the footprint, and just above the pavement where there is one.
+    const spread = { car: 2, kiosk: 1.9, column: 1.5, tree: 1.7, garage: 2.2, building: 4.5 }[
+      o.kind as string
+    ]
+    if (spread && o.d < 35) {
+      const paved = o.kind === 'column' || (o.kind === 'tree' && district(-o.z) === 'town')
+      const y = paved || o.style === 'town' ? 0.142 : o.kind === 'building' ? 0.066 : 0.02
+      const grow = o.style === 'spruce' ? 4.6 : spread
+      prop(0xffffff, 0, y, 0, o.w + grow, 1, o.d + grow, shade, flat)
+    }
+    // Light falling out of the two open shops and the kiosk window.
+    if (o.style === 'town')
+      for (const i of o.roll < 0.5 ? [0] : [2]) {
+        const dz = o.side * (i * 6.5 - 9.4)
+        prop(0xffab5c, -o.side * 9.8, 0.15, dz, 7.5, 1, 8, spill, flat)
+      }
+    if (o.kind === 'kiosk') prop(0xffb066, -o.side * 4.1, 0.15, 0, 5.5, 1, 6, spill, flat)
+    if (o.kind === 'building') building(props(B, o.x, o.z, o.yaw), o, r, prop)
+    if (o.kind === 'kiosk') kiosk(prop, o)
+    if (o.kind === 'column') column(prop)
+    if (o.kind === 'tree') tree(fine, o, r)
     if (o.kind === 'car') car((g, m, c) => prop(c, 0, 0, 0, 1, 1, 1, m, g), o.roll)
     if (o.kind === 'wall') wall(prop)
     if (o.kind === 'garage') garage(prop)
@@ -849,12 +876,23 @@ function chunk(j: number, b: number) {
         const { x: px, z: pz } = pole
         const h = 8.36
         B.rod(0x666569, new V(px, 0, pz), new V(px, h, pz), 0.122)
+        // Footing, inspection door, steel bands and snow at the base.
+        B.rod(0x55565a, new V(px, 0, pz), new V(px, 1.15, pz), 0.17)
+        B.rod(white, new V(px, 0.1, pz), new V(px, 0.24, pz), 0.36)
+        fine.box(0x3f4145, px - d * 0.13, 0.75, pz, 0.06, 0.42, 0.14)
+        for (const y of [2.6, 2.72, 6.55, 6.75]) fine.box(0x3a3b3f, px, y, pz, 0.23, 0.035, 0.23)
+        if (s % 96 === 0) {
+          fine.box(0xc9a13c, px - d * 0.13, 2.2, pz, 0.02, 0.34, 0.3)
+          fine.box(0x1c1c1e, px - d * 0.143, 2.2, pz, 0.01, 0.2, 0.06)
+        }
         B.rod(iron, new V(px, 6.659, pz), new V(x, 5.93, z), 0.015)
         B.rod(iron, new V(x + 0.31 * d, 5.66, z), new V(x + 0.31 * d, 5.99, z), 0.035)
         if (d === (s % 64 === 0 ? -1 : 1)) {
           B.rod(iron, new V(px, h - 0.397, pz), new V(px - d * 3, h + 0.3, pz), 0.065)
           B.box(iron, px - d * 3, h + 0.32, pz, 0.983, 0.226, 0.459)
           B.box(0xffdab1, px - d * 3, h + 0.182, pz, 0.832, 0.082, 0.364, 0, electric)
+          B.add(flat, pool, 0xe07a30, px - d * 3, 0.155, pz, 21, 1, 25)
+          B.box(white, px - d * 3, h + 0.46, pz, 0.9, 0.07, 0.4)
           glow(B.group, px - d * 3, h + 0.077, pz, 8.6, 0xff9439, 0.58)
           glow(B.group, px - d * 3, h + 0.08, pz, 1.9, 0xffce98, 0.89)
         }
@@ -864,10 +902,11 @@ function chunk(j: number, b: number) {
   const vertices: number[] = [],
     uv: number[] = [],
     inds: number[] = []
+  // Where the two lines overlap near the fork, the second lies 2 mm lower so they never compete.
   for (let i = 0; i <= 32; i++) {
     const s = start + i * 2
     for (let k = 0; k < 2; k++) {
-      vertices.push(line(s, b) + (k ? 5.8 : -6.7), 0.009, -s)
+      vertices.push(line(s, b) + (k ? 5.8 : -6.7), 0.009 - b * 0.002, -s)
       uv.push(k, i / 8)
     }
     const v = i * 2
@@ -971,9 +1010,10 @@ function skyline() {
 }
 export class City {
   far = skyline()
+  sky = sky()
   chunks = new Map<string, T.Group>()
   lamps = Array.from({ length: 4 }, () => new T.PointLight(0xff933d, 275, 24, 2))
-  ground = new T.Mesh(terrain(), new T.MeshLambertMaterial({ map: snow }))
+  ground = new T.Mesh(terrain(), snowfield)
   water = new T.Mesh(new T.PlaneGeometry(660, 84), new T.MeshLambertMaterial({ map: ice }))
   reflect(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, time = -1) {
     asphalt.reflect(renderer, this.scene, camera, this.ground, time)
@@ -983,11 +1023,12 @@ export class City {
     ground.renderOrder = 2
     this.water.rotation.x = -Math.PI / 2
     this.water.position.set(0, -4.3, -(river[0] + river[1]) / 2)
-    scene.add(ground, this.water, this.far, ...this.lamps)
+    scene.add(ground, this.water, this.far, this.sky, ...this.lamps)
   }
   update(s: number, b: number, range: number) {
     this.far.position.x = line(s, b)
     this.far.position.z = -s
+    this.sky.position.copy(this.far.position).setY(0)
     const j = Math.floor(s / 64),
       active = new Set<string>()
     for (let i = j - range; i <= j + range; i++)

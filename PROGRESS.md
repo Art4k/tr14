@@ -45,6 +45,14 @@ Kerbs, pavement and snow ridges are now continuous strips along the road edge. T
 
 The route now passes through distinct districts: panel estates with yards, an old town street with shop fronts, timber houses with glass towers behind them in Šnipiškės, and estates again beyond the river. The bridge spans a river bed with ice floes, with piers, lanterns, plinths and wing railings. Eleven crossings gained side streets with kerbs, lamps and parked cars. The zebra and lights moved before each side street. Parked cars have four body shapes. Pavement shows slabs and footprints. A hazy skyline with the television tower follows the crew. Placement stays in shared/obstacles.ts, which now also drops scenery that overlaps a side street, a stop building or other scenery. A new test checks the side streets and that nobody can walk down to the river. Committed screenshots predate this change.
 
+## 2026-12-19 · Road flicker
+
+While driving, the road could vanish under the snow for a single frame. The snow was made of triangles hundreds of metres long, whose interpolated depth was not exact enough for a 9 mm gap. This predates the city districts. The snow is now tiled and always tests behind the road. The two lines no longer share one height where they overlap near the fork, street name signs hang above the chase camera, and side street kerbs no longer cross the other line's road. The check rendered consecutive driving frames and compared the road brightness between them.
+
+## 2026-12-19 · Roadside models and surroundings
+
+Parked cars are now rounded hulls with separate glass, pillars, trim, wheels and settled snow. Kiosks have magazines, cladding, an awning and a sign. Poster columns, shop-front sills and hoods, timber window surrounds, shutters, icicles and contact-line pole fittings were added. Bare trees carry snow and spruces stand in yards. Crew members differ by cap, scarf and rucksack. The sky shows cloud lit by the city. Snow has wind relief, objects have soft contact shade, and lit shops and distant street lamps light the ground. High and Ultra add a slight vignette. The bus model and its Blender source are unchanged. Committed screenshots predate this change.
+
 ## Visual evidence
 - [Menu](screenshots/menu.jpg) · [Lobby](screenshots/lobby.jpg) · [Two workers](screenshots/cooperative.jpg) · [Front steps](screenshots/depot.jpg)
 - [Map](screenshots/map.jpg) · [Collector drums](screenshots/collectors.jpg) · [Cockpit](screenshots/cockpit.jpg) · [Moving passenger](screenshots/moving-passenger.jpg) · [Chase view](screenshots/chase.jpg)

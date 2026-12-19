@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { canvas, rng } from './art.ts'
+import { trodden } from './nature.ts'
 import type { Box } from '../shared/obstacles.ts'
 // Puts one instanced piece in the frame of a building or car.
 export type Prop = (
@@ -211,6 +212,9 @@ export const block = new T.BoxGeometry()
     normal = block.getAttribute('normal')
   for (let i = 0; i < uv.count; i++) if (Math.abs(normal.getZ(i)) > 0.5) uv.setX(i, uv.getX(i) * 0.5)
 }
+// A hanging icicle of unit length.
+export const icicle = new T.ConeGeometry(0.5, 1, 5, 1, true).rotateX(Math.PI).translate(0, -0.5, 0)
+const drum = new T.CylinderGeometry(0.5, 0.5, 1, 20)
 // A gabled roof of unit size, ridge along z, standing on y = 0.
 const gable = new T.BufferGeometry()
 {
@@ -229,7 +233,7 @@ const gable = new T.BufferGeometry()
 }
 const pastel = [0xd9b36c, 0xc9b99c, 0xa9b89a, 0xc79a86, 0xb9c0c4, 0xd6c79f]
 const timber = [0x8a6a4a, 0x6f7d62, 0x9a7448, 0x5f7482, 0x8a4f3e]
-export function town(prop: Prop, o: Box) {
+export function town(prop: Prop, o: Box, near: Prop) {
   const { w, d, side: s, roll, h } = o,
     front = (-s * w) / 2,
     tint = pastel[Math.floor(roll * pastel.length)]
@@ -261,6 +265,21 @@ export function town(prop: Prop, o: Box) {
     prop(0x17202a, front * 0.6 - s * 0.97, h + 1.4, z - 3.2, 0.05, 0.9, 0.8)
   }
   for (const z of [-d / 2 + 0.25, d / 2 - 0.25]) prop(iron, front - s * 0.1, h / 2, z, 0.12, h, 0.12)
+  // Raised sills with snow and hoods over the windows of the street front.
+  const floor = (h - 3.4) / 4,
+    bay = d / 8
+  for (let k = 0; k < 4; k++)
+    for (let i = 0; i < 8; i++) {
+      const z = (i - 3.5) * bay,
+        top = h - k * floor
+      near(0xe4dfd4, front - s * 0.07, top - floor * 0.865, z, 0.2, 0.09, bay * 0.6)
+      near(white, front - s * 0.08, top - floor * 0.825, z, 0.18, 0.05, bay * 0.56)
+      near(0xe4dfd4, front - s * 0.05, top - floor * 0.105, z, 0.16, 0.12, bay * 0.6)
+    }
+  // Quoins at both corners.
+  for (const z of [-d / 2 + 0.3, d / 2 - 0.3])
+    for (let y = 3.9, k = 0; y < h - 0.4; y += 0.62, k++)
+      near(0xd8d3c8, front - s * 0.02, y, z * (k % 2 ? 1 : 0.992), 0.1, 0.5, k % 2 ? 0.6 : 0.85)
   // Wrought balconies on the middle bays.
   for (const y of [7, 10.2])
     if (y < h - 2) {
@@ -271,7 +290,7 @@ export function town(prop: Prop, o: Box) {
         prop(iron, front - s * 1.02, y + 0.55, k * 0.44 - 1.76, 0.035, 0.95, 0.035)
     }
 }
-export function cottage(prop: Prop, o: Box) {
+export function cottage(prop: Prop, o: Box, near: Prop) {
   const { w, d, side: s, roll, h } = o,
     front = (-s * w) / 2
   prop(0x55534f, 0, 0.25, 0, w + 0.16, 0.5, d + 0.16)
@@ -280,9 +299,38 @@ export function cottage(prop: Prop, o: Box) {
   prop(0x3c3029, 0, h + 0.44, 0, w + 0.9, 0.14, d + 0.8)
   prop(0x7a4a3b, w * 0.16, h + 2.7, d * 0.2, 0.62, 1.9, 0.62)
   prop(white, w * 0.16, h + 3.7, d * 0.2, 0.72, 0.12, 0.72)
+  // Window surrounds with shutters, corner boards and icicles under the eaves.
+  const bay = d / 4,
+    accent = [0xd9d5c8, 0x4f7d78, 0xc7b27a, 0x5c6f9a][Math.floor(roll * 97) % 4]
+  for (let i = 1; i < 4; i++) {
+    const z = (i - 1.5) * bay
+    near(accent, front - s * 0.06, 0.5 + h * 0.83, z, 0.14, 0.15, bay * 0.66)
+    near(accent, front - s * 0.04, 0.5 + h * 0.885, z, 0.1, 0.1, bay * 0.36)
+    near(accent, front - s * 0.08, 0.5 + h * 0.285, z, 0.18, 0.08, bay * 0.62)
+    near(white, front - s * 0.09, 0.5 + h * 0.305, z, 0.16, 0.05, bay * 0.58)
+    for (const k of [-1, 1]) {
+      near(accent, front - s * 0.04, 0.5 + h * 0.55, z + k * bay * 0.385, 0.06, h * 0.48, bay * 0.2)
+      for (const y of [0.42, 0.55, 0.68])
+        near(0x2b2622, front - s * 0.075, 0.5 + h * y, z + k * bay * 0.385, 0.02, 0.03, bay * 0.15)
+    }
+  }
+  for (const x of [-w / 2, w / 2])
+    for (const z of [-d / 2, d / 2]) near(accent, x, 0.5 + h / 2, z, 0.2, h, 0.2)
+  for (let i = 0; i < 26; i++)
+    near(
+      0xc4dbe8,
+      front - s * 0.47,
+      h + 0.4,
+      (i / 25 - 0.5) * (d + 0.7),
+      0.05,
+      0.08 + 0.34 * Math.abs(Math.sin(i * 2.7 + roll * 9) * Math.sin(i * 0.9)),
+      0.05,
+      undefined,
+      icicle,
+    )
   // Porch, and a trodden path to the pavement.
   const z = -d * 0.36
-  prop(0x858c94, front - s * 3.7, 0.03, z, 7.4, 0.06, 1.2)
+  prop(0xbcc1c6, front - s * 3.7, 0.03, z, 7.4, 0.06, 1.2, trodden)
   prop(0x3c2c22, front - s * 0.03, 1.5, z, 0.1, 2, 0.95)
   prop(0x5d5348, front - s * 0.75, 0.2, z, 1.5, 0.4, 1.8)
   prop(0xaab5be, front - s * 0.75, 2.75, z, 1.8, 0.6, 2.1, undefined, gable)
@@ -295,43 +343,111 @@ export function tower(prop: Prop, o: Box) {
   prop(white, 0, h + 0.12, 0, w + 0.3, 0.24, d + 0.3)
   prop(iron, 0, h + 6, 0, 0.22, 8, 0.22)
 }
-export function kiosk(prop: Prop, o: Box, light: T.Material) {
-  const s = o.side
-  prop(0x3e5a52, 0, 1.25, 0, o.w, 2.5, o.d)
-  prop(0x27302e, 0, 2.56, 0, o.w + 0.7, 0.16, o.d + 0.6)
-  prop(white, 0, 2.7, 0, o.w + 0.66, 0.16, o.d + 0.56)
-  prop(0xd6a45c, -s * (o.w / 2 + 0.02), 1.62, 0, 0.04, 0.9, o.d * 0.7, light)
-  for (let i = 0; i < 5; i++)
-    prop(
-      [0x9b3b32, 0x345a78, 0xb08a3c][i % 3],
-      -s * (o.w / 2 + 0.05),
-      1.42,
-      i * 0.42 - 0.84,
-      0.04,
-      0.42,
-      0.3,
-    )
-  prop(0xcfc8ba, -s * (o.w / 2 + 0.16), 1.08, 0, 0.34, 0.06, o.d * 0.76)
-}
-export function column(prop: Prop, round: T.BufferGeometry) {
-  prop(0x565a5c, 0, 0.16, 0, 0.66, 0.32, 0.66, undefined, round)
-  prop(0xa79d88, 0, 1.6, 0, 0.6, 2.7, 0.6, undefined, round)
-  for (let i = 0; i < 6; i++) {
-    const a = ((i + 0.5) * Math.PI) / 3
-    const tint = [0x9b4a3a, 0x3f5f72, 0xc2a45a, 0x5b6f4c, 0xbfb7a7, 0x6d4a68][i]
-    prop(
-      tint,
-      Math.sin(a) * 0.5,
-      1.6 + 0.2 * Math.sin(i * 2),
-      Math.cos(a) * 0.5,
-      0.46,
-      1.3,
-      0.1,
-      undefined,
-      undefined,
-      a,
-    )
+const posters = canvas(1024, 512, (g) => {
+  const r = rng(41)
+  g.fillStyle = '#8f8876'
+  g.fillRect(0, 0, 1024, 512)
+  const words = ['KONCERTAS', 'TEATRAS', 'KALĖDŲ MUGĖ', 'CIRKAS', 'OPERA', 'PARODA', 'ŠOKIAI', 'KINAS']
+  const inks = ['#7c2d2a', '#2d4f66', '#b79a4e', '#3f5a41', '#d6cdb8', '#5a3b5c', '#a3542c', '#22303f']
+  for (let i = 0; i < 8; i++)
+    for (let j = 0; j < 2; j++) {
+      const k = (i * 3 + j * 5) % 8,
+        x = i * 128 + 5 + r() * 5,
+        y = j * 250 + 10 + r() * 8
+      g.fillStyle = inks[k]
+      g.fillRect(x, y, 114, 232)
+      g.fillStyle = k === 4 || k === 2 ? '#2a2622' : '#eadfc6'
+      g.textAlign = 'center'
+      g.font = 'bold 21px sans-serif'
+      g.fillText(words[(i + j * 3) % 8], x + 57, y + 36, 104)
+      g.globalAlpha = 0.55
+      g.beginPath()
+      g.arc(x + 57, y + 110, 24 + r() * 20, 0, 7)
+      g.fill()
+      for (let m = 0; m < 4; m++) g.fillRect(x + 18 + r() * 14, y + 172 + m * 13, 50 + r() * 24, 4)
+      g.globalAlpha = 1
+      // Torn and curling edges
+      g.fillStyle = '#8f8876'
+      if (r() < 0.5) g.fillRect(x, y + 232 - r() * 40, 8 + r() * 30, 50)
+    }
+})
+const pasted = new T.MeshLambertMaterial({ map: posters })
+const press = new T.MeshLambertMaterial({
+  map: canvas(512, 256, (g) => {
+    const r = rng(8)
+    g.fillStyle = '#d9b27a'
+    g.fillRect(0, 0, 512, 256)
+    for (let j = 0; j < 3; j++)
+      for (let i = 0; i < 12; i++) {
+        g.fillStyle = ['#8e3a30', '#e8e2d2', '#35597a', '#c29a3f', '#dcd6c6', '#44624a'][
+          Math.floor(r() * 6)
+        ]
+        g.fillRect(i * 42 + 8, j * 82 + 16, 33, 56)
+        g.fillStyle = '#1e1d1c99'
+        g.fillRect(i * 42 + 11, j * 82 + 20, 27, 7)
+        g.fillRect(i * 42 + 11, j * 82 + 46, 20, 3)
+      }
+  }),
+  emissive: 0xffc98c,
+  emissiveIntensity: 0.75,
+})
+press.emissiveMap = press.map
+const title = new T.MeshBasicMaterial({
+  map: canvas(512, 96, (g) => {
+    g.fillStyle = '#7d2a26'
+    g.fillRect(0, 0, 512, 96)
+    g.fillStyle = '#ffe6b8'
+    g.font = 'bold 68px sans-serif'
+    g.textAlign = 'center'
+    g.fillText('SPAUDA', 256, 72)
+  }),
+})
+const face = new T.PlaneGeometry()
+export function kiosk(prop: Prop, o: Box) {
+  const { side: s, w, d } = o,
+    front = (-s * w) / 2,
+    turn = (-s * Math.PI) / 2
+  prop(0x35504a, 0, 1.25, 0, w, 2.5, d)
+  prop(0x24302d, 0, 0.16, 0, w + 0.1, 0.32, d + 0.1)
+  // Ribbed cladding, corner posts and a door at the side.
+  for (const k of [-1, 1]) {
+    for (let i = 0; i < 9; i++) prop(0x2b423c, ((i - 4) * w) / 9.5, 1.3, (k * d) / 2, 0.05, 2.1, 0.05)
+    for (const x of [-w / 2, w / 2]) prop(0x1f2b28, x, 1.28, (k * d) / 2, 0.12, 2.5, 0.12)
   }
-  prop(0x2f3c38, 0, 3.02, 0, 0.8, 0.2, 0.8, undefined, round)
-  prop(white, 0, 3.17, 0, 0.74, 0.14, 0.74, undefined, round)
+  prop(0x27393a, s * 0.3, 1.1, d / 2 + 0.03, 0.8, 2, 0.06)
+  prop(0xb9bfc0, s * 0.02, 1.1, d / 2 + 0.08, 0.05, 0.14, 0.05)
+  // Lit window with magazines, its frame, counter and awning.
+  prop(0xffffff, front - s * 0.03, 1.62, 0, d * 0.78, 0.95, 1, press, face, turn)
+  for (const z of [-0.39, -0.13, 0.13, 0.39])
+    prop(0x1f2b28, front - s * 0.05, 1.62, z * d, 0.07, 1.02, 0.07)
+  for (const y of [1.12, 2.12]) prop(0x1f2b28, front - s * 0.05, y, 0, 0.07, 0.07, d * 0.82)
+  prop(0xa9a294, front - s * 0.17, 1.07, 0, 0.36, 0.05, d * 0.8)
+  prop(0x7d2a26, front - s * 0.36, 2.28, 0, 0.75, 0.06, d * 0.92)
+  prop(white, front - s * 0.36, 2.34, 0, 0.72, 0.07, d * 0.9)
+  prop(0x24302d, 0, 2.58, 0, w + 0.5, 0.18, d + 0.45)
+  prop(white, 0, 2.73, 0, w + 0.42, 0.15, d + 0.38)
+  prop(white, 0.1, 2.83, 0.1, w - 0.1, 0.1, d - 0.3)
+  prop(0x571d1a, front - s * 0.2, 2.97, 0, 0.1, 0.46, 2.1)
+  prop(0xffffff, front - s * 0.26, 2.97, 0, 2, 0.38, 1, title, face, turn)
+  for (let i = 0; i < 12; i++)
+    prop(
+      0xc4dbe8,
+      front - s * 0.24,
+      2.5,
+      (i / 11 - 0.5) * (d + 0.3),
+      0.04,
+      0.07 + 0.16 * Math.abs(Math.sin(i * 2.3)),
+      0.04,
+      undefined,
+      icicle,
+    )
+}
+export function column(prop: Prop) {
+  prop(0x565a5c, 0, 0.16, 0, 1.26, 0.32, 1.26, undefined, drum)
+  prop(0xffffff, 0, 1.62, 0, 1.12, 2.6, 1.12, pasted, drum)
+  prop(0x2f3c38, 0, 0.38, 0, 1.2, 0.12, 1.2, undefined, drum)
+  prop(0x2f3c38, 0, 2.96, 0, 1.3, 0.14, 1.3, undefined, drum)
+  prop(0x26312e, 0, 3.07, 0, 1.46, 0.1, 1.46, undefined, drum)
+  prop(white, 0, 3.17, 0, 1.36, 0.12, 1.36, undefined, drum)
+  prop(white, 0, 3.26, 0, 0.9, 0.1, 0.9, undefined, drum)
 }
