@@ -300,7 +300,7 @@ try {
     await Promise.all([a.key('e'), d.key('e')])
     assert(a.me.inside && d.me.inside)
     await Promise.all([a.key('e'), d.key('e')])
-    assert([a.id, d.id].includes(a.g.bus.driver))
+    await wait(() => [a.id, d.id].includes(a.g.bus.driver), 'driver')
     const driver = a.g.bus.driver === a.id ? a : d,
       other = driver === a ? d : a
     if (!other.me.inside) await other.key('e')

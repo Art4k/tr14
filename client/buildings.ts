@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { canvas, rng } from './art.ts'
-import { trodden } from './nature.ts'
+import { trodden, buildNormalFromHeight, buildGrayTexture } from './nature.ts'
 import type { Box } from '../shared/obstacles.ts'
 // Puts one instanced piece in the frame of a building or car.
 export type Prop = (
@@ -19,31 +19,56 @@ const random = rng(907)
 const white = 0xb9c2c7,
   iron = 0x323336
 type Cell = (g: CanvasRenderingContext2D, x: number, y: number, row: number) => void
-// A tinted wall of cols by rows windows. Some are lit, at places that shift from house to house.
+// A tinted wall of cols by rows windows with matched geometric normalMap + roughnessMap.
+// Some are lit, at places that shift from house to house.
 function facade(
   cols: number,
   rows: number,
   cw: number,
   ch: number,
   chance: number,
-  wall: Cell,
+  wall: (
+    g: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    row: number,
+    fillRect: (rx: number, ry: number, rw: number, rh: number, hVal: number, rVal: number) => void,
+  ) => void,
   pane: [number, number, number, number],
   lights: string[],
+  baseRough: number,
 ) {
   const w = cols * cw,
     h = rows * ch
+  const heightField = new Float32Array(w * h)
+  const roughField = new Float32Array(w * h)
+  heightField.fill(0.56)
+  roughField.fill(baseRough)
+  const stamp = (rx: number, ry: number, rw: number, rh: number, hVal: number, rVal: number) => {
+    const x0 = Math.max(0, Math.floor(rx)),
+      x1 = Math.min(w, Math.ceil(rx + rw))
+    const y0 = Math.max(0, Math.floor(ry)),
+      y1 = Math.min(h, Math.ceil(ry + rh))
+    for (let yy = y0; yy < y1; yy++) {
+      const off = yy * w
+      for (let xx = x0; xx < x1; xx++) {
+        heightField[off + xx] = hVal
+        roughField[off + xx] = rVal
+      }
+    }
+  }
   const lit: [number, number, string][] = []
   const map = canvas(w, h, (g) => {
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < cols; i++) {
-        wall(g, i * cw, j * ch, j)
+        wall(g, i * cw, j * ch, j, stamp)
         if (random() < chance) lit.push([i * cw, j * ch, lights[Math.floor(random() * lights.length)]])
       }
-    // Subtle dark water-runoff staining beneath eaves & string courses
-    for (let i = 0; i < w * 18; i++) {
-      g.fillStyle = random() < 0.68 ? '#18171c22' : '#ffffff08'
-      g.fillRect(random() * w, random() * h, 1 + random() * 3.5, random() * 32)
-    }
+    // Fine plaster/wood surface grain & dark water-runoff staining batched by fillStyle
+    g.fillStyle = '#18171c26'
+    for (let i = 0; i < w * 6; i++) g.fillRect(random() * w, random() * h, 1 + random() * 3.5, random() * 36)
+    g.fillStyle = '#ffffff0c'
+    for (let i = 0; i < w * 3; i++) g.fillRect(random() * w, random() * h, 1 + random() * 3.5, random() * 36)
   })
   const emissiveMap = canvas(w, h, (g) => {
     g.fillStyle = '#000'
@@ -64,13 +89,18 @@ function facade(
     }
   })
   emissiveMap.wrapS = T.RepeatWrapping
-  // Weathered matte post-Soviet facade material (high roughness 0.90, true multi-hue window emission)
+  const normalMap = buildNormalFromHeight(heightField, w, h, 3.2)
+  const roughnessMap = buildGrayTexture(roughField, w, h)
+  // Full PBR weathered post-Soviet facade material (roughnessMap drives matte walls vs glossy glass)
   const mat = new T.MeshStandardMaterial({
     map,
+    normalMap,
+    normalScale: new T.Vector2(1.15, 1.15),
+    roughnessMap,
     emissiveMap,
     emissive: 0xffffff,
     emissiveIntensity: 1.45,
-    roughness: 0.9,
+    roughness: 1.0,
     metalness: 0.0,
   })
   const n = cols.toFixed(1)
@@ -83,90 +113,147 @@ function facade(
     `,
     )
   }
-  mat.customProgramCacheKey = () => 'facade-std-' + n
+  mat.customProgramCacheKey = () => 'facade-std-pbr-' + n
   return mat
 }
 // Naturalistic late-night window mix: mostly warm tungsten, occasional TV blue & hallway fluorescent green
 const warm = ['#ffd28a', '#ffd28a', '#e8b46e', '#7aa8ff', '#b8e6c8']
-// Rendered pre-war fronts with tall framed windows and a string course per floor.
+// Rendered pre-war Vilnius masonry fronts: lime-stucco grain, subtle peeking brick, raised window casings & stone lintels.
 const plaster = facade(
   8,
   4,
   128,
   144,
   0.11,
-  (g, x, y, row) => {
-    const v = 196 + random() * 10
-    g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'
+  (g, x, y, row, st) => {
+    const v = 192 + random() * 14
+    g.fillStyle = 'rgb(' + v + ',' + (v - 2) + ',' + (v - 6) + ')'
     g.fillRect(x, y, 129, 145)
-    g.fillStyle = '#ece9e2'
+    // Subtle weathering stucco patches revealing faint masonry brick courses underneath
+    if (random() < 0.34) {
+      const px = x + 6 + random() * 30,
+        py = y + 88 + random() * 28
+      g.fillStyle = '#8b5e4c36'
+      g.fillRect(px, py, 22, 16)
+      for (let br = 0; br < 4; br++) {
+        g.fillStyle = '#5e3d3040'
+        g.fillRect(px, py + br * 4, 22, 1)
+      }
+      st(px, py, 22, 16, 0.44, 0.94)
+    }
+    // Fine lime-stucco grain speckles
+    for (let k = 0; k < 28; k++) {
+      g.fillStyle = random() < 0.5 ? '#28262414' : '#ffffff14'
+      g.fillRect(x + random() * 128, y + random() * 144, 2, 2)
+    }
+    // Horizontal string course molding
+    g.fillStyle = '#ebe7df'
     g.fillRect(x, y + 132, 129, 8)
+    st(x, y + 132, 129, 8, 0.78, 0.88)
     g.fillStyle = '#4b474a66'
     g.fillRect(x, y + 140, 129, 4)
+    st(x, y + 140, 129, 4, 0.42, 0.94)
     if (!row) g.fillRect(x, y, 129, 9)
+    // Raised stone window surround & lintel hood
     g.fillStyle = '#eeebe4'
     g.fillRect(x + 32, y + 18, 64, 104)
     g.fillRect(x + 27, y + 12, 74, 8)
+    st(x + 32, y + 18, 64, 104, 0.72, 0.88)
+    st(x + 27, y + 12, 74, 8, 0.86, 0.88)
+    // Recessed glossy window glass
     g.fillStyle = '#1b2530'
     g.fillRect(x + 40, y + 28, 48, 86)
     g.fillStyle = '#33455466'
     g.fillRect(x + 42, y + 30, 18, 82)
+    st(x + 40, y + 28, 48, 86, 0.24, 0.18)
+    // Raised mullions
     g.fillStyle = '#d9d5cb'
     g.fillRect(x + 62, y + 28, 4, 86)
     g.fillRect(x + 40, y + 54, 48, 4)
-    g.fillStyle = '#dfe6ec'
+    st(x + 62, y + 28, 4, 86, 0.56, 0.72)
+    st(x + 40, y + 54, 48, 4, 0.56, 0.72)
+    // Snow-dusted sill & damp drip streak beneath
+    g.fillStyle = '#dce5ee'
     g.fillRect(x + 28, y + 118, 72, 6)
+    st(x + 28, y + 118, 72, 6, 0.84, 0.92)
+    g.fillStyle = '#2d282438'
+    g.fillRect(x + 34, y + 124, 60, 8)
   },
   [40, 28, 48, 86],
   warm,
+  0.91,
 )
-// Weatherboards, small panes and carved white surrounds.
+// Weatherboards, woodgrain, knots, beveled lap-joint normals & carved white surrounds.
 const boards = facade(
   4,
   1,
   160,
   192,
   0.3,
-  (g, x) => {
+  (g, x, _y, _row, st) => {
     for (let j = 0; j < 12; j++) {
-      const v = 150 + random() * 46
-      g.fillStyle = 'rgb(' + v + ',' + (v - 5) + ',' + (v - 12) + ')'
-      g.fillRect(x, j * 16, 161, 16)
+      const py = j * 16
+      const v = 148 + random() * 44
+      g.fillStyle = 'rgb(' + v + ',' + (v - 6) + ',' + (v - 14) + ')'
+      g.fillRect(x, py, 161, 16)
+      // Woodgrain striations & subtle knot
+      g.fillStyle = '#281e161c'
+      for (let s = 0; s < 3; s++) g.fillRect(x, py + 3 + s * 4, 161, 1)
+      if (random() < 0.25) {
+        g.fillStyle = '#2a1d1444'
+        g.fillRect(x + 12 + random() * 120, py + 5, 6, 4)
+      }
+      st(x, py, 161, 13, 0.62, 0.87)
       g.fillStyle = '#17131499'
-      g.fillRect(x, j * 16 + 14, 161, 2)
+      g.fillRect(x, py + 14, 161, 2)
+      st(x, py + 13, 161, 3, 0.32, 0.92)
     }
     g.fillStyle = '#e6e3da'
     g.fillRect(x + 40, 40, 80, 98)
     g.fillRect(x + 33, 32, 94, 11)
     g.fillRect(x + 33, 134, 94, 9)
+    st(x + 40, 40, 80, 98, 0.78, 0.86)
+    st(x + 33, 32, 94, 11, 0.86, 0.86)
+    st(x + 33, 134, 94, 9, 0.86, 0.9)
     g.fillStyle = '#18222c'
     g.fillRect(x + 50, 50, 60, 80)
+    st(x + 50, 50, 60, 80, 0.22, 0.18)
     g.fillStyle = '#e6e3da'
     g.fillRect(x + 77, 50, 6, 80)
     g.fillRect(x + 50, 74, 60, 5)
+    st(x + 77, 50, 6, 80, 0.56, 0.72)
+    st(x + 50, 74, 60, 5, 0.56, 0.72)
   },
   [50, 50, 60, 80],
   warm,
+  0.88,
 )
-// Curtain wall with a few floors still at work.
+// Curtain wall with crisp recessed aluminum mullions & subtle interior structure.
 const curtain = facade(
   12,
   20,
   48,
   56,
   0.1,
-  (g, x, y) => {
+  (g, x, y, _row, st) => {
     const v = random() * 26
     g.fillStyle = 'rgb(' + (46 + v) + ',' + (66 + v) + ',' + (86 + v) + ')'
     g.fillRect(x, y, 49, 57)
-    g.fillStyle = '#8fa6b91c'
+    // Interior blinds / ceiling depth lines
+    g.fillStyle = '#8fa6b922'
     g.fillRect(x + 4, y + 5, 18, 46)
+    g.fillStyle = '#1b242e30'
+    for (let bl = 8; bl < 44; bl += 6) g.fillRect(x + 4, y + bl, 41, 1)
+    st(x + 3, y + 3, 43, 45, 0.28, 0.15)
     g.fillStyle = '#20272e'
     g.fillRect(x, y, 3, 57)
     g.fillRect(x, y + 48, 49, 9)
+    st(x, y, 3, 57, 0.76, 0.45)
+    st(x, y + 48, 49, 9, 0.78, 0.45)
   },
   [3, 4, 45, 43],
   ['#dfe9ef', '#cfe0ea', '#ffe2b2'],
+  0.45,
 )
 const names = ['KEPYKLA', 'KNYGOS', 'GĖLĖS', 'KIRPYKLA', 'SPAUDA', 'AVALYNĖ', 'KAVINĖ', 'LAIKRODŽIAI']
 const awnings = ['#7c2f28', '#2f5a4a', '#6a4a7c', '#2c5572', '#8a6a2c', '#47423f', '#7a4326', '#31456a']
@@ -206,11 +293,35 @@ function shopfront(glowing: boolean) {
     })
   })
 }
-const shops = new T.MeshLambertMaterial({
+const shopHeight = new Float32Array(2048 * 160)
+const shopRough = new Float32Array(2048 * 160)
+shopHeight.fill(0.56)
+shopRough.fill(0.86)
+{
+  const mark = (rx: number, ry: number, rw: number, rh: number, hv: number, rv: number) => {
+    for (let yy = Math.max(0, ry); yy < Math.min(160, ry + rh); yy++)
+      for (let xx = Math.max(0, rx); xx < Math.min(2048, rx + rw); xx++) {
+        shopHeight[yy * 2048 + xx] = hv
+        shopRough[yy * 2048 + xx] = rv
+      }
+  }
+  for (let i = 0; i < 8; i++) {
+    const x = i * 256
+    for (let r = x + 8; r < x + 248; r += 8) mark(r, 10, 4, 34, 0.84, 0.72)
+    mark(x + 16, 56, 144, 82, 0.22, 0.16)
+    mark(x + 178, 56, 56, 100, 0.26, 0.16)
+  }
+}
+const shops = new T.MeshStandardMaterial({
   map: shopfront(false),
+  normalMap: buildNormalFromHeight(shopHeight, 2048, 160, 2.8),
+  normalScale: new T.Vector2(1.15, 1.15),
+  roughnessMap: buildGrayTexture(shopRough, 2048, 160),
   emissiveMap: shopfront(true),
   emissive: 0xffffff,
   emissiveIntensity: 0.9,
+  roughness: 1.0,
+  metalness: 0.08,
 })
 const fronts = [0, 0.5].map((u) => {
   const g = new T.PlaneGeometry(),
@@ -384,8 +495,27 @@ const posters = canvas(1024, 512, (g) => {
       if (r() < 0.5) g.fillRect(x, y + 232 - r() * 40, 8 + r() * 30, 50)
     }
 })
-const pasted = new T.MeshLambertMaterial({ map: posters })
-const press = new T.MeshLambertMaterial({
+const posterH = new Float32Array(1024 * 512)
+const posterR = new Float32Array(1024 * 512)
+for (let y = 0; y < 512; y++)
+  for (let x = 0; x < 1024; x++) {
+    const crease = Math.sin(x * 0.09 + y * 0.03) * 0.06 + Math.cos(y * 0.11 - x * 0.04) * 0.05
+    posterH[y * 1024 + x] = 0.56 + crease
+    posterR[y * 1024 + x] = 0.84 + crease * 0.4
+  }
+const pasted = new T.MeshStandardMaterial({
+  map: posters,
+  normalMap: buildNormalFromHeight(posterH, 1024, 512, 2.4),
+  normalScale: new T.Vector2(0.85, 0.85),
+  roughnessMap: buildGrayTexture(posterR, 1024, 512),
+  roughness: 1.0,
+  metalness: 0.0,
+})
+const pressH = new Float32Array(512 * 256)
+const pressR = new Float32Array(512 * 256)
+pressH.fill(0.55)
+pressR.fill(0.28)
+const press = new T.MeshStandardMaterial({
   map: canvas(512, 256, (g) => {
     const r = rng(8)
     g.fillStyle = '#d9b27a'
@@ -401,6 +531,10 @@ const press = new T.MeshLambertMaterial({
         g.fillRect(i * 42 + 11, j * 82 + 46, 20, 3)
       }
   }),
+  normalMap: buildNormalFromHeight(pressH, 512, 256, 1.8),
+  roughnessMap: buildGrayTexture(pressR, 512, 256),
+  roughness: 1.0,
+  metalness: 0.05,
   emissive: 0xffc98c,
   emissiveIntensity: 0.75,
 })

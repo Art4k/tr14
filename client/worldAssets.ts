@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { frostGlass } from './transit.ts'
+import { snowNormalMap, weatheredConcreteMat } from './nature.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 
@@ -55,10 +56,10 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
       return sharedSnow.mat
     }
     raw.name = 'SharedWinterSnow'
-    raw.roughness = 0.91
+    raw.roughness = 1.0
     raw.metalness = 0.0
-    raw.normalScale.set(1.35, 1.35)
-    raw.envMapIntensity = 0.65
+    raw.normalScale.set(1.55, 1.55)
+    raw.envMapIntensity = 0.62
     raw.side = T.FrontSide
     sharedSnow.mat = raw
     return raw
@@ -188,6 +189,41 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
     raw.metalness = 0.38
     raw.envMapIntensity = 1.25
     raw.side = T.FrontSide
+    // Realistic matte grey-white winter road-salt grime & slush spray on lower 0.48 m + subtle frost patina
+    raw.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        'varying vec3 vObjPos;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `
+          #include <begin_vertex>
+          vObjPos = position;
+          `,
+        )
+      shader.fragmentShader =
+        'varying vec3 vObjPos;\n' +
+        shader.fragmentShader
+          .replace(
+            '#include <color_fragment>',
+            `
+            #include <color_fragment>
+            float grimeNoise = 0.5 + 0.3 * sin(vObjPos.z * 9.0 + vObjPos.x * 5.0) + 0.2 * cos(vObjPos.z * 21.0 - vObjPos.y * 14.0);
+            float saltSpray = (1.0 - smoothstep(0.18, 0.52, vObjPos.y)) * (0.48 + 0.52 * grimeNoise);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.55, 0.53), clamp(saltSpray * 0.68, 0.0, 0.68));
+            float frostPatina = smoothstep(0.65, 1.15, vObjPos.y) * smoothstep(0.35, 0.85, grimeNoise) * 0.14;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.83, 0.90), frostPatina);
+            `,
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `
+            #include <roughnessmap_fragment>
+            float rSalt = (1.0 - smoothstep(0.18, 0.52, vObjPos.y));
+            roughnessFactor = mix(roughnessFactor, 0.80, rSalt * 0.72);
+            `,
+          )
+    }
+    raw.customProgramCacheKey = () => 'car-paint-winter-grime-v1'
   } else if (name === 'CarTrim') {
     raw.emissive.setHex(0x000000)
     raw.emissiveIntensity = 0.0
@@ -216,6 +252,8 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
     raw.side = T.FrontSide
   } else if (name === 'RoadPotholeRimMat') {
     raw.color.setHex(0x4b4e54)
+    raw.normalMap = weatheredConcreteMat.normalMap
+    raw.normalScale.set(1.45, 1.45)
     raw.roughness = 0.9
     raw.metalness = 0.0
     raw.polygonOffset = true
@@ -224,6 +262,8 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
     raw.side = T.FrontSide
   } else if (name === 'RoadSlushMat') {
     raw.color.setHex(0x5b554f)
+    raw.normalMap = snowNormalMap
+    raw.normalScale.set(1.55, 1.55)
     raw.roughness = 0.88
     raw.metalness = 0.0
     raw.side = T.FrontSide

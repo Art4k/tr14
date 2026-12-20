@@ -7,7 +7,7 @@ import { noise } from './road.ts'
 // - Matte winter courtyard parking asphalt with organic slush, snow patches & wheel tracks
 // - Overcast winter twilight sky dome + soft contact shade + subtle ground light pools
 
-function buildNormalFromHeight(field: Float32Array, w: number, h: number, strength: number) {
+export function buildNormalFromHeight(field: Float32Array, w: number, h: number, strength: number) {
   const buf = new Uint8Array(w * h * 4)
   for (let y = 0; y < h; y++) {
     const ym = ((y - 1 + h) % h) * w
@@ -36,7 +36,7 @@ function buildNormalFromHeight(field: Float32Array, w: number, h: number, streng
   return tex
 }
 
-function buildGrayTexture(field: Float32Array, w: number, h: number) {
+export function buildGrayTexture(field: Float32Array, w: number, h: number) {
   const buf = new Uint8Array(w * h * 4)
   for (let i = 0; i < w * h; i++) {
     const v = Math.max(0, Math.min(255, Math.round(field[i] * 255)))
@@ -82,13 +82,76 @@ function snowNoise(w: number, h: number, random: () => number) {
   return field
 }
 
+// Fast tileable cellular clod field (computes soft rounded Worley snow-clod lumps on a coarse
+// grid and bilinearly upsamples to outSize in <5 ms so snowbanks look richly clumped, never smooth!).
+function clodNoise(outSize: number, gridRes: number, numCells: number, random: () => number) {
+  const ptsX = new Float32Array(numCells)
+  const ptsY = new Float32Array(numCells)
+  const ptsR = new Float32Array(numCells)
+  for (let i = 0; i < numCells; i++) {
+    ptsX[i] = random() * gridRes
+    ptsY[i] = random() * gridRes
+    ptsR[i] = 0.72 + random() * 0.65
+  }
+  const small = new Float32Array(gridRes * gridRes)
+  for (let i = 0; i < numCells; i++) {
+    const cx = ptsX[i],
+      cy = ptsY[i]
+    const radius = gridRes * 0.145 * ptsR[i]
+    const radCeil = Math.ceil(radius)
+    const invR = 1 / radius
+    for (let dy = -radCeil; dy <= radCeil; dy++) {
+      const py = (((Math.floor(cy) + dy) % gridRes) + gridRes) % gridRes
+      const row = py * gridRes
+      const ndy = (py - cy + (py - cy > gridRes * 0.5 ? -gridRes : py - cy < -gridRes * 0.5 ? gridRes : 0))
+      for (let dx = -radCeil; dx <= radCeil; dx++) {
+        const px = (((Math.floor(cx) + dx) % gridRes) + gridRes) % gridRes
+        const ndx = (px - cx + (px - cx > gridRes * 0.5 ? -gridRes : px - cx < -gridRes * 0.5 ? gridRes : 0))
+        const d = Math.hypot(ndx, ndy) * invR
+        if (d < 1) {
+          const mound = 1 - d * d
+          const v = mound * mound
+          if (v > small[row + px]) small[row + px] = v
+        }
+      }
+    }
+  }
+  const out = new Float32Array(outSize * outSize)
+  const scale = gridRes / outSize
+  for (let y = 0; y < outSize; y++) {
+    const v = y * scale,
+      a = Math.floor(v) % gridRes,
+      b = (a + 1) % gridRes,
+      fv = v - Math.floor(v)
+    const rowA = a * gridRes,
+      rowB = b * gridRes,
+      outRow = y * outSize
+    for (let x = 0; x < outSize; x++) {
+      const u = x * scale,
+        i = Math.floor(u) % gridRes,
+        j = (i + 1) % gridRes,
+        fu = u - Math.floor(u)
+      const top = small[rowA + i] * (1 - fu) + small[rowA + j] * fu
+      const bot = small[rowB + i] * (1 - fu) + small[rowB + j] * fu
+      out[outRow + x] = top * (1 - fv) + bot * fv
+    }
+  }
+  return out
+}
+
 // Unified 1024x1024 winter snow base (4.8 m x 4.8 m in world space = 213.3 px/m) shared by
-// the sidewalk, courtyard snow hills, and outer terrain so snow texture, wind ripples, normal
-// depth, roughness, and color match seamlessly everywhere while staying richly sculpted and natural.
+// the sidewalk, courtyard snow hills, and outer terrain:
+// - Domain-warped FBM wind-carved sastrugi drifts
+// - Multi-scale cellular snow-clod lumps (matching plowed snowbanks in Photo 1!)
+// - Cold blue-violet crevice AO hollows vs bright sugary crests
+// - Matte powdery roughness (0.84–0.96) with scattered crystalline ice micro-glints (0.42)
 const snowTexSize = 1024
 const baseDriftNoise = snowNoise(snowTexSize, snowTexSize, rng(88))
+const baseClodLarge = clodNoise(snowTexSize, 192, 64, rng(83))
+const baseClodFine = clodNoise(snowTexSize, 192, 175, rng(85))
 const baseSnowHeight = new Float32Array(snowTexSize * snowTexSize)
 const baseSnowRough = new Float32Array(snowTexSize * snowTexSize)
+const baseSnowGlint = new Float32Array(snowTexSize * snowTexSize)
 {
   const r = rng(89)
   for (let y = 0; y < snowTexSize; y++) {
@@ -96,20 +159,32 @@ const baseSnowRough = new Float32Array(snowTexSize * snowTexSize)
     for (let x = 0; x < snowTexSize; x++) {
       const idx = row + x
       const h0 = baseDriftNoise[idx]
-      const ripple = Math.sin(x * 0.036 + y * 0.014 + h0 * 4.5) * 0.055
-      const microGrain = (r() - 0.5) * 0.01
-      baseSnowHeight[idx] = 0.58 + (h0 - 0.5) * 0.38 + ripple + microGrain
-      baseSnowRough[idx] = 0.91 + (0.5 - h0) * 0.04
+      const warpX = x + (h0 - 0.5) * 44
+      const warpY = y + (baseClodLarge[idx] - 0.5) * 28
+      const sastrugi =
+        Math.sin(warpX * 0.032 + warpY * 0.015 + h0 * 3.8) * 0.068 +
+        Math.cos(warpX * 0.064 - warpY * 0.022) * 0.026
+      const clodL = baseClodLarge[idx]
+      const clodF = baseClodFine[idx]
+      const microGrain = (r() - 0.5) * 0.026
+      const glint = r() > 0.992 ? 1.0 : 0.0
+      baseSnowGlint[idx] = glint
+      baseSnowHeight[idx] = Math.max(
+        0.08,
+        Math.min(0.98, 0.48 + (h0 - 0.5) * 0.34 + clodL * 0.22 + clodF * 0.11 + sastrugi + microGrain),
+      )
+      baseSnowRough[idx] = glint > 0.5 ? 0.42 : Math.max(0.84, Math.min(0.96, 0.92 + (0.5 - h0) * 0.06 - clodF * 0.04))
     }
   }
 }
 
-// Shared matte powdery winter snow albedo renderer used for both plain snow and footprint trails.
+// Shared sugary winter snow albedo renderer with natural cold blue-violet crevice AO vs bright crests.
 function renderSnowAlbedo(
   heightField: Float32Array,
   depthField: Float32Array | null,
   size: number,
   seed: number,
+  gritField: Float32Array | null = null,
 ) {
   const r = rng(seed)
   return canvas(size, size, (g) => {
@@ -117,31 +192,47 @@ function renderSnowAlbedo(
     for (let y = 0; y < size; y++) {
       const ym = ((y - 3 + size) % size) * size
       const yp = ((y + 3) % size) * size
+      const ym6 = ((y - 6 + size) % size) * size
+      const yp6 = ((y + 6) % size) * size
       const y0 = y * size
       for (let x = 0; x < size; x++) {
         const idx = y0 + x
         const xm = depthField ? Math.max(0, x - 3) : (x - 3 + size) % size
         const xp = depthField ? Math.min(size - 1, x + 3) : (x + 3) % size
+        const xm6 = depthField ? Math.max(0, x - 6) : (x - 6 + size) % size
+        const xp6 = depthField ? Math.min(size - 1, x + 6) : (x + 6) % size
         const h = heightField[idx]
-        const slope = heightField[yp + xp] - heightField[ym + xm]
+        const slope = (heightField[yp + xp] - heightField[ym + xm]) * 0.65 + (heightField[yp6 + xp6] - heightField[ym6 + xm6]) * 0.35
         const dep = depthField ? depthField[idx] : 0
-        const rimBoost = Math.max(0, h - 0.72) * 26
-        const sparkle = r() > 0.993 && dep < 0.2 ? 20 : 0
-        const grain = (r() - 0.5) * 8
+        const glint = baseSnowGlint[idx] > 0.5 && dep < 0.22 ? 26 : 0
+        const grain = (r() - 0.5) * 11
 
-        const baseR = 196 + slope * 82 + (h - 0.58) * 44 + rimBoost + grain + sparkle
-        const baseG = 205 + slope * 78 + (h - 0.58) * 42 + rimBoost + grain + sparkle
-        const baseB = 218 + slope * 72 + (h - 0.58) * 38 + rimBoost * 0.9 + grain + sparkle
+        // Natural cold blue-violet crevice AO in hollows (#8ba0be) vs bright sugary crests (#dce6f2)
+        const ao = Math.max(0, Math.min(1, (h - 0.26) / 0.56))
+        let baseR = 139 + (220 - 139) * ao + slope * 92 + grain + glint
+        let baseG = 160 + (230 - 160) * ao + slope * 84 + grain + glint
+        let baseB = 190 + (242 - 190) * ao + slope * 72 + grain + glint * 0.92
 
+        // Compacted boot-print cavity tinting
         const cav = Math.min(1, dep)
-        const cr = baseR * (1 - cav * 0.48) + 46 * cav
-        const cg = baseG * (1 - cav * 0.44) + 54 * cav
-        const cb = baseB * (1 - cav * 0.36) + 68 * cav
+        baseR = baseR * (1 - cav * 0.52) + 52 * cav
+        baseG = baseG * (1 - cav * 0.48) + 60 * cav
+        baseB = baseB * (1 - cav * 0.38) + 78 * cav
+
+        // Optional brown-grey winter salt/sand grit & slush fringe
+        if (gritField) {
+          const gr = Math.min(1, gritField[idx])
+          if (gr > 0.01) {
+            baseR = baseR * (1 - gr) + 92 * gr
+            baseG = baseG * (1 - gr) + 84 * gr
+            baseB = baseB * (1 - gr) + 76 * gr
+          }
+        }
         img.data.set(
           [
-            Math.max(0, Math.min(255, cr)),
-            Math.max(0, Math.min(255, cg)),
-            Math.max(0, Math.min(255, cb)),
+            Math.max(0, Math.min(255, baseR)),
+            Math.max(0, Math.min(255, baseG)),
+            Math.max(0, Math.min(255, baseB)),
             255,
           ],
           idx * 4,
@@ -156,7 +247,7 @@ const baseSnowMap = renderSnowAlbedo(baseSnowHeight, null, snowTexSize, 91)
 baseSnowMap.wrapS = baseSnowMap.wrapT = T.RepeatWrapping
 baseSnowMap.anisotropy = 8
 
-export const snowNormalMap = buildNormalFromHeight(baseSnowHeight, snowTexSize, snowTexSize, 4.2)
+export const snowNormalMap = buildNormalFromHeight(baseSnowHeight, snowTexSize, snowTexSize, 5.4)
 const baseSnowRoughMap = buildGrayTexture(baseSnowRough, snowTexSize, snowTexSize)
 
 // Distant outer terrain snowfield cloned from the exact same 4.8 m snow base
@@ -192,7 +283,7 @@ export const vergeSnowNormal = snowNormalMap
 export const snowVergeMat = new T.MeshStandardMaterial({
   map: baseSnowMap,
   normalMap: snowNormalMap,
-  normalScale: new T.Vector2(1.25, 1.25),
+  normalScale: new T.Vector2(1.55, 1.55),
   roughnessMap: baseSnowRoughMap,
   roughness: 1.0,
   metalness: 0.0,
@@ -205,6 +296,7 @@ const swSnowSize = snowTexSize
 const swSnowHeight = new Float32Array(baseSnowHeight)
 const swSnowRough = new Float32Array(baseSnowRough)
 const swSnowDepth = new Float32Array(swSnowSize * swSnowSize)
+const swSnowGrit = new Float32Array(swSnowSize * swSnowSize)
 
 const sidewalkSnowMap = (() => {
   const n = swSnowSize
@@ -215,17 +307,27 @@ const sidewalkSnowMap = (() => {
   }
   const latScale = 3.4 / 4.8
 
-  // 1. Gentle compacted pedestrian walking trough centered around u = 0.5 (keeps outer flanks untouched!)
+  // 1. Compacted grey-beige slushy pedestrian walking trough centered around u = 0.5 + dirty road-flank salt fringe
   for (let y = 0; y < n; y++) {
     const row = y * n
     for (let x = 0; x < n; x++) {
       const idx = row + x
-      const du = Math.abs(x / n - 0.5) / latScale
-      const trough = 1 - T.MathUtils.smoothstep(du, 0.075, 0.21)
+      const u = x / n
+      const du = Math.abs(u - 0.5) / latScale
+      const trough = 1 - T.MathUtils.smoothstep(du, 0.065, 0.23)
       if (trough > 0.001) {
-        swSnowHeight[idx] -= trough * 0.075
-        swSnowRough[idx] = Math.max(0.78, swSnowRough[idx] - trough * 0.04)
-        swSnowDepth[idx] = trough * 0.13
+        swSnowHeight[idx] -= trough * 0.088
+        swSnowRough[idx] = Math.max(0.74, swSnowRough[idx] - trough * 0.08)
+        swSnowDepth[idx] = trough * 0.16
+        swSnowGrit[idx] = Math.max(swSnowGrit[idx], trough * (0.24 + 0.18 * baseDriftNoise[idx]))
+      }
+      // Subtle dirty brown-grey salt-slush fringe along the road-facing flank (u < 0.25)
+      if (u < 0.25) {
+        const edge = (1 - u / 0.25)
+        const nVal = baseDriftNoise[idx]
+        if (nVal > 0.38) {
+          swSnowGrit[idx] = Math.max(swSnowGrit[idx], edge * edge * (nVal - 0.34) * 0.85)
+        }
       }
     }
   }
@@ -292,8 +394,19 @@ const sidewalkSnowMap = (() => {
   // Helper scaling old 3.4 m lateral coordinates cleanly into the isotropic 4.8 m sheet
   const uPos = (oldU: number) => 0.5 + (oldU - 0.5) * latScale
 
-  // Track A: Fresh primary pedestrian walking path heading forward (7 alternating L/R steps per 4.8 m)
-  const stepsA = 7
+  // Scattered dark brown winter grit/sand & salt grains along the walking lane (Photo 1)
+  for (let i = 0; i < 6500; i++) {
+    const gx = Math.floor((uPos(0.28 + r() * 0.44)) * n)
+    const gy = Math.floor(r() * n)
+    if (gx >= 0 && gx < n) {
+      const idx = gy * n + gx
+      swSnowGrit[idx] = Math.max(swSnowGrit[idx], 0.35 + r() * 0.52)
+      if (gx + 1 < n && r() < 0.45) swSnowGrit[idx + 1] = Math.max(swSnowGrit[idx + 1], 0.28 + r() * 0.4)
+    }
+  }
+
+  // Track A: Fresh primary pedestrian walking path heading forward (8 alternating L/R steps per 4.8 m)
+  const stepsA = 8
   for (let i = 0; i < stepsA; i++) {
     const t = i / stepsA
     const y = (t + (r() - 0.5) * 0.025) * n
@@ -302,8 +415,8 @@ const sidewalkSnowMap = (() => {
     stampBoot(cx, y, 1, side, (r() - 0.5) * 0.11, 0.88 + r() * 0.12, 0.98 + r() * 0.06)
   }
 
-  // Track B: Returning southbound pedestrian path slightly offset to the right (7 steps walking opposite way)
-  const stepsB = 7
+  // Track B: Returning southbound pedestrian path slightly offset to the right (8 steps walking opposite way)
+  const stepsB = 8
   for (let i = 0; i < stepsB; i++) {
     const t = (i + 0.48) / stepsB
     const y = (t + (r() - 0.5) * 0.025) * n
@@ -312,32 +425,32 @@ const sidewalkSnowMap = (() => {
     stampBoot(cx, y, -1, side, (r() - 0.5) * 0.12, 0.74 + r() * 0.14, 0.94 + r() * 0.07)
   }
 
-  // Track C: Older slightly snow-drifted pedestrian track hugging the inner side (6 steps)
-  const stepsC = 6
+  // Track C: Older slightly snow-drifted pedestrian track hugging the inner side (7 steps)
+  const stepsC = 7
   for (let i = 0; i < stepsC; i++) {
     const t = (i + 0.22) / stepsC
     const y = (t + (r() - 0.5) * 0.03) * n
     const side = i % 2 === 0 ? -1 : 1
     const cx = uPos(0.412 + 0.020 * Math.sin(t * Math.PI * 2 + 1.1)) * n + side * 14 + (r() - 0.5) * 8
-    stampBoot(cx, y, 1, side, (r() - 0.5) * 0.14, 0.50 + r() * 0.12, 0.92 + r() * 0.06)
+    stampBoot(cx, y, 1, side, (r() - 0.5) * 0.14, 0.54 + r() * 0.12, 0.92 + r() * 0.06)
   }
 
   // Stray footprints stepping off the main line
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     const side = i % 2 === 0 ? -1 : 1
-    const cx = uPos(side < 0 ? 0.345 : 0.642) * n + (r() - 0.5) * 14
-    const y = (i * 0.25 + 0.11 + (r() - 0.5) * 0.06) * n
+    const cx = uPos(side < 0 ? 0.345 : 0.642) * n + (r() - 0.5) * 16
+    const y = (i * 0.165 + 0.08 + (r() - 0.5) * 0.06) * n
     stampBoot(cx, y, side, side, (r() - 0.5) * 0.22, 0.58 + r() * 0.14, 0.94 + r() * 0.08)
   }
 
   // 3. Render with the exact same shared albedo shading as snowVergeMat
-  return renderSnowAlbedo(swSnowHeight, swSnowDepth, n, 91)
+  return renderSnowAlbedo(swSnowHeight, swSnowDepth, n, 91, swSnowGrit)
 })()
 sidewalkSnowMap.wrapS = T.ClampToEdgeWrapping
 sidewalkSnowMap.wrapT = T.RepeatWrapping
 sidewalkSnowMap.anisotropy = 8
 
-const sidewalkSnowNormal = buildNormalFromHeight(swSnowHeight, swSnowSize, swSnowSize, 4.2)
+const sidewalkSnowNormal = buildNormalFromHeight(swSnowHeight, swSnowSize, swSnowSize, 5.4)
 sidewalkSnowNormal.wrapS = T.ClampToEdgeWrapping
 sidewalkSnowNormal.wrapT = T.RepeatWrapping
 
@@ -348,39 +461,64 @@ sidewalkSnowRough.wrapT = T.RepeatWrapping
 export const sidewalkSnowMat = new T.MeshStandardMaterial({
   map: sidewalkSnowMap,
   normalMap: sidewalkSnowNormal,
-  normalScale: new T.Vector2(1.25, 1.25),
+  normalScale: new T.Vector2(1.55, 1.55),
   roughnessMap: sidewalkSnowRough,
   roughness: 1.0,
   metalness: 0.0,
   vertexColors: true,
 })
 
-// Compacted snowy footpaths with slushy boot prints
-const pathTex = canvas(512, 512, (g) => {
+// Compacted snowy footpaths (1024x1024 full PBR built on the same clod/sastrugi snow base)
+const trHeight = new Float32Array(baseSnowHeight)
+const trRough = new Float32Array(baseSnowRough)
+const trDepth = new Float32Array(snowTexSize * snowTexSize)
+const trGrit = new Float32Array(snowTexSize * snowTexSize)
+{
   const r = rng(177)
-  g.fillStyle = '#bcc6d2'
-  g.fillRect(0, 0, 512, 512)
-  for (let i = 0; i < 8200; i++) {
-    g.fillStyle = r() < 0.45 ? '#525b682c' : '#edf3f838'
-    g.fillRect(r() * 512, r() * 512, 2 + r() * 8, 2 + r() * 14)
+  const n = snowTexSize
+  for (let i = 0; i < n * n; i++) {
+    trGrit[i] = Math.max(0, (baseDriftNoise[i] - 0.44) * 0.45)
   }
-  for (let i = 0; i < 120; i++) {
-    const x = 86 + r() * 340,
-      y = r() * 512
-    g.fillStyle = '#3238424c'
-    g.beginPath()
-    g.ellipse(x, y, 6, 15, (r() - 0.5) * 0.45, 0, Math.PI * 2)
-    g.fill()
+  for (let i = 0; i < 210; i++) {
+    const cx = 110 + r() * (n - 220),
+      cy = r() * n,
+      rx = 10 + r() * 6,
+      ry = 22 + r() * 10
+    const ang = (r() - 0.5) * 0.55,
+      ca = Math.cos(-ang),
+      sa = Math.sin(-ang)
+    for (let dy = -34; dy <= 34; dy++) {
+      const py = (((Math.floor(cy + dy)) % n) + n) % n
+      for (let dx = -22; dx <= 22; dx++) {
+        const px = Math.floor(cx + dx)
+        if (px < 0 || px >= n) continue
+        const d = Math.hypot((dx * ca - dy * sa) / rx, (dx * sa + dy * ca) / ry)
+        if (d < 1) {
+          const w = 1 - d * d
+          const idx = py * n + px
+          trHeight[idx] = Math.max(0.14, trHeight[idx] - w * 0.22)
+          trDepth[idx] = Math.max(trDepth[idx], w * 0.72)
+          trGrit[idx] = Math.max(trGrit[idx], w * (0.28 + r() * 0.14))
+          trRough[idx] = Math.min(trRough[idx], 0.78)
+        }
+      }
+    }
   }
-})
+}
+const pathTex = renderSnowAlbedo(trHeight, trDepth, snowTexSize, 179, trGrit)
 pathTex.wrapS = pathTex.wrapT = T.RepeatWrapping
 pathTex.anisotropy = 8
-pathTex.repeat.set(1.3, 0.8)
+pathTex.repeat.set(1.2, 0.8)
+const pathNorm = buildNormalFromHeight(trHeight, snowTexSize, snowTexSize, 5.2)
+pathNorm.repeat.set(1.2, 0.8)
+const pathRoughTex = buildGrayTexture(trRough, snowTexSize, snowTexSize)
+pathRoughTex.repeat.set(1.2, 0.8)
 export const trodden = new T.MeshStandardMaterial({
   map: pathTex,
-  normalMap: vergeSnowNormal,
-  normalScale: new T.Vector2(1.0, 1.0),
-  roughness: 0.88,
+  normalMap: pathNorm,
+  normalScale: new T.Vector2(1.45, 1.45),
+  roughnessMap: pathRoughTex,
+  roughness: 1.0,
   metalness: 0.0,
 })
 
@@ -425,9 +563,9 @@ export const trinkelesMap = canvas(swSize, swSize, (g) => {
       g.fillStyle = 'rgba(18,20,24,0.22)'
       g.fillRect(x + 3, y + th - 4.5, tw - 6, 2)
 
-      // Fill tile height & dry/damp base roughness (dry cracked slabs stay 0.78–0.92)
-      const tileH = 0.66 + (r() - 0.5) * 0.14
-      const tileR = dampTile < 0 ? 0.52 + r() * 0.16 : 0.78 + r() * 0.14
+      // Fill tile height & dry/damp base roughness (dry cracked slabs stay 0.80–0.93)
+      const tileH = 0.68 + (r() - 0.5) * 0.14
+      const tileR = dampTile < 0 ? 0.56 + r() * 0.16 : 0.80 + r() * 0.13
       const x0 = Math.max(0, Math.floor(x + 3)),
         x1 = Math.min(swSize, Math.floor(x + tw - 3))
       const y0 = Math.max(0, Math.floor(y + 3)),
@@ -435,11 +573,33 @@ export const trinkelesMap = canvas(swSize, swSize, (g) => {
       for (let yy = y0; yy < y1; yy++) {
         for (let xx = x0; xx < x1; xx++) {
           const idx = yy * swSize + xx
-          swHeight[idx] = tileH + (swGritNoise[idx] - 0.5) * 0.16
-          // Procedural dew / shallow puddle patches drop roughness to 0.15–0.24 so sodium lamps reflect.
-          const p = T.MathUtils.smoothstep(swPuddleNoise[idx], 0.56, 0.76)
-          swRough[idx] = T.MathUtils.lerp(tileR, 0.15 + 0.08 * (1 - p), p)
+          const bevel = Math.min(xx - x0, x1 - 1 - xx, yy - y0, y1 - 1 - yy)
+          const bevDrop = bevel < 3 ? (3 - bevel) * 0.08 : 0
+          swHeight[idx] = tileH - bevDrop + (swGritNoise[idx] - 0.5) * 0.22
+          // Procedural dew / shallow puddle patches drop roughness to 0.16–0.26 so sodium lamps reflect.
+          const p = T.MathUtils.smoothstep(swPuddleNoise[idx], 0.57, 0.77)
+          swRough[idx] = T.MathUtils.lerp(tileR, 0.16 + 0.10 * (1 - p), p)
         }
+      }
+      // Subtle packed snow crystals & mossy dirt nestled inside horizontal/vertical mortar seams
+      if (r() < 0.62) {
+        g.fillStyle = r() < 0.58 ? 'rgba(202,214,228,0.48)' : 'rgba(64,68,54,0.42)'
+        g.fillRect(x, y, tw, 2.5)
+      }
+      // Occasional chipped corner
+      if (r() < 0.16) {
+        g.fillStyle = '#3a3d42'
+        g.beginPath()
+        g.moveTo(x + 2, y + 2)
+        g.lineTo(x + 11, y + 2)
+        g.lineTo(x + 2, y + 10)
+        g.closePath()
+        g.fill()
+      }
+      // Subtle white winter salt efflorescence halo near tile edges
+      if (r() < 0.28) {
+        g.fillStyle = 'rgba(222,226,232,0.16)'
+        g.fillRect(x + 4, y + 4, tw - 8, 5)
       }
       // Occasional cracked sidewalk slab (drawn + carved into height map for normal relief)
       if (r() < 0.14) {
@@ -479,13 +639,14 @@ export const trinkelesMap = canvas(swSize, swSize, (g) => {
     }
   }
 
-  // Coarse winter sand/grit & salt speckles scattered over concrete pavers
-  for (let i = 0; i < 16000; i++) {
-    const gx = r() * swSize,
-      gy = r() * swSize
-    const sand = r() < 0.55
-    g.fillStyle = sand ? 'rgba(92,82,68,0.30)' : 'rgba(208,214,224,0.22)'
-    g.fillRect(gx, gy, 1.5 + r() * 2.5, 1.5 + r() * 2.5)
+  // Coarse winter sand/grit & salt speckles batched by fillStyle (zero per-rect style switches)
+  g.fillStyle = 'rgba(92,82,68,0.30)'
+  for (let i = 0; i < 6500; i++) {
+    g.fillRect(r() * swSize, r() * swSize, 1.5 + r() * 2.5, 1.5 + r() * 2.5)
+  }
+  g.fillStyle = 'rgba(208,214,224,0.22)'
+  for (let i = 0; i < 5500; i++) {
+    g.fillRect(r() * swSize, r() * swSize, 1.5 + r() * 2.5, 1.5 + r() * 2.5)
   }
 
   // Uneven damp dark salted puddles & thin patchy wind-blown frost (3D snow layer sits on top!)
@@ -547,69 +708,132 @@ trinkelesNormalMap.repeat.set(0.28, 0.28)
 export const trinkelesRoughMap = buildGrayTexture(swRough, swSize, swSize)
 trinkelesRoughMap.repeat.set(0.28, 0.28)
 
-// Courtyard damp cracked asphalt parking lot: procedural noise puddle roughness (0.15–0.22 in shallow
-// puddles, 0.78–0.90 on dry cracked asphalt, 0.90–0.95 on snow patches).
-const parkHeight = noise(512, 512, rng(379))
-const parkPuddle = noise(512, 512, rng(383))
-const parkRoughArr = new Float32Array(512 * 512)
-for (let i = 0; i < 512 * 512; i++) {
-  const dryR = 0.78 + parkHeight[i] * 0.12
-  const p = T.MathUtils.smoothstep(parkPuddle[i], 0.56, 0.76)
-  parkRoughArr[i] = T.MathUtils.lerp(dryR, 0.15 + (1 - p) * 0.07, p)
+// Courtyard damp cracked asphalt parking lot (1024x1024 full PBR):
+// crushed-stone aggregate, branching thermal cracks, curved snow-tire ruts, crusty brown-grey
+// salt-slush & snow patches (Photos 2 & 3), oil stains, and shallow puddles (0.16–0.28).
+const parkSize = 1024
+const parkHeight = noise(parkSize, parkSize, rng(379))
+const parkPuddle = noise(parkSize, parkSize, rng(383))
+const parkRoughArr = new Float32Array(parkSize * parkSize)
+for (let i = 0; i < parkSize * parkSize; i++) {
+  const dryR = 0.78 + parkHeight[i] * 0.14
+  const p = T.MathUtils.smoothstep(parkPuddle[i], 0.57, 0.77)
+  parkRoughArr[i] = T.MathUtils.lerp(dryR, 0.16 + (1 - p) * 0.12, p)
 }
-const parkMap = canvas(512, 512, (g) => {
+const parkMap = canvas(parkSize, parkSize, (g) => {
   const r = rng(377)
-  g.fillStyle = '#2a2f36'
-  g.fillRect(0, 0, 512, 512)
-  for (let i = 0; i < 14000; i++) {
-    const v = 30 + r() * 38
-    g.fillStyle = `rgba(${v},${v + 2},${v + 5},0.46)`
-    g.fillRect(r() * 512, r() * 512, 1.5 + r() * 3.5, 1.5 + r() * 3.5)
+  // Fast ImageData pass for base asphalt + crushed-stone aggregate grain (replaces 42k fillRect calls)
+  const baseImg = g.createImageData(parkSize, parkSize)
+  const bd = baseImg.data
+  for (let i = 0; i < parkSize * parkSize; i++) {
+    const v = 34 + (parkHeight[i] - 0.5) * 18
+    const p = i * 4
+    bd[p] = v
+    bd[p + 1] = v + 4
+    bd[p + 2] = v + 10
+    bd[p + 3] = 255
   }
-  // Organic snow & dirty salt/slush patches covering ~40% of the winter parking lot
-  for (let i = 0; i < 165; i++) {
-    const x = r() * 512,
-      y = r() * 512,
-      rad = 18 + r() * 54
-    const dirty = r() < 0.42
+  for (let i = 0; i < 42000; i++) {
+    const px = Math.floor(r() * parkSize),
+      py = Math.floor(r() * parkSize)
+    const v = 26 + r() * 44
+    const warm = r() < 0.25 ? 8 : 0
+    const p = (py * parkSize + px) * 4
+    bd[p] = Math.round(bd[p] * 0.5 + (v + warm) * 0.5)
+    bd[p + 1] = Math.round(bd[p + 1] * 0.5 + (v + 2) * 0.5)
+    bd[p + 2] = Math.round(bd[p + 2] * 0.5 + (v + 5) * 0.5)
+  }
+  g.putImageData(baseImg, 0, 0)
+  // Curved overlapping snow-tire tracks carved across the parking bay
+  g.strokeStyle = 'rgba(20,24,30,0.48)'
+  for (let t = 0; t < 18; t++) {
+    const sx = r() * parkSize
+    const bend = (r() - 0.5) * 180
+    g.lineWidth = 18 + r() * 12
+    g.beginPath()
+    g.moveTo(sx, 0)
+    g.quadraticCurveTo(sx + bend, parkSize * 0.5, sx + bend * 0.3, parkSize)
+    g.stroke()
+  }
+  // Branching thermal asphalt cracks carved into normal map
+  g.strokeStyle = 'rgba(14,16,20,0.78)'
+  g.lineWidth = 2.0
+  for (let c = 0; c < 46; c++) {
+    let cx = r() * parkSize,
+      cy = r() * parkSize
+    g.beginPath()
+    g.moveTo(cx, cy)
+    for (let s = 0; s < 8; s++) {
+      const nx = cx + (r() - 0.5) * 64,
+        ny = cy + (r() - 0.2) * 58
+      g.lineTo(nx, ny)
+      for (let st = 0; st <= 20; st++) {
+        const px = (((Math.floor(cx + (nx - cx) * (st / 20))) % parkSize) + parkSize) % parkSize
+        const py = (((Math.floor(cy + (ny - cy) * (st / 20))) % parkSize) + parkSize) % parkSize
+        parkHeight[py * parkSize + px] = Math.min(parkHeight[py * parkSize + px], 0.12)
+      }
+      cx = nx
+      cy = ny
+    }
+    g.stroke()
+  }
+  // Organic snow & crusty dirty brown-grey salt/slush patches
+  for (let i = 0; i < 140; i++) {
+    const x = r() * parkSize,
+      y = r() * parkSize,
+      rad = 32 + r() * 96
+    const dirty = r() < 0.48
     const gr = g.createRadialGradient(x, y, 2, x, y, rad)
-    gr.addColorStop(0, dirty ? 'rgba(104,96,86,0.54)' : 'rgba(188,198,210,0.64)')
-    gr.addColorStop(0.65, dirty ? 'rgba(92,84,76,0.22)' : 'rgba(170,182,196,0.30)')
+    gr.addColorStop(0, dirty ? 'rgba(100,90,80,0.58)' : 'rgba(196,206,220,0.68)')
+    gr.addColorStop(0.65, dirty ? 'rgba(88,80,72,0.24)' : 'rgba(176,188,204,0.32)')
     gr.addColorStop(1, 'rgba(182,194,206,0)')
     g.fillStyle = gr
     g.fillRect(x - rad, y - rad, rad * 2, rad * 2)
-    const x0 = Math.max(0, Math.floor(x - rad * 0.65)),
-      x1 = Math.min(512, Math.floor(x + rad * 0.65))
-    const y0 = Math.max(0, Math.floor(y - rad * 0.65)),
-      y1 = Math.min(512, Math.floor(y + rad * 0.65))
+    const x0 = Math.max(0, Math.floor(x - rad * 0.6)),
+      x1 = Math.min(parkSize, Math.floor(x + rad * 0.6))
+    const y0 = Math.max(0, Math.floor(y - rad * 0.6)),
+      y1 = Math.min(parkSize, Math.floor(y + rad * 0.6))
     for (let yy = y0; yy < y1; yy++)
-      for (let xx = x0; xx < x1; xx++) parkRoughArr[yy * 512 + xx] = Math.max(parkRoughArr[yy * 512 + xx], 0.90)
+      for (let xx = x0; xx < x1; xx++) {
+        parkRoughArr[yy * parkSize + xx] = Math.max(parkRoughArr[yy * parkSize + xx], 0.89)
+        parkHeight[yy * parkSize + xx] = Math.min(1, parkHeight[yy * parkSize + xx] + 0.08)
+      }
   }
-  // Faded worn parking bay lines
-  g.fillStyle = 'rgba(190,196,204,0.24)'
-  for (let y = 32; y < 512; y += 128) g.fillRect(28, y, 456, 4)
-  // Shallow damp dew / meltwater puddles (roughness 0.15–0.22) reflecting sodium lamps & apartment windows
-  for (let k = 0; k < 48; k++) {
-    const px = r() * 512,
-      py = r() * 512,
-      rad = 18 + r() * 44
+  // Subtle oil stains near parked bays + faded worn bay lines
+  for (let k = 0; k < 24; k++) {
+    const ox = r() * parkSize,
+      oy = r() * parkSize,
+      or = 16 + r() * 34
+    const gr = g.createRadialGradient(ox, oy, 2, ox, oy, or)
+    gr.addColorStop(0, 'rgba(16,16,20,0.52)')
+    gr.addColorStop(1, 'rgba(16,16,20,0)')
+    g.fillStyle = gr
+    g.fillRect(ox - or, oy - or, or * 2, or * 2)
+  }
+  g.fillStyle = 'rgba(196,200,206,0.22)'
+  for (let y = 64; y < parkSize; y += 256) g.fillRect(56, y, parkSize - 112, 7)
+  // Shallow damp dew / meltwater puddles (roughness 0.16–0.28)
+  for (let k = 0; k < 42; k++) {
+    const px = r() * parkSize,
+      py = r() * parkSize,
+      rad = 30 + r() * 82
     const gr = g.createRadialGradient(px, py, 2, px, py, rad)
-    gr.addColorStop(0, 'rgba(16,20,26,0.60)')
-    gr.addColorStop(0.7, 'rgba(20,24,30,0.25)')
+    gr.addColorStop(0, 'rgba(16,20,26,0.56)')
+    gr.addColorStop(0.7, 'rgba(20,24,30,0.22)')
     gr.addColorStop(1, 'rgba(22,26,32,0)')
     g.fillStyle = gr
     g.fillRect(px - rad, py - rad, rad * 2, rad * 2)
     const x0 = Math.max(0, Math.floor(px - rad * 0.65)),
-      x1 = Math.min(512, Math.floor(px + rad * 0.65))
+      x1 = Math.min(parkSize, Math.floor(px + rad * 0.65))
     const y0 = Math.max(0, Math.floor(py - rad * 0.65)),
-      y1 = Math.min(512, Math.floor(py + rad * 0.65))
+      y1 = Math.min(parkSize, Math.floor(py + rad * 0.65))
     for (let yy = y0; yy < y1; yy++)
       for (let xx = x0; xx < x1; xx++) {
         const dn = Math.hypot((xx - px) / (rad * 0.65), (yy - py) / (rad * 0.65))
         if (dn < 1) {
-          parkRoughArr[yy * 512 + xx] = Math.min(
-            parkRoughArr[yy * 512 + xx],
-            T.MathUtils.lerp(0.15, 0.28, dn * dn),
+          parkRoughArr[yy * parkSize + xx] = Math.min(
+            parkRoughArr[yy * parkSize + xx],
+            T.MathUtils.lerp(0.16, 0.28, dn * dn),
           )
         }
       }
@@ -618,20 +842,20 @@ const parkMap = canvas(512, 512, (g) => {
 parkMap.wrapS = parkMap.wrapT = T.RepeatWrapping
 parkMap.anisotropy = 8
 parkMap.repeat.set(2.0, 3.5)
-const parkNormal = buildNormalFromHeight(parkHeight, 512, 512, 4.2)
+const parkNormal = buildNormalFromHeight(parkHeight, parkSize, parkSize, 4.8)
 parkNormal.repeat.set(2.0, 3.5)
-const parkRoughTex = buildGrayTexture(parkRoughArr, 512, 512)
+const parkRoughTex = buildGrayTexture(parkRoughArr, parkSize, parkSize)
 parkRoughTex.repeat.set(2.0, 3.5)
 
-// Use roughness: 1.0 so roughnessMap drives the exact 0.15 (puddle) .. 0.90+ (dry/snow) physical range.
+// Use roughness: 1.0 so roughnessMap drives the exact 0.16 (puddle) .. 0.92 (dry/snow) physical range.
 export const parkingAsphalt = new T.MeshStandardMaterial({
   map: parkMap,
   normalMap: parkNormal,
-  normalScale: new T.Vector2(1.3, 1.3),
+  normalScale: new T.Vector2(1.45, 1.45),
   roughnessMap: parkRoughTex,
   roughness: 1.0,
   metalness: 0.03,
-  envMapIntensity: 1.4,
+  envMapIntensity: 1.32,
   polygonOffset: true,
   polygonOffsetFactor: -1,
   polygonOffsetUnits: -4,
@@ -651,16 +875,16 @@ cyWalkRough.needsUpdate = true
 export const courtyardWalkMat = new T.MeshStandardMaterial({
   map: cyWalkMap,
   normalMap: cyWalkNorm,
-  normalScale: new T.Vector2(1.4, 1.4),
+  normalScale: new T.Vector2(1.45, 1.45),
   roughnessMap: cyWalkRough,
   roughness: 1.0,
   metalness: 0.0,
-  envMapIntensity: 1.35,
+  envMapIntensity: 1.3,
 })
 
-// Shared weathered Soviet concrete material (depot walls, retaining walls, bridge piers, plinths).
-// Features recessed panel seams, water-runoff staining, muted tones & high roughness (0.85–0.95).
-const wcSize = 512
+// Shared weathered Soviet concrete material (1024x1024 full PBR for depot walls, retaining walls, bridge piers, plinths).
+// Features formwork seams, tie-rod dimples, pebble aggregate pitting, spalled edges, damp mossy splashback & runoff stains.
+const wcSize = 1024
 const wcNoise = noise(wcSize, wcSize, rng(613))
 const wcHeight = new Float32Array(wcSize * wcSize)
 const wcRough = new Float32Array(wcSize * wcSize)
@@ -668,32 +892,41 @@ const wcMap = canvas(wcSize, wcSize, (g) => {
   const r = rng(617)
   const img = g.createImageData(wcSize, wcSize)
   for (let y = 0; y < wcSize; y++) {
-    const py = y % 256
+    const py = y % 512
+    const baseMoss = T.MathUtils.smoothstep(y / wcSize, 0.78, 1.0)
     for (let x = 0; x < wcSize; x++) {
-      const px = x % 256
+      const px = x % 512
       const i = y * wcSize + x
       const n = wcNoise[i] - 0.5
-      const grit = (r() - 0.5) * 14
-      let lum = 114 + n * 38 + grit
-      let hVal = 0.6 + n * 0.25 + grit * 0.005
+      const grit = (r() - 0.5) * 18
+      let lum = 112 + n * 42 + grit
+      let hVal = 0.58 + n * 0.28 + grit * 0.006
       let rVal = 0.87 + n * 0.07 + (r() - 0.5) * 0.04
-      // Recessed precast concrete panel seam groove
-      const edge = Math.min(px, 255 - px, py, 255 - py)
-      if (edge < 3) {
-        lum -= 42
-        hVal = 0.14
+      // Recessed precast formwork panel seam groove & spalled chamfer
+      const edge = Math.min(px, 511 - px, py, 511 - py)
+      if (edge < 5) {
+        lum -= 46
+        hVal = 0.12
         rVal = 0.95
-      } else if (edge < 7) {
-        lum += 10
+      } else if (edge < 12) {
+        lum += 12
         hVal = 0.68
+      }
+      // Fine pebble aggregate pitting
+      if (r() < 0.022) {
+        lum -= 22
+        hVal -= 0.18
       }
       wcHeight[i] = Math.max(0, Math.min(1, hVal))
       wcRough[i] = Math.max(0.85, Math.min(0.95, rVal))
+      const mr = (lum + 2) * (1 - baseMoss * 0.22) + 48 * baseMoss * 0.22
+      const mg = lum * (1 - baseMoss * 0.16) + 56 * baseMoss * 0.16
+      const mb = (lum - 4) * (1 - baseMoss * 0.28) + 42 * baseMoss * 0.28
       img.data.set(
         [
-          Math.max(0, Math.min(255, lum + 2)),
-          Math.max(0, Math.min(255, lum)),
-          Math.max(0, Math.min(255, lum - 4)),
+          Math.max(0, Math.min(255, mr)),
+          Math.max(0, Math.min(255, mg)),
+          Math.max(0, Math.min(255, mb)),
           255,
         ],
         i * 4,
@@ -701,28 +934,38 @@ const wcMap = canvas(wcSize, wcSize, (g) => {
     }
   }
   g.putImageData(img, 0, 0)
-  // Dark water-runoff staining beneath top seams & edges
-  for (let k = 0; k < 220; k++) {
-    const sx = r() * wcSize
-    const sy = r() < 0.5 ? 0 : 256
-    const len = 36 + r() * 140
-    const sw = 2 + r() * 7
-    const gr = g.createLinearGradient(0, sy, 0, sy + len)
-    gr.addColorStop(0, `rgba(24,22,20,${(0.2 + r() * 0.22).toFixed(2)})`)
-    gr.addColorStop(1, 'rgba(24,22,20,0)')
-    g.fillStyle = gr
-    g.fillRect(sx, sy, sw, len)
-  }
+  // Formwork tie-rod dimples
+  for (const ty of [96, 416, 608, 928])
+    for (const tx of [96, 416, 608, 928]) {
+      g.fillStyle = 'rgba(28,28,30,0.72)'
+      g.beginPath()
+      g.arc(tx, ty, 6, 0, Math.PI * 2)
+      g.fill()
+      for (let dy = -6; dy <= 6; dy++)
+        for (let dx = -6; dx <= 6; dx++)
+          if (dx * dx + dy * dy <= 36) wcHeight[(ty + dy) * wcSize + (tx + dx)] = 0.14
+    }
+  // Dark water-runoff staining beneath horizontal seams & spalled edges (2 fixed fillStyle passes, 0 gradients)
+  const streaks = Array.from({ length: 260 }, () => ({
+    x: r() * wcSize,
+    y: r() < 0.5 ? 0 : 512,
+    len: 60 + r() * 260,
+    w: 2 + r() * 9,
+  }))
+  g.fillStyle = 'rgba(22,20,18,0.28)'
+  for (const s of streaks) g.fillRect(s.x, s.y, s.w, s.len * 0.45)
+  g.fillStyle = 'rgba(22,20,18,0.12)'
+  for (const s of streaks) g.fillRect(s.x, s.y + s.len * 0.42, s.w, s.len * 0.58)
 })
 wcMap.wrapS = wcMap.wrapT = T.RepeatWrapping
 wcMap.anisotropy = 8
-const wcNormal = buildNormalFromHeight(wcHeight, wcSize, wcSize, 3.6)
+const wcNormal = buildNormalFromHeight(wcHeight, wcSize, wcSize, 4.4)
 const wcRoughTex = buildGrayTexture(wcRough, wcSize, wcSize)
 
 export const weatheredConcreteMat = new T.MeshStandardMaterial({
   map: wcMap,
   normalMap: wcNormal,
-  normalScale: new T.Vector2(1.25, 1.25),
+  normalScale: new T.Vector2(1.4, 1.4),
   roughnessMap: wcRoughTex,
   roughness: 1.0,
   metalness: 0.0,

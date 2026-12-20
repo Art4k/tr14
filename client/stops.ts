@@ -2,70 +2,154 @@ import * as T from 'three'
 import { canvas, rng, sign, plane, V } from './art.ts'
 import type { Batch, LightSpot } from './city.ts'
 import { shelter, frostGlass } from './transit.ts'
-import { flat, shade, spill } from './nature.ts'
+import { flat, shade, spill, buildNormalFromHeight, buildGrayTexture } from './nature.ts'
 import { site, line, sites } from '../shared/route.ts'
 import type { WorldAssets } from './worldAssets.ts'
 
-// Cast concrete, silicate brick and corrugated door skins share a salt line and rain streaks.
-// These are separate maps so a 3 m wall and a 5 m loading bay can use different repeats.
+// 1024x1024 full PBR stop/building skins (cast concrete stucco, silicate brick, glazed ceramic tile,
+// corrugated steel shutter) with geometric heightfield normal maps and physical roughness maps.
 function surface(kind: 'wall' | 'shutter' | 'brick' | 'tile') {
   const rand = rng(14 + kind.length)
-  const map = canvas(512, 512, (g) => {
+  const sz = 1024
+  const hField = new Float32Array(sz * sz)
+  const rField = new Float32Array(sz * sz)
+  hField.fill(0.56)
+  rField.fill(kind === 'shutter' ? 0.42 : kind === 'tile' ? 0.36 : 0.88)
+  const map = canvas(sz, sz, (g) => {
     g.fillStyle = '#cecac0'
-    g.fillRect(0, 0, 512, 512)
+    g.fillRect(0, 0, sz, sz)
     if (kind === 'brick' || kind === 'tile') {
-      const h = kind === 'brick' ? 16 : 48,
-        w = kind === 'brick' ? 52 : 48
-      for (let y = 0; y < 512; y += h)
-        for (let x = kind === 'brick' && y % (2 * h) ? -26 : 0; x < 512; x += w) {
-          const c = 185 + Math.round(rand() * 58)
+      const h = kind === 'brick' ? 32 : 96,
+        w = kind === 'brick' ? 104 : 96
+      for (let y = 0; y < sz; y += h)
+        for (let x = kind === 'brick' && y % (2 * h) ? -52 : 0; x < sz; x += w) {
+          const c = 180 + Math.round(rand() * 58)
           g.fillStyle = 'rgb(' + c + ',' + (c - 4) + ',' + (c - 7) + ')'
-          g.fillRect(x, y, w - 1, h - 1)
-          g.fillStyle = '#58524e60'
-          g.fillRect(x, y, w - 1, 2)
+          g.fillRect(x, y, w - 3, h - 3)
+          g.fillStyle = '#58524e68'
+          g.fillRect(x, y, w - 3, 3)
+          const bv = 0.68 + (rand() - 0.5) * 0.14
+          const br = kind === 'tile' ? 0.34 + rand() * 0.08 : 0.86 + rand() * 0.08
+          const x0 = Math.max(0, x + 2),
+            x1 = Math.min(sz, x + w - 4)
+          const y0 = Math.max(0, y + 2),
+            y1 = Math.min(sz, y + h - 4)
+          for (let yy = y0; yy < y1; yy++)
+            for (let xx = x0; xx < x1; xx++) {
+              hField[yy * sz + xx] = bv
+              rField[yy * sz + xx] = br
+            }
+          // Recessed mortar / grout
+          for (let yy = Math.max(0, y + h - 4); yy < Math.min(sz, y + h); yy++)
+            for (let xx = Math.max(0, x); xx < Math.min(sz, x + w); xx++) {
+              hField[yy * sz + xx] = 0.18
+              rField[yy * sz + xx] = 0.93
+            }
+          // Subtle white winter salt efflorescence on brick edges
+          if (kind === 'brick' && rand() < 0.22) {
+            g.fillStyle = 'rgba(220,224,228,0.28)'
+            g.fillRect(x + 4, y + 4, w - 12, 6)
+          }
         }
     } else if (kind === 'shutter') {
-      for (let i = 0; i < 512; i += 10) {
-        g.fillStyle = '#817c76'
-        g.fillRect(i, 0, 2, 512)
-        g.fillStyle = '#f0f3f5'
-        g.fillRect(i + 2, 0, 2, 512)
+      for (let i = 0; i < sz; i += 20) {
+        g.fillStyle = '#7e7973'
+        g.fillRect(i, 0, 5, sz)
+        g.fillStyle = '#e8ecee'
+        g.fillRect(i + 5, 0, 4, sz)
+        for (let y = 0; y < sz; y++) {
+          for (let dx = 0; dx < 20 && i + dx < sz; dx++) {
+            const wave = Math.sin((dx / 20) * Math.PI * 2) * 0.34
+            hField[y * sz + i + dx] = 0.52 + wave
+            rField[y * sz + i + dx] = 0.38 + (dx % 7 === 0 ? 0.08 : 0)
+          }
+        }
+      }
+      // Chipped paint & rust patches along lower shutter edge
+      for (let i = 0; i < 120; i++) {
+        const rx = rand() * sz,
+          ry = 400 + rand() * 620,
+          rr = 8 + rand() * 34
+        g.fillStyle = 'rgba(116,60,36,0.52)'
+        g.fillRect(rx - rr, ry - rr * 0.5, rr * 2, rr)
+        for (let yy = Math.max(0, Math.floor(ry - rr * 0.5)); yy < Math.min(sz, Math.floor(ry + rr * 0.5)); yy++)
+          for (let xx = Math.max(0, Math.floor(rx - rr)); xx < Math.min(sz, Math.floor(rx + rr)); xx++)
+            rField[yy * sz + xx] = 0.86
       }
     } else {
-      for (let i = 0; i < 130; i++) {
-        const x = rand() * 512,
-          y = rand() * 512,
-          r = rand() * 75 + 5
+      for (let i = 0; i < 110; i++) {
+        const x = rand() * sz,
+          y = rand() * sz,
+          r = rand() * 170 + 18
         const stain = g.createRadialGradient(x, y, 0, x, y, r)
-        stain.addColorStop(0, '#453a3026')
+        stain.addColorStop(0, '#453a3028')
         stain.addColorStop(1, '#392b2400')
         g.fillStyle = stain
         g.fillRect(x - r, y - r, 2 * r, 2 * r)
       }
+      // Fine stucco cracks
+      g.strokeStyle = 'rgba(42,38,34,0.45)'
+      g.lineWidth = 2
+      for (let c = 0; c < 18; c++) {
+        let cx = rand() * sz,
+          cy = rand() * sz
+        g.beginPath()
+        g.moveTo(cx, cy)
+        for (let s = 0; s < 5; s++) {
+          cx += (rand() - 0.5) * 60
+          cy += (rand() - 0.3) * 60
+          g.lineTo(cx, cy)
+        }
+        g.stroke()
+      }
     }
-    const damp = g.createLinearGradient(0, 0, 0, 512)
+    const damp = g.createLinearGradient(0, 0, 0, sz)
     damp.addColorStop(0, '#261e1ac0')
     damp.addColorStop(0.18, '#48382e00')
     damp.addColorStop(0.75, '#64503f00')
     damp.addColorStop(1, '#292929be')
     g.fillStyle = damp
-    g.fillRect(0, 0, 512, 512)
-    for (let i = 0; i < 1100; i++) {
+    g.fillRect(0, 0, sz, sz)
+    g.fillStyle = '#40282214'
+    for (let i = 0; i < 1500; i++) {
       const top = rand() < 0.61
-      g.fillStyle = rand() < 0.83 ? '#40282210' : '#ebf3f51f'
-      g.fillRect(512 * rand(), top ? 0 : 512, 1 + rand() * 5, (top ? 1 : -1) * rand() ** 3 * 174)
+      g.fillRect(sz * rand(), top ? 0 : sz, 2 + rand() * 7, (top ? 1 : -1) * rand() ** 3 * 340)
     }
-    for (let i = 0; i < 26000; i++) {
-      g.fillStyle = rand() < 0.62 ? '#22171122' : '#ffffef48'
-      g.fillRect(512 * rand(), 512 * rand(), 1 + rand() * 1.7, 1 + rand())
+    g.fillStyle = '#ebf3f522'
+    for (let i = 0; i < 300; i++) {
+      const top = rand() < 0.61
+      g.fillRect(sz * rand(), top ? 0 : sz, 2 + rand() * 7, (top ? 1 : -1) * rand() ** 3 * 340)
     }
+    // Single fast ImageData pass for surface micro-grain (replaces 52k fillStyle+fillRect calls)
+    const img = g.getImageData(0, 0, sz, sz)
+    const d = img.data
+    for (let i = 0; i < 52000; i++) {
+      const gx = Math.floor(sz * rand()),
+        gy = Math.floor(sz * rand())
+      const dark = rand() < 0.62
+      const idx = gy * sz + gx
+      const p = idx * 4
+      if (dark) {
+        d[p] = Math.round(d[p] * 0.86 + 34 * 0.14)
+        d[p + 1] = Math.round(d[p + 1] * 0.86 + 23 * 0.14)
+        d[p + 2] = Math.round(d[p + 2] * 0.86 + 17 * 0.14)
+        hField[idx] -= 0.08
+      } else {
+        d[p] = Math.round(d[p] * 0.74 + 255 * 0.26)
+        d[p + 1] = Math.round(d[p + 1] * 0.74 + 255 * 0.26)
+        d[p + 2] = Math.round(d[p + 2] * 0.74 + 239 * 0.26)
+        hField[idx] += 0.08
+      }
+    }
+    g.putImageData(img, 0, 0)
   })
   return new T.MeshStandardMaterial({
     map,
-    bumpMap: map,
-    bumpScale: kind === 'wall' ? 0.16 : 0.36,
-    roughness: kind === 'shutter' ? 0.58 : 0.84,
-    metalness: kind === 'shutter' ? 0.32 : 0,
+    normalMap: buildNormalFromHeight(hField, sz, sz, kind === 'shutter' ? 4.2 : 3.4),
+    normalScale: new T.Vector2(kind === 'shutter' ? 1.4 : 1.15, kind === 'shutter' ? 1.4 : 1.15),
+    roughnessMap: buildGrayTexture(rField, sz, sz),
+    roughness: 1.0,
+    metalness: kind === 'shutter' ? 0.36 : 0,
   })
 }
 const wall = surface('wall'),

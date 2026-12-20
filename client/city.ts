@@ -906,9 +906,9 @@ function buildSnowRoad(start: number, b: number) {
     col: number[] = [],
     inds: number[] = []
 
-  const cRut = new T.Color(0xb1b5b8)
-  const cSlush = new T.Color(0xc5c1bc)
-  const cSnow = new T.Color(0xf4f8fc)
+  const cRut = new T.Color(0x9ea2a8)
+  const cSlush = new T.Color(0xbbb2a8)
+  const cSnow = new T.Color(0xf2f7fc)
   const tmp = new T.Color()
 
   for (let is = 0; is <= nS; is++) {
@@ -934,8 +934,8 @@ function buildSnowRoad(start: number, b: number) {
       } else {
         tmp.lerpColors(cSlush, cSnow, (prof.snowCover - 0.45) / 0.55)
       }
-      // Subtle dirty slush darkening right at the curb gutter edge
-      if (Math.abs(f) > 0.86 && s > 12) tmp.multiplyScalar(0.86)
+      // Subtle dirty brown-grey salt-slush darkening right at the curb gutter edge (Photo 3)
+      if (Math.abs(f) > 0.86 && s > 12) tmp.multiplyScalar(0.82)
       col.push(tmp.r, tmp.g, tmp.b)
     }
   }
@@ -994,8 +994,8 @@ function kerbs(start: number, b: number, solid: Box[]) {
   const roadCars = solid.filter((o) => o.kind === 'car')
 
   const stoneTop = new T.Color(0x9ea2a6),
-    slushFoot = new T.Color(0x69635d),
-    slushMid = new T.Color(0x989a9f),
+    slushFoot = new T.Color(0x665e56),
+    slushMid = new T.Color(0x958f88),
     slabClean = new T.Color(0xb4bbc3),
     slabFrost = new T.Color(0xd2dce6),
     tmpSnowCol = new T.Color()

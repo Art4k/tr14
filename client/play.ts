@@ -309,6 +309,7 @@ export class Playing {
       renderer.domElement.height,
       pref.quality,
       city.lamps,
+      renderer.domElement.width,
     )
     this.view.updateShadows(s, route)
     if (driving(g, p) && !this.external) {

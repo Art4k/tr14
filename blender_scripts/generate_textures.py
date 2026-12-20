@@ -60,9 +60,56 @@ def value_noise_2d(w: int, h: int, seed: int, octaves: list[tuple[int, int, floa
     return acc
 
 
+def pil_fbm(w: int, h: int, seed: int, scales: tuple[int, ...] = (16, 48, 128, 256)) -> Image.Image:
+    """Fast C-accelerated tileable multi-octave value noise (Pillow 13, zero NumPy)."""
+    acc = Image.new("L", (w, h), 128)
+    weights = [0.5 ** i for i in range(len(scales))]
+    for idx, sc in enumerate(scales):
+        gw = max(4, sc)
+        gh = max(4, int(sc * h / max(1, w)))
+        rng = random.Random(seed + idx * 997)
+        buf = bytes(rng.getrandbits(8) for _ in range(gw * gh))
+        oct_img = Image.frombytes("L", (gw, gh), buf).resize((w, h), resample=Image.Resampling.BICUBIC)
+        alpha = weights[idx] / sum(weights[: idx + 1])
+        acc = Image.blend(acc, oct_img, alpha)
+    return acc
+
+
+def pil_clods(w: int, h: int, seed: int, count: int = 96, r_min: float = 0.03, r_max: float = 0.09) -> Image.Image:
+    """Fast tileable soft rounded snow-clod heightfield using blurred radial mounds."""
+    img = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(img)
+    rng = random.Random(seed)
+    for _ in range(count):
+        cx = rng.uniform(0, w)
+        cy = rng.uniform(0, h)
+        rx = rng.uniform(r_min, r_max) * w
+        ry = rx * rng.uniform(0.68, 1.32)
+        val = rng.randint(120, 250)
+        for ox in (-w, 0, w):
+            for oy in (-h, 0, h):
+                if -rx <= cx + ox <= w + rx and -ry <= cy + oy <= h + ry:
+                    d.ellipse([cx + ox - rx, cy + oy - ry, cx + ox + rx, cy + oy + ry], fill=val)
+    return img.filter(ImageFilter.GaussianBlur(radius=max(3.0, w * 0.012)))
+
+
 def height_to_normal(height_img: Image.Image, strength: float = 2.0) -> Image.Image:
     gray = height_img.convert("L")
     w, h = gray.size
+    if w * h >= 1024 * 1024:
+        left = ImageChops.offset(gray, 1, 0)
+        right = ImageChops.offset(gray, -1, 0)
+        up = ImageChops.offset(gray, 0, 1)
+        down = ImageChops.offset(gray, 0, -1)
+        scale = min(4.0, max(0.4, strength * 0.48))
+        dx_pos = ImageChops.subtract(right, left).point(lambda v: clamp_u8(128 - v * scale))
+        dx_neg = ImageChops.subtract(left, right).point(lambda v: clamp_u8(128 + v * scale))
+        dy_pos = ImageChops.subtract(down, up).point(lambda v: clamp_u8(128 + v * scale))
+        dy_neg = ImageChops.subtract(up, down).point(lambda v: clamp_u8(128 - v * scale))
+        r_ch = ImageChops.add(dx_pos, dx_neg, scale=1.0, offset=-128)
+        g_ch = ImageChops.add(dy_pos, dy_neg, scale=1.0, offset=-128)
+        b_ch = Image.new("L", (w, h), 240)
+        return Image.merge("RGB", (r_ch, g_ch, b_ch))
     src = gray.tobytes()
     out = bytearray(w * h * 3)
     for y in range(h):
@@ -99,115 +146,95 @@ def save_tex(img: Image.Image, name: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 1. Soviet Concrete Panel Atlas (weathered 1-464LI precast slabs + seams + frost)
+# 1. Soviet Concrete Panel Atlas (2048x2048 weathered 1-464LI precast exposed-pebble slabs)
 # ---------------------------------------------------------------------------
 def build_panel_concrete() -> None:
-    w, h = 1024, 1024
+    w, h = 2048, 2048
     rng = random.Random(104)
-    nfield = value_noise_2d(w, h, 105, [(8, 8, 0.45), (24, 24, 0.30), (64, 64, 0.17), (160, 160, 0.08)])
+    n_macro = pil_fbm(w, h, 105, (8, 24, 64, 160))
+    n_micro = Image.effect_noise((w, h), 34)
+    grain_rgb = Image.merge(
+        "RGB",
+        (
+            n_micro.point(lambda v: clamp_u8(108 + (v - 128) * 0.42)),
+            n_micro.point(lambda v: clamp_u8(106 + (v - 128) * 0.40)),
+            n_micro.point(lambda v: clamp_u8(100 + (v - 128) * 0.36)),
+        ),
+    )
+    macro_rgb = Image.merge(
+        "RGB",
+        (
+            n_macro.point(lambda v: clamp_u8(86 + v * 0.24)),
+            n_macro.point(lambda v: clamp_u8(84 + v * 0.22)),
+            n_macro.point(lambda v: clamp_u8(78 + v * 0.20)),
+        ),
+    )
+    albedo = Image.blend(grain_rgb, macro_rgb, 0.52)
+    rough = n_macro.point(lambda v: clamp_u8(218 + (v - 128) * 0.14))
+    height = Image.blend(n_macro, n_micro, 0.38)
 
-    albedo = Image.new("RGB", (w, h), (118, 114, 106))
-    rough = Image.new("L", (w, h), 215)
-    height = Image.new("L", (w, h), 145)
-
-    a_buf = bytearray(w * h * 3)
-    r_buf = bytearray(w * h)
-    h_buf = bytearray(w * h)
-
-    # 4 x 4 grid of concrete panels (each 256 x 256) — weathered muted Lazdynai/Šeškinė concrete
-    panel_w, panel_h = 256, 256
-    panel_tints = []
-    for _ in range(16):
-        lum = rng.uniform(-16, 12)
-        warm = rng.uniform(-3.5, 3.5)
-        panel_tints.append((lum + warm, lum + warm * 0.4, lum - warm * 0.6))
-
-    for y in range(h):
-        py = y % panel_h
-        gy = y // panel_h
-        row = y * w
-        for x in range(w):
-            px = x % panel_w
-            gx = x // panel_w
-            i = row + x
-            nv = nfield[i] - 0.5
-            grain = (rng.random() - 0.5) * 16.0
-            dt = panel_tints[gy * 4 + gx]
-
-            # Muted weathered Soviet grey-beige / olive-grey precast concrete (high roughness 0.85–0.95)
-            base_r = 106 + dt[0] + nv * 42 + grain
-            base_g = 104 + dt[1] + nv * 40 + grain
-            base_b = 98 + dt[2] + nv * 36 + grain
-            # Map roughness strictly into 217..244 (0.85..0.95)
-            rv = 228 + nv * 22 + grain * 0.45
-            hv = 152 + nv * 46 + grain * 1.5
-
-            # Deep recessed panel seam grooves with weathered spalled mortar lips
-            edge_x = min(px, panel_w - 1 - px)
-            edge_y = min(py, panel_h - 1 - py)
-            edge = min(edge_x, edge_y)
-            if edge < 5:
-                base_r -= 56
-                base_g -= 54
-                base_b -= 48
-                hv = 28
-                rv = 244
-            elif edge < 12:
-                t = 1.0 - (edge - 5) / 7.0
-                base_r += 16 * t
-                base_g += 16 * t
-                base_b += 18 * t
-                hv = 172
-                rv = 220
-
-            # Fine dark aggregate pitting
-            if rng.random() < 0.015:
-                base_r -= 24
-                base_g -= 24
-                base_b -= 22
-                hv -= 38
-
-            # Subtle winter frost rime along horizontal top joints and corners
-            if py < 22 and nv > 0.02:
-                frost = max(0.0, (1.0 - py / 22.0) * (nv + 0.25) * 0.72)
-                frost = min(0.55, frost)
-                base_r = base_r * (1.0 - frost) + 198 * frost
-                base_g = base_g * (1.0 - frost) + 206 * frost
-                base_b = base_b * (1.0 - frost) + 216 * frost
-                rv = rv * (1.0 - frost) + 236 * frost
-                hv += 14 * frost
-
-            idx3 = i * 3
-            a_buf[idx3] = clamp_u8(base_r)
-            a_buf[idx3 + 1] = clamp_u8(base_g)
-            a_buf[idx3 + 2] = clamp_u8(base_b)
-            r_buf[i] = clamp_u8(max(217.0, min(244.0, rv)))
-            h_buf[i] = clamp_u8(hv)
-
-    albedo = Image.frombytes("RGB", (w, h), bytes(a_buf))
-    rough = Image.frombytes("L", (w, h), bytes(r_buf))
-    height = Image.frombytes("L", (w, h), bytes(h_buf))
-
-    # Pronounced dark vertical water-runoff staining beneath panel seams, roofs & balcony drip lines
     da = ImageDraw.Draw(albedo, "RGBA")
     dr = ImageDraw.Draw(rough)
-    for _ in range(1100):
+    dh = ImageDraw.Draw(height)
+
+    # 4 x 4 grid of precast concrete panels (512 x 512 each) with slight per-slab color shifts
+    pw, ph = 512, 512
+    for gy in range(4):
+        for gx in range(4):
+            ox, oy = gx * pw, gy * ph
+            lum = rng.randint(-18, 16)
+            tint = (128 + lum, 126 + lum + rng.randint(-4, 4), 120 + lum - rng.randint(-4, 4), 48)
+            da.rectangle([ox, oy, ox + pw, oy + ph], fill=tint)
+            # Subtle exposed kramzito pebble aggregate texture speckles
+            for _ in range(180):
+                px = rng.randint(ox + 16, ox + pw - 16)
+                py = rng.randint(oy + 16, oy + ph - 16)
+                rad = rng.randint(2, 5)
+                dark = rng.random() < 0.6
+                col = (58, 56, 52, 115) if dark else (142, 140, 134, 95)
+                da.ellipse([px - rad, py - rad, px + rad, py + rad], fill=col)
+                dh.ellipse([px - rad, py - rad, px + rad, py + rad], fill=104 if dark else 172)
+            # Deep tarred expansion seam groove & spalled chamfer lip
+            da.rectangle([ox, oy, ox + pw - 1, oy + ph - 1], outline=(34, 32, 30, 235), width=10)
+            da.rectangle([ox + 10, oy + 10, ox + pw - 11, oy + ph - 11], outline=(146, 144, 138, 92), width=6)
+            dh.rectangle([ox, oy, ox + pw - 1, oy + ph - 1], outline=24, width=12)
+            dh.rectangle([ox + 12, oy + 12, ox + pw - 13, oy + ph - 13], outline=186, width=6)
+            dr.rectangle([ox, oy, ox + pw - 1, oy + ph - 1], outline=244, width=12)
+            # Subtle winter frost rime clinging along horizontal top joints
+            for _ in range(28):
+                fx = rng.randint(ox + 10, ox + pw - 40)
+                fw = rng.randint(20, 76)
+                da.rectangle([fx, oy + 8, fx + fw, oy + 26 + rng.randint(0, 16)], fill=(198, 208, 220, rng.randint(52, 112)))
+
+    # Hairline structural weathering cracks & spalled chips
+    for _ in range(72):
+        cx, cy = rng.randint(20, w - 20), rng.randint(20, h - 20)
+        pts = [(cx, cy)]
+        for _ in range(6):
+            cx += rng.randint(-42, 42)
+            cy += rng.randint(-36, 48)
+            pts.append((cx, cy))
+        da.line(pts, fill=(38, 36, 34, 145), width=2)
+        dh.line(pts, fill=48, width=3)
+
+    # Pronounced dark rainwater runoff staining & subtle mossy dampness beneath horizontal panel joints
+    for _ in range(2200):
         sx = rng.randint(0, w - 1)
-        sy = rng.choice([0, 256, 512, 768]) + rng.randint(0, 16)
-        slen = rng.randint(32, 185)
-        sw = rng.randint(2, 8)
-        alpha = rng.randint(22, 72)
-        da.rectangle([sx, sy, sx + sw, min(h - 1, sy + slen)], fill=(26, 24, 22, alpha))
-        dr.rectangle([sx, sy, sx + sw, min(h - 1, sy + slen)], fill=rng.randint(218, 240))
-    # Soft wide under-ledge moisture bands right beneath horizontal joints
-    for jy in (5, 261, 517, 773):
-        for band in range(38):
-            a_band = int((1.0 - band / 38.0) * 38)
+        sy = rng.choice([8, 520, 1032, 1544]) + rng.randint(0, 24)
+        slen = rng.randint(48, 320)
+        sw = rng.randint(2, 12)
+        moss = rng.random() < 0.14
+        col = (34, 42, 32, rng.randint(24, 62)) if moss else (24, 22, 20, rng.randint(22, 74))
+        da.rectangle([sx, sy, sx + sw, min(h - 1, sy + slen)], fill=col)
+        dr.rectangle([sx, sy, sx + sw, min(h - 1, sy + slen)], fill=rng.randint(220, 242))
+    for jy in (10, 522, 1034, 1546):
+        for band in range(64):
+            a_band = int((1.0 - band / 64.0) * 42)
             da.line([(0, jy + band), (w, jy + band)], fill=(22, 21, 20, a_band))
 
     save_tex(albedo, "panel_concrete_albedo.png")
     save_tex(rough, "panel_concrete_rough.png")
-    save_tex(height_to_normal(height, 3.0), "panel_concrete_normal.png")
+    save_tex(height_to_normal(height, 3.2), "panel_concrete_normal.png")
 
 
 # ---------------------------------------------------------------------------
@@ -421,10 +448,12 @@ def build_panel_balcony() -> None:
             de.rectangle([px0, 18, px1, 244], fill=(158, 114, 62))
         dr.rectangle([px0, 18, px1, 244], fill=48)
         dh.rectangle([px0, 18, px1, 244], fill=70)
-    # Lower horizontal weathered wood boards (260..512)
+    # Lower horizontal weathered wood boards with fine woodgrain (260..512)
     for y in range(260, 512, 18):
         tone = rng.randint(66, 98)
         da.rectangle([256, y, 512, y + 16], fill=(tone, int(tone * 0.72), int(tone * 0.50)))
+        for gy in range(y + 2, y + 15, 4):
+            da.line([(256, gy), (512, gy)], fill=(38, 24, 14, 72), width=1)
         da.rectangle([256, y + 16, 512, y + 18], fill=(32, 22, 14))
         dh.rectangle([256, y, 512, y + 16], fill=168)
         dh.rectangle([256, y + 16, 512, y + 18], fill=80)
@@ -453,12 +482,15 @@ def build_panel_balcony() -> None:
     for band in range(44):
         da.line([(512, 260 + band), (768, 260 + band)], fill=(28, 28, 26, int((1 - band / 44) * 55)))
 
-    # Col 3 (768..1024): Open slatted metal/concrete Soviet railing with frost
+    # Col 3 (768..1024): Open slatted metal/concrete Soviet railing with frost & chipped paint
     da.rectangle([768, 0, 1024, 512], fill=(42, 46, 50))
     dh.rectangle([768, 0, 1024, 512], fill=80)
     for x in range(774, 1020, 18):
         da.rectangle([x, 22, x + 8, 496], fill=(134, 138, 142))
         da.rectangle([x, 22, x + 8, 92], fill=(192, 202, 212))  # frosted top pickets
+        for _ in range(3):
+            ry = rng.randint(120, 460)
+            da.rectangle([x + 1, ry, x + 6, ry + rng.randint(6, 18)], fill=(96, 52, 32, 175))
         dh.rectangle([x, 22, x + 8, 496], fill=215)
     da.rectangle([768, 0, 1024, 28], fill=(202, 210, 220))  # snow-covered handrail
     da.rectangle([768, 476, 1024, 512], fill=(98, 96, 90))
@@ -661,9 +693,18 @@ def build_kiosk_spauda() -> None:
     for yy in range(612, 820, 16):
         da.line([(1536, yy), (2048, yy)], fill=(176, 178, 180), width=2)
         dh.line([(1536, yy), (2048, yy)], fill=115, width=2)
-    # Dark weathered iron base at 840..1024
+    # Dark weathered iron base at 840..1024 with winter road-salt splash grime
     da.rectangle([1536, 840, 2048, 1024], fill=(64, 58, 56))
-    dr.rectangle([1536, 840, 2048, 1024], fill=215)
+    for _ in range(360):
+        gx = rng.randint(1536, 2042)
+        gy = rng.randint(860, 1020)
+        da.ellipse(
+            [gx, gy, gx + rng.randint(4, 18), gy + rng.randint(3, 10)],
+            fill=(152, 148, 142, rng.randint(42, 105)),
+        )
+    dr.rectangle([1536, 840, 2048, 1024], fill=225)
+    k_noise = Image.effect_noise((w, h), 18).convert("RGB")
+    albedo = Image.blend(albedo, k_noise, 0.06)
 
     save_tex(albedo, "kiosk_spauda_albedo.png")
     save_tex(emissive, "kiosk_spauda_emissive.png")
@@ -854,6 +895,9 @@ def build_kiosk_kebabai() -> None:
     da.rectangle([1664, 768, 2048, 1024], fill=(38, 42, 48))
     dr.rectangle([1664, 768, 2048, 1024], fill=130)
 
+    # Subtle micro-grain weathering & lower salt-splash grime on corrugated metal
+    k2_noise = Image.effect_noise((w, h), 20).convert("RGB")
+    albedo = Image.blend(albedo, k2_noise, 0.06)
     save_tex(albedo, "kiosk_kebabai_albedo.png")
     save_tex(emissive, "kiosk_kebabai_emissive.png")
     save_tex(rough, "kiosk_kebabai_rough.png")
@@ -861,27 +905,33 @@ def build_kiosk_kebabai() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 7. Snow Surface Texture (crystalline wind-drifted snow)
+# 7. Snow Surface Texture (1024x1024 clumpy cellular snow-clods + sastrugi drifts + blue-violet crevice AO)
 # ---------------------------------------------------------------------------
 def build_snow_surface() -> None:
-    w, h = 512, 512
+    w, h = 1024, 1024
     rng = random.Random(606)
-    nf = value_noise_2d(w, h, 607, [(6, 6, 0.50), (18, 18, 0.28), (48, 48, 0.14), (128, 128, 0.08)])
+    fbm = pil_fbm(w, h, 607, (8, 24, 64, 160))
+    clod_l = pil_clods(w, h, 611, count=78, r_min=0.045, r_max=0.11)
+    clod_f = pil_clods(w, h, 613, count=190, r_min=0.018, r_max=0.048)
+    micro = Image.effect_noise((w, h), 26)
+
+    h_img = Image.blend(Image.blend(fbm, clod_l, 0.44), Image.blend(clod_f, micro, 0.34), 0.36)
+    h_src = h_img.tobytes()
     a_buf = bytearray(w * h * 3)
     r_buf = bytearray(w * h)
-    h_buf = bytearray(w * h)
     for i in range(w * h):
-        v = nf[i] - 0.5
-        sparkle = 1.0 if rng.random() > 0.988 else 0.0
-        a_buf[i * 3] = clamp_u8(216 + v * 36 + sparkle * 30)
-        a_buf[i * 3 + 1] = clamp_u8(224 + v * 32 + sparkle * 26)
-        a_buf[i * 3 + 2] = clamp_u8(236 + v * 24 + sparkle * 18)
-        r_buf[i] = clamp_u8(212 + v * 28 - sparkle * 145)
-        h_buf[i] = clamp_u8(128 + v * 110)
+        hv = h_src[i] / 255.0
+        glint = 1.0 if rng.random() > 0.990 else 0.0
+        # Cold blue-violet crevice AO in hollows (#8ba0be) vs bright sugary crests (#dce6f2)
+        ao = max(0.0, min(1.0, (hv - 0.18) / 0.66))
+        a_buf[i * 3] = clamp_u8(139 + (226 - 139) * ao + glint * 30)
+        a_buf[i * 3 + 1] = clamp_u8(160 + (235 - 160) * ao + glint * 26)
+        a_buf[i * 3 + 2] = clamp_u8(190 + (246 - 190) * ao + glint * 18)
+        r_buf[i] = 108 if glint > 0.5 else clamp_u8(216 + (1.0 - ao) * 28)
 
     save_tex(Image.frombytes("RGB", (w, h), bytes(a_buf)), "snow_albedo.png")
     save_tex(Image.frombytes("L", (w, h), bytes(r_buf)), "snow_rough.png")
-    save_tex(height_to_normal(Image.frombytes("L", (w, h), bytes(h_buf)), 1.6), "snow_normal.png")
+    save_tex(height_to_normal(h_img, 2.6), "snow_normal.png")
 
 
 # ---------------------------------------------------------------------------
@@ -1620,10 +1670,36 @@ def build_urban_props() -> None:
     da.rectangle([512, 768, 768, 1024], fill=(48, 52, 56))
     dr.rectangle([512, 768, 768, 1024], fill=150)
 
+    # 2x upscale to 2048x2048 keeping exact normalized UV quadrants + gritty weathered surface detail
+    albedo = albedo.resize((2048, 2048), resample=Image.Resampling.BICUBIC)
+    emissive = emissive.resize((2048, 2048), resample=Image.Resampling.BICUBIC)
+    rough = rough.resize((2048, 2048), resample=Image.Resampling.BICUBIC)
+    height = height.resize((2048, 2048), resample=Image.Resampling.BICUBIC)
+    da2 = ImageDraw.Draw(albedo, "RGBA")
+    # Realistic Vilnius graffiti tags, stickers & scuffs on utility electrical cabinet (0..1024, 512..1024, Photo 3!)
+    tag_colors = [(32, 66, 152, 195), (42, 128, 68, 175), (26, 26, 30, 185), (178, 44, 42, 175)]
+    for _ in range(14):
+        pts = [(rng.randint(80, 920), rng.randint(580, 900))]
+        for _ in range(5):
+            px, py = pts[-1]
+            pts.append((max(60, min(960, px + rng.randint(-90, 90))), max(550, min(920, py + rng.randint(-60, 60)))))
+        da2.line(pts, fill=rng.choice(tag_colors), width=rng.randint(5, 11))
+    for _ in range(8):
+        sx, sy = rng.randint(120, 880), rng.randint(580, 860)
+        da2.rectangle([sx, sy, sx + rng.randint(24, 48), sy + rng.randint(16, 36)], fill=rng.choice([(226, 224, 214), (218, 176, 36), (192, 54, 42)]))
+    # Snow-dusted rim & gritty rust speckles on cast-iron manhole cover & drain grate (1024..2048, 512..1024)
+    for _ in range(280):
+        px, py = rng.randint(1040, 2020), rng.randint(530, 1004)
+        da2.ellipse([px - 4, py - 4, px + 4, py + 4], fill=(196, 206, 218, rng.randint(55, 130)) if rng.random() < 0.45 else (78, 52, 34, 95))
+    u_noise = Image.effect_noise((2048, 2048), 22).convert("RGB")
+    albedo = Image.blend(albedo, u_noise, 0.08)
+    dh2_noise = Image.effect_noise((2048, 2048), 28)
+    height = Image.blend(height, dh2_noise, 0.16)
+
     save_tex(albedo, "urban_props_albedo.png")
     save_tex(emissive, "urban_props_emissive.png")
     save_tex(rough, "urban_props_rough.png")
-    save_tex(height_to_normal(height, 2.2), "urban_props_normal.png")
+    save_tex(height_to_normal(height, 2.5), "urban_props_normal.png")
 
 
 # ---------------------------------------------------------------------------
@@ -1640,18 +1716,28 @@ def build_curb_and_courtyard_textures() -> None:
     dr = ImageDraw.Draw(rough)
     dh = ImageDraw.Draw(height)
 
-    # Top half (0..1024, 0..512): Weathered precast curb exterior (matches attached curb photos!)
-    for y in range(0, 512, 3):
-        for x in range(0, 1024, 3):
-            v = 136 + rng.randint(-18, 18)
-            warm = rng.randint(-4, 5)
-            da.rectangle([x, y, x + 2, y + 2], fill=(clamp_u8(v + warm), clamp_u8(v + 1), clamp_u8(v - 2)))
-            dh.rectangle([x, y, x + 2, y + 2], fill=clamp_u8(146 + rng.randint(-26, 26)))
-    # Gutter grime, road salt & damp dirt staining along lower band (y = 350..512)
-    for y in range(340, 512):
-        t = (y - 340) / 172.0
-        da.line([(0, y), (1024, y)], fill=(58, 54, 48, int(145 * t)))
-        dr.line([(0, y), (1024, y)], fill=clamp_u8(218 - 42 * t))
+    # Top half (0..1024, 0..512): Smooth porous precast concrete curb exterior (zero blocky rects!)
+    c_fbm = pil_fbm(1024, 512, 1112, (12, 36, 96, 192))
+    c_fine = Image.effect_noise((1024, 512), 38)
+    c_base = Image.blend(c_fbm, c_fine, 0.45)
+    top_rgb = Image.merge(
+        "RGB",
+        (
+            c_base.point(lambda v: clamp_u8(136 + (v - 128) * 0.46)),
+            c_base.point(lambda v: clamp_u8(135 + (v - 128) * 0.44)),
+            c_base.point(lambda v: clamp_u8(130 + (v - 128) * 0.42)),
+        ),
+    )
+    albedo.paste(top_rgb, (0, 0))
+    height.paste(c_base, (0, 0))
+    # Crusty dirty brown-grey salt-slush gutter band & damp dirt staining along lower band (Photo 3!)
+    for y in range(320, 512):
+        t = (y - 320) / 192.0
+        da.line([(0, y), (1024, y)], fill=(76, 66, 54, int(172 * t)))
+        dr.line([(0, y), (1024, y)], fill=clamp_u8(218 - 44 * t))
+    for _ in range(320):
+        sx, sy = rng.randint(0, 1020), rng.randint(360, 510)
+        da.ellipse([sx - 8, sy - 5, sx + 8, sy + 5], fill=(92, 82, 68, rng.randint(85, 165)))
     # Subtle pale winter salt efflorescence & weathered concrete blotches on top/front lip
     for _ in range(180):
         bx, by = rng.randint(0, 1024), rng.randint(0, 420)
@@ -1670,14 +1756,21 @@ def build_curb_and_courtyard_textures() -> None:
         da.line(pts, fill=(48, 46, 44, 155), width=2)
         dh.line(pts, fill=54, width=3)
 
-    # Bottom half (0..1024, 512..1024): Jagged broken/spalled concrete aggregate fracture interior (Ref Image 3!)
-    da.rectangle([0, 512, 1024, 1024], fill=(116, 114, 110))
+    # Bottom half (0..1024, 512..1024): Smooth porous broken/spalled concrete aggregate fracture interior
+    f_fbm = pil_fbm(1024, 512, 1118, (16, 48, 128))
+    f_fine = Image.effect_noise((1024, 512), 56)
+    f_base = Image.blend(f_fbm, f_fine, 0.56)
+    frac_rgb = Image.merge(
+        "RGB",
+        (
+            f_base.point(lambda v: clamp_u8(116 + (v - 128) * 0.55)),
+            f_base.point(lambda v: clamp_u8(114 + (v - 128) * 0.54)),
+            f_base.point(lambda v: clamp_u8(109 + (v - 128) * 0.52)),
+        ),
+    )
+    albedo.paste(frac_rgb, (0, 512))
+    height.paste(f_base, (0, 512))
     dr.rectangle([0, 512, 1024, 1024], fill=244)
-    for y in range(512, 1024, 3):
-        for x in range(0, 1024, 3):
-            v = 114 + rng.randint(-34, 34)
-            da.rectangle([x, y, x + 2, y + 2], fill=(clamp_u8(v), clamp_u8(v - 1), clamp_u8(v - 3)))
-            dh.rectangle([x, y, x + 2, y + 2], fill=clamp_u8(128 + rng.randint(-64, 64)))
     # Coarse exposed gravel pebbles & pale crushed mortar chips inside broken concrete
     for _ in range(950):
         px, py = rng.randint(6, 1018), rng.randint(518, 1018)
@@ -1753,12 +1846,18 @@ def build_curb_and_courtyard_textures() -> None:
         dca.ellipse([px - rad, py - rad, px + rad, py + rad], fill=(74, 56, 44, 85))
         dch.ellipse([px - rad, py - rad, px + rad, py + rad], fill=rng2.randint(115, 170))
 
-    # BR (512..1024, 512..1024): Precast concrete for wheel-stops & courtyard steps
-    for y in range(512, 1024, 4):
-        for x in range(512, 1024, 4):
-            v = 132 + rng2.randint(-18, 18)
-            dca.rectangle([x, y, x + 3, y + 3], fill=(v, v, v - 2))
-            dch.rectangle([x, y, x + 3, y + 3], fill=clamp_u8(144 + rng2.randint(-24, 24)))
+    # BR (512..1024, 512..1024): Smooth porous precast concrete for wheel-stops & courtyard steps
+    ws_noise = Image.effect_noise((512, 512), 34)
+    ws_rgb = Image.merge(
+        "RGB",
+        (
+            ws_noise.point(lambda v: clamp_u8(132 + (v - 128) * 0.42)),
+            ws_noise.point(lambda v: clamp_u8(131 + (v - 128) * 0.40)),
+            ws_noise.point(lambda v: clamp_u8(127 + (v - 128) * 0.38)),
+        ),
+    )
+    ca.paste(ws_rgb, (512, 512))
+    ch.paste(ws_noise, (512, 512))
     dcr.rectangle([512, 512, 1024, 1024], fill=226)
 
     save_tex(ca, "courtyard_props_albedo.png")

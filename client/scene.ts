@@ -154,7 +154,18 @@ export async function makeScene() {
       camera.updateProjectionMatrix()
       const sAt = Math.max(0, -tz)
       city.update(sAt, 0, 3, t, 0.38, cx)
-      winter.update(t, 0.38, sAt, 0, bus.root, true, renderer.domElement.height, 2, city.lamps)
+      winter.update(
+        t,
+        0.38,
+        sAt,
+        0,
+        bus.root,
+        true,
+        renderer.domElement.height,
+        2,
+        city.lamps,
+        renderer.domElement.width,
+      )
       updateShadows(sAt, 0)
       city.reflect(renderer, camera, cy < 6 ? t : -1)
       draw(true)
@@ -170,7 +181,18 @@ export async function makeScene() {
     camera.fov = Math.min(87, Math.max(36, 61 / camera.aspect))
     camera.updateProjectionMatrix()
     city.update(0, 0, 2, t, 0.5)
-    winter.update(t, 0.5, 0, 0, bus.root, true, renderer.domElement.height, 2, city.lamps)
+    winter.update(
+      t,
+      0.5,
+      0,
+      0,
+      bus.root,
+      true,
+      renderer.domElement.height,
+      2,
+      city.lamps,
+      renderer.domElement.width,
+    )
     updateShadows(0, 0)
     city.reflect(renderer, camera, t)
     draw(true)
