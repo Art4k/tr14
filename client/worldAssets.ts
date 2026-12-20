@@ -34,7 +34,8 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
     raw.dispose()
     return frostGlass()
   }
-  const repeat = name === 'PanelConcrete' || name.endsWith('Snow') || name === 'PanelWindows'
+  const repeat =
+    name === 'PanelConcrete' || name === 'PanelStairwell' || name.endsWith('Snow') || name === 'PanelWindows'
   tuneTexture(raw.map, repeat)
   tuneTexture(raw.roughnessMap, repeat)
   tuneTexture(raw.normalMap, repeat)
@@ -60,40 +61,40 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
   }
 
   if (name === 'PanelWindows') {
-    raw.emissive.setHex(0xffe7c6)
+    // Keep emissive tint pure white so multi-hue window colors in panel_windows_emissive.png
+    // (warm tungsten #ffd28a, cool TV blue #7aa8ff, dim stairwell green #b8e6c8) render true-to-hue!
+    raw.emissive.setHex(0xffffff)
     raw.emissiveIntensity = 1.65
     raw.roughness = 0.28
     raw.metalness = 0.12
     raw.envMapIntensity = 0.9
     raw.side = T.FrontSide
-    // Shift apartment window atlas lookup by whole 1/8 x 1/4 cells per instanced building
+    // Shift ONLY U (column) by whole 1/8 steps per instanced building so apartment rows (0..2)
+    // and the stairwell fluorescent-green row (3) never cross!
     raw.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader.replace(
         '#include <uv_vertex>',
         `
         #include <uv_vertex>
         #ifdef USE_INSTANCING
-          vec2 winShift = vec2(
-            floor(8.0 * fract(dot(instanceMatrix[3].xz, vec2(0.137, 0.041)))) / 8.0,
-            floor(4.0 * fract(dot(instanceMatrix[3].xz, vec2(0.029, 0.173)))) / 4.0
-          );
+          float winShiftX = floor(8.0 * fract(dot(instanceMatrix[3].xz, vec2(0.137, 0.041)))) / 8.0;
           #ifdef USE_MAP
-            vMapUv += winShift;
+            vMapUv.x += winShiftX;
           #endif
           #ifdef USE_EMISSIVEMAP
-            vEmissiveMapUv += winShift;
+            vEmissiveMapUv.x += winShiftX;
           #endif
           #ifdef USE_ROUGHNESSMAP
-            vRoughnessMapUv += winShift;
+            vRoughnessMapUv.x += winShiftX;
           #endif
           #ifdef USE_NORMALMAP
-            vNormalMapUv += winShift;
+            vNormalMapUv.x += winShiftX;
           #endif
         #endif
         `,
       )
     }
-    raw.customProgramCacheKey = () => 'panel-windows-pbr-v3'
+    raw.customProgramCacheKey = () => 'panel-windows-pbr-v4'
     return raw
   }
 
@@ -112,33 +113,36 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
   }
 
   if (name === 'PanelConcrete' || name === 'PanelStairwell' || name === 'PanelNumbers') {
-    raw.roughness = 0.9
+    // Authentic gritty matte weathered Soviet concrete (0.85–0.95 roughness)
+    raw.roughness = 0.92
     raw.metalness = 0.0
-    raw.normalScale.set(1.25, 1.25)
+    raw.normalScale.set(1.45, 1.45)
+    if (name === 'PanelStairwell') raw.color.setHex(0xd2d5d0)
     raw.side = T.FrontSide
     return raw
   }
 
   if (name === 'PanelBalcony' || name === 'PanelMetal') {
-    raw.emissive.setHex(name === 'PanelBalcony' ? 0xffdfa8 : 0xffc97a)
-    raw.emissiveIntensity = name === 'PanelBalcony' ? 1.15 : 1.9
-    raw.roughness = 0.72
+    // Pure white emissive multiplier on PanelBalcony preserves exact window colors; PanelMetal uses warm sodium.
+    raw.emissive.setHex(name === 'PanelBalcony' ? 0xffffff : 0xffb35c)
+    raw.emissiveIntensity = name === 'PanelBalcony' ? 0.85 : 1.45
+    raw.roughness = name === 'PanelBalcony' ? 0.88 : 0.65
     raw.side = T.FrontSide
     return raw
   }
 
   if (name === 'UrbanPropMat') {
-    raw.emissive.setHex(0xffc97a)
-    raw.emissiveIntensity = 2.1
-    raw.normalScale.set(1.25, 1.25)
+    raw.emissive.setHex(0xffb35c)
+    raw.emissiveIntensity = 1.85
+    raw.normalScale.set(1.45, 1.45)
     raw.side = T.FrontSide
     return raw
   }
 
   if (name === 'CurbConcreteMat') {
-    raw.roughness = 0.91
+    raw.roughness = 0.92
     raw.metalness = 0.0
-    raw.normalScale.set(1.55, 1.55)
+    raw.normalScale.set(1.7, 1.7)
     raw.envMapIntensity = 0.6
     raw.side = T.FrontSide
     return raw
@@ -155,11 +159,11 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
 
   if (name === 'SpaudaMain') {
     raw.emissive.setHex(0xffe9cc)
-    raw.emissiveIntensity = 0.92
+    raw.emissiveIntensity = 0.50
     raw.side = T.FrontSide
   } else if (name === 'KebabaiMain') {
     raw.emissive.setHex(0xfff0d8)
-    raw.emissiveIntensity = 1.08
+    raw.emissiveIntensity = 0.55
     raw.side = T.FrontSide
   } else if (name === 'SpaudaGlass' || name === 'KebabaiGlass') {
     raw.transparent = true
@@ -190,10 +194,11 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
     raw.depthWrite = false
     raw.side = T.FrontSide
   } else if (name === 'RoadPuddleMat') {
-    // Matte-damp winter slush/water inside carved tire ruts (no glaring specular rim!)
-    raw.color.setHex(0x212730)
-    raw.roughness = 0.42
-    raw.metalness = 0.04
+    // Shallow reflective Baltic evening puddles (roughness: 0.15) catching sodium lamps & night sky
+    raw.color.setHex(0x161b24)
+    raw.roughness = 0.15
+    raw.metalness = 0.06
+    raw.envMapIntensity = 1.7
     raw.polygonOffset = true
     raw.polygonOffsetFactor = -1
     raw.polygonOffsetUnits = -6

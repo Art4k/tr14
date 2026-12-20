@@ -114,12 +114,12 @@ def build_panel_concrete() -> None:
     r_buf = bytearray(w * h)
     h_buf = bytearray(w * h)
 
-    # 4 x 4 grid of concrete panels (each 256 x 256) — coherent luminance + subtle warm/cool weathering
+    # 4 x 4 grid of concrete panels (each 256 x 256) — weathered muted Lazdynai/Šeškinė concrete
     panel_w, panel_h = 256, 256
     panel_tints = []
     for _ in range(16):
-        lum = rng.uniform(-14, 12)
-        warm = rng.uniform(-3.0, 4.0)
+        lum = rng.uniform(-16, 12)
+        warm = rng.uniform(-3.5, 3.5)
         panel_tints.append((lum + warm, lum + warm * 0.4, lum - warm * 0.6))
 
     for y in range(h):
@@ -131,76 +131,89 @@ def build_panel_concrete() -> None:
             gx = x // panel_w
             i = row + x
             nv = nfield[i] - 0.5
-            grain = (rng.random() - 0.5) * 14.0
+            grain = (rng.random() - 0.5) * 16.0
             dt = panel_tints[gy * 4 + gx]
 
-            # Warm brownish-grey Lithuanian Soviet concrete (matching Ref Image 1 & 8)
-            base_r = 124 + dt[0] + nv * 40 + grain
-            base_g = 119 + dt[1] + nv * 38 + grain
-            base_b = 111 + dt[2] + nv * 35 + grain
-            rv = 216 + nv * 30 + grain * 0.6
-            hv = 152 + nv * 42 + grain * 1.4
+            # Muted weathered Soviet grey-beige / olive-grey precast concrete (high roughness 0.85–0.95)
+            base_r = 106 + dt[0] + nv * 42 + grain
+            base_g = 104 + dt[1] + nv * 40 + grain
+            base_b = 98 + dt[2] + nv * 36 + grain
+            # Map roughness strictly into 217..244 (0.85..0.95)
+            rv = 228 + nv * 22 + grain * 0.45
+            hv = 152 + nv * 46 + grain * 1.5
 
-            # Recessed panel seams with light weathered mortar lips (very prominent in Image 1)
+            # Deep recessed panel seam grooves with weathered spalled mortar lips
             edge_x = min(px, panel_w - 1 - px)
             edge_y = min(py, panel_h - 1 - py)
             edge = min(edge_x, edge_y)
-            if edge < 4:
-                # Deep seam groove
-                base_r -= 46
-                base_g -= 44
-                base_b -= 40
-                hv = 42
-                rv = 238
-            elif edge < 11:
-                # Pale weathered concrete seam margin / caulking lip
-                t = 1.0 - (edge - 4) / 7.0
-                base_r += 24 * t
-                base_g += 24 * t
-                base_b += 26 * t
-                hv = 168
-                rv = 205
+            if edge < 5:
+                base_r -= 56
+                base_g -= 54
+                base_b -= 48
+                hv = 28
+                rv = 244
+            elif edge < 12:
+                t = 1.0 - (edge - 5) / 7.0
+                base_r += 16 * t
+                base_g += 16 * t
+                base_b += 18 * t
+                hv = 172
+                rv = 220
+
+            # Fine dark aggregate pitting
+            if rng.random() < 0.015:
+                base_r -= 24
+                base_g -= 24
+                base_b -= 22
+                hv -= 38
 
             # Subtle winter frost rime along horizontal top joints and corners
-            if py < 26 and nv > -0.05:
-                frost = max(0.0, (1.0 - py / 26.0) * (nv + 0.35) * 0.9)
-                frost = min(0.72, frost)
-                base_r = base_r * (1.0 - frost) + 214 * frost
-                base_g = base_g * (1.0 - frost) + 222 * frost
-                base_b = base_b * (1.0 - frost) + 232 * frost
-                rv = rv * (1.0 - frost) + 232 * frost
-                hv += 18 * frost
+            if py < 22 and nv > 0.02:
+                frost = max(0.0, (1.0 - py / 22.0) * (nv + 0.25) * 0.72)
+                frost = min(0.55, frost)
+                base_r = base_r * (1.0 - frost) + 198 * frost
+                base_g = base_g * (1.0 - frost) + 206 * frost
+                base_b = base_b * (1.0 - frost) + 216 * frost
+                rv = rv * (1.0 - frost) + 236 * frost
+                hv += 14 * frost
 
             idx3 = i * 3
             a_buf[idx3] = clamp_u8(base_r)
             a_buf[idx3 + 1] = clamp_u8(base_g)
             a_buf[idx3 + 2] = clamp_u8(base_b)
-            r_buf[i] = clamp_u8(rv)
+            r_buf[i] = clamp_u8(max(217.0, min(244.0, rv)))
             h_buf[i] = clamp_u8(hv)
 
     albedo = Image.frombytes("RGB", (w, h), bytes(a_buf))
     rough = Image.frombytes("L", (w, h), bytes(r_buf))
     height = Image.frombytes("L", (w, h), bytes(h_buf))
 
-    # Vertical rain & grime streaks beneath panel joints
+    # Pronounced dark vertical water-runoff staining beneath panel seams, roofs & balcony drip lines
     da = ImageDraw.Draw(albedo, "RGBA")
     dr = ImageDraw.Draw(rough)
-    for _ in range(900):
+    for _ in range(1100):
         sx = rng.randint(0, w - 1)
-        sy = rng.choice([4, 260, 516, 772]) + rng.randint(0, 18)
-        slen = rng.randint(25, 160)
-        sw = rng.randint(1, 5)
-        alpha = rng.randint(14, 46)
-        da.rectangle([sx, sy, sx + sw, min(h - 1, sy + slen)], fill=(38, 36, 34, alpha))
-        dr.rectangle([sx, sy, sx + sw, min(h - 1, sy + slen)], fill=rng.randint(135, 185))
+        sy = rng.choice([0, 256, 512, 768]) + rng.randint(0, 16)
+        slen = rng.randint(32, 185)
+        sw = rng.randint(2, 8)
+        alpha = rng.randint(22, 72)
+        da.rectangle([sx, sy, sx + sw, min(h - 1, sy + slen)], fill=(26, 24, 22, alpha))
+        dr.rectangle([sx, sy, sx + sw, min(h - 1, sy + slen)], fill=rng.randint(218, 240))
+    # Soft wide under-ledge moisture bands right beneath horizontal joints
+    for jy in (5, 261, 517, 773):
+        for band in range(38):
+            a_band = int((1.0 - band / 38.0) * 38)
+            da.line([(0, jy + band), (w, jy + band)], fill=(22, 21, 20, a_band))
 
     save_tex(albedo, "panel_concrete_albedo.png")
     save_tex(rough, "panel_concrete_rough.png")
-    save_tex(height_to_normal(height, 2.6), "panel_concrete_normal.png")
+    save_tex(height_to_normal(height, 3.0), "panel_concrete_normal.png")
 
 
 # ---------------------------------------------------------------------------
-# 2. Soviet Apartment Windows Atlas (8x4 bays, ~38% cozy warm lit + string lights)
+# 2. Soviet Apartment Windows Atlas (8x4 bays, mostly dark/off + multi-hue night mix)
+#    Rows 0..2 (24 apartment bays): 18 dark, 4 warm tungsten (#ffd28a), 2 cool TV blue (#7aa8ff)
+#    Row 3 (8 stairwell landing bays): 5 dark, 3 dim hallway fluorescent green (#b8e6c8)
 # ---------------------------------------------------------------------------
 def build_panel_windows() -> None:
     cols, rows = 8, 4
@@ -208,7 +221,7 @@ def build_panel_windows() -> None:
     w, h = cols * cw, rows * ch
     rng = random.Random(209)
 
-    albedo = Image.new("RGB", (w, h), (34, 42, 54))
+    albedo = Image.new("RGB", (w, h), (14, 20, 28))
     emissive = Image.new("RGB", (w, h), (0, 0, 0))
     rough = Image.new("L", (w, h), 44)
     height = Image.new("L", (w, h), 100)
@@ -218,16 +231,14 @@ def build_panel_windows() -> None:
     dr = ImageDraw.Draw(rough)
     dh = ImageDraw.Draw(height)
 
-    # Decide which cells are lit (~38% = 12 of 32) and which have festive string lights (3 cells)
-    lit_indices = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 26, 29, 31}
-    string_light_indices = {5, 17, 29}
+    # Mostly dark/off window grid (9 of 32 = ~28% lit) with grounded Vilnius night light colors
+    tungsten_indices = {2, 11, 16, 21}   # #ffd28a warm tungsten apartments
+    tv_blue_indices = {6, 19}            # #7aa8ff cool TV-screen blue apartments
+    stair_green_indices = {25, 28, 30}   # #b8e6c8 dim hallway fluorescent green (row 3!)
 
     warm_palettes = [
-        ((255, 198, 112), (176, 98, 34)),   # 2400K cozy amber
-        ((255, 176, 84), (148, 72, 24)),    # 2200K deep orange-gold
-        ((255, 214, 146), (178, 118, 56)),  # 2700K warm lamp
-        ((252, 186, 108), (156, 84, 34)),   # warm peach
-        ((232, 218, 192), (138, 122, 98)),  # occasional soft neutral-warm
+        ((255, 210, 138), (168, 108, 46)),  # #ffd28a cozy tungsten
+        ((244, 190, 114), (148, 92, 38)),   # muted warm tungsten
     ]
 
     for row in range(rows):
@@ -235,104 +246,105 @@ def build_panel_windows() -> None:
             idx = row * cols + col
             x0, y0 = col * cw, row * ch
             x1, y1 = x0 + cw, y0 + ch
-            lit = idx in lit_indices
-            festive = idx in string_light_indices
+            is_tungsten = idx in tungsten_indices
+            is_tv = idx in tv_blue_indices
+            is_stair_green = idx in stair_green_indices
 
-            # Outer frame color: white PVC (72%) or weathered Soviet wood/grey (28%)
+            # Muted weathered frame color: aged off-white PVC (72%) or dark Soviet wood/grey (28%)
             pvc = rng.random() < 0.72
-            frame_col = (224, 228, 230) if pvc else (152, 144, 134)
-            frame_dark = (146, 150, 152) if pvc else (92, 86, 78)
+            frame_col = (186, 190, 192) if pvc else (124, 118, 110)
+            frame_dark = (118, 122, 126) if pvc else (74, 70, 64)
 
-            # Crisp thicker outer frame perimeter so unlit windows always read cleanly
+            # Outer frame perimeter
             da.rectangle([x0, y0, x1 - 1, y1 - 1], fill=frame_col)
-            dr.rectangle([x0, y0, x1 - 1, y1 - 1], fill=175 if pvc else 210)
+            dr.rectangle([x0, y0, x1 - 1, y1 - 1], fill=190 if pvc else 218)
             dh.rectangle([x0, y0, x1 - 1, y1 - 1], fill=220)
 
             # Inner recessed glass area
             gx0, gy0, gx1, gy1 = x0 + 13, y0 + 15, x1 - 13, y1 - 16
             gw, gh = gx1 - gx0, gy1 - gy0
 
-            if lit:
+            if is_tungsten:
                 top_c, bot_c = warm_palettes[idx % len(warm_palettes)]
-                # Vertical warm interior gradient (brighter ceiling lamp near top-center)
                 for yy in range(gy0, gy1):
                     t = (yy - gy0) / max(1, gh - 1)
-                    # Slight bright glow around upper third
-                    boost = 1.0 + 0.14 * math.exp(-((t - 0.30) ** 2) / 0.08)
+                    boost = 1.0 + 0.12 * math.exp(-((t - 0.30) ** 2) / 0.08)
                     r = clamp_u8((top_c[0] * (1.0 - t) + bot_c[0] * t) * boost)
                     g = clamp_u8((top_c[1] * (1.0 - t) + bot_c[1] * t) * boost)
                     b = clamp_u8((top_c[2] * (1.0 - t) + bot_c[2] * t) * boost)
                     da.line([(gx0, yy), (gx1, yy)], fill=(r, g, b, 255))
                     de.line([(gx0, yy), (gx1, yy)], fill=(r, g, b, 255))
 
-                # Subtle curtains / drapes along left and right edges
+                # Subtle curtains / drapes along edges
                 curtain_style = idx % 3
                 if curtain_style in (0, 1):
                     cw_l = rng.randint(14, 28)
                     cw_r = rng.randint(14, 28)
-                    curt_alpha = rng.randint(75, 135)
+                    curt_alpha = rng.randint(85, 145)
                     for side_x0, side_x1 in ((gx0, gx0 + cw_l), (gx1 - cw_r, gx1)):
-                        da.rectangle([side_x0, gy0, side_x1, gy1], fill=(56, 34, 20, curt_alpha))
-                        de.rectangle([side_x0, gy0, side_x1, gy1], fill=(32, 16, 8, curt_alpha + 25))
-                        # Pleat lines
+                        da.rectangle([side_x0, gy0, side_x1, gy1], fill=(56, 36, 22, curt_alpha))
+                        de.rectangle([side_x0, gy0, side_x1, gy1], fill=(28, 16, 8, curt_alpha + 25))
                         for px in range(side_x0 + 3, side_x1, 6):
-                            de.line([(px, gy0), (px, gy1)], fill=(18, 10, 5, 110), width=2)
+                            de.line([(px, gy0), (px, gy1)], fill=(14, 8, 4, 120), width=2)
                 else:
-                    # Half-pulled horizontal blind at top
-                    bh = rng.randint(36, 78)
+                    bh = rng.randint(38, 82)
                     for by in range(gy0, gy0 + bh, 6):
-                        da.rectangle([gx0, by, gx1, by + 3], fill=(92, 66, 44, 150))
-                        de.rectangle([gx0, by, gx1, by + 3], fill=(42, 24, 12, 165))
+                        da.rectangle([gx0, by, gx1, by + 3], fill=(82, 62, 42, 160))
+                        de.rectangle([gx0, by, gx1, by + 3], fill=(38, 22, 12, 175))
 
-                # Interior silhouette: potted plant on sill or lamp shade
-                if rng.random() < 0.65:
+                # Interior silhouette: potted plant on sill
+                if rng.random() < 0.7:
                     px = gx0 + rng.randint(24, gw - 24)
-                    de.rectangle([px - 7, gy1 - 24, px + 7, gy1], fill=(24, 14, 10, 210))
-                    da.rectangle([px - 7, gy1 - 24, px + 7, gy1], fill=(36, 24, 18, 220))
+                    de.rectangle([px - 7, gy1 - 24, px + 7, gy1], fill=(20, 12, 8, 215))
+                    da.rectangle([px - 7, gy1 - 24, px + 7, gy1], fill=(32, 22, 16, 220))
                     for ang in (-0.8, -0.35, 0.1, 0.55, 0.95):
                         lx = px + int(math.sin(ang) * 18)
                         ly = gy1 - 24 - int(math.cos(ang) * 20)
-                        de.line([(px, gy1 - 22), (lx, ly)], fill=(20, 16, 12, 200), width=4)
-                        da.line([(px, gy1 - 22), (lx, ly)], fill=(30, 28, 22, 200), width=4)
-
-                # Festive warm / colorful string lights (matching Reference Image 2!)
-                if festive:
-                    # Dimmer warm interior behind so colorful fairy lights stand out vividly
-                    de.rectangle([gx0, gy0, gx1, gy1], fill=(16, 12, 10, 120))
-                    da.rectangle([gx0, gy0, gx1, gy1], fill=(26, 20, 18, 110))
-                    bulb_colors = [
-                        (255, 220, 110),
-                        (255, 86, 60),
-                        (88, 232, 130),
-                        (255, 175, 65),
-                        (110, 195, 255),
-                    ]
-                    # Two draped garlands + wreath arc
-                    for arc_y in (gy0 + 38, gy0 + 110, gy0 + 178):
-                        for step in range(9):
-                            t = step / 8.0
-                            bx = int(gx0 + 8 + t * (gw - 16))
-                            by = int(arc_y + math.sin(t * math.pi) * 26)
-                            bc = bulb_colors[(step + arc_y) % len(bulb_colors)]
-                            de.ellipse([bx - 5, by - 5, bx + 5, by + 5], fill=(bc[0], bc[1], bc[2], 130))
-                            de.ellipse([bx - 2, by - 2, bx + 2, by + 2], fill=(255, 250, 235, 255))
-                            da.ellipse([bx - 3, by - 3, bx + 3, by + 3], fill=(bc[0], bc[1], bc[2], 255))
-            else:
-                # Unlit cold twilight window with dark interior & subtle blue sky reflection
+                        de.line([(px, gy1 - 22), (lx, ly)], fill=(16, 12, 8, 205), width=4)
+                        da.line([(px, gy1 - 22), (lx, ly)], fill=(28, 24, 20, 200), width=4)
+            elif is_tv:
+                # Cool TV-screen blue (#7aa8ff -> #4870bf) glowing softly from lower center of dark room
                 for yy in range(gy0, gy1):
                     t = (yy - gy0) / max(1, gh - 1)
-                    r = clamp_u8(36 - 14 * t)
-                    g = clamp_u8(50 - 18 * t)
-                    b = clamp_u8(68 - 22 * t)
+                    glow_tv = 0.58 + 0.55 * math.exp(-((t - 0.62) ** 2) / 0.12)
+                    r = clamp_u8(122 * glow_tv * 0.90)
+                    g = clamp_u8(168 * glow_tv * 0.94)
+                    b = clamp_u8(255 * glow_tv * 0.95)
                     da.line([(gx0, yy), (gx1, yy)], fill=(r, g, b, 255))
-                # Diagonal sky sheen
+                    de.line([(gx0, yy), (gx1, yy)], fill=(r, g, b, 255))
+                # Heavy dark drapes framing the flickering TV light
+                for side_x0, side_x1 in ((gx0, gx0 + 22), (gx1 - 22, gx1)):
+                    da.rectangle([side_x0, gy0, side_x1, gy1], fill=(18, 26, 40, 175))
+                    de.rectangle([side_x0, gy0, side_x1, gy1], fill=(10, 16, 28, 185))
+            elif is_stair_green:
+                # Dim hallway fluorescent green (#b8e6c8 -> #7db091, muted ~65% brightness)
+                for yy in range(gy0, gy1):
+                    t = (yy - gy0) / max(1, gh - 1)
+                    tube = 0.72 - 0.28 * t + 0.12 * math.exp(-((t - 0.18) ** 2) / 0.05)
+                    r = clamp_u8(184 * tube * 0.72)
+                    g = clamp_u8(230 * tube * 0.78)
+                    b = clamp_u8(200 * tube * 0.74)
+                    da.line([(gx0, yy), (gx1, yy)], fill=(r, g, b, 255))
+                    de.line([(gx0, yy), (gx1, yy)], fill=(r, g, b, 255))
+                # Frosted/wire-reinforced stairwell glass grime bar
+                da.rectangle([gx0, gy1 - 36, gx1, gy1], fill=(64, 82, 72, 110))
+                de.rectangle([gx0, gy1 - 36, gx1, gy1], fill=(32, 44, 38, 120))
+            else:
+                # Dark unlit night window with deep charcoal-navy glass (#080c12..#0e141c)
+                for yy in range(gy0, gy1):
+                    t = (yy - gy0) / max(1, gh - 1)
+                    r = clamp_u8(14 - 6 * t)
+                    g = clamp_u8(20 - 8 * t)
+                    b = clamp_u8(28 - 10 * t)
+                    da.line([(gx0, yy), (gx1, yy)], fill=(r, g, b, 255))
+                # Subtle dark reflection streak
                 da.polygon(
-                    [(gx0 + 6, gy0 + 8), (gx0 + 46, gy0 + 8), (gx0 + 22, gy1 - 24), (gx0 + 6, gy1 - 24)],
-                    fill=(96, 122, 148, 42),
+                    [(gx0 + 6, gy0 + 8), (gx0 + 44, gy0 + 8), (gx0 + 20, gy1 - 24), (gx0 + 6, gy1 - 24)],
+                    fill=(48, 66, 88, 32),
                 )
-                # Subtle dark curtain behind unlit glass
-                da.rectangle([gx0, gy0, gx0 + 18, gy1], fill=(22, 28, 36, 120))
-                da.rectangle([gx1 - 18, gy0, gx1, gy1], fill=(22, 28, 36, 120))
+                # Subtle dark curtain silhouette inside unlit room
+                da.rectangle([gx0, gy0, gx0 + 18, gy1], fill=(8, 12, 18, 150))
+                da.rectangle([gx1 - 18, gy0, gx1, gy1], fill=(8, 12, 18, 150))
 
             # Glass roughness & recessed normal height
             dr.rectangle([gx0, gy0, gx1, gy1], fill=36)
@@ -375,9 +387,9 @@ def build_panel_windows() -> None:
 def build_panel_balcony() -> None:
     w, h = 1024, 512
     rng = random.Random(311)
-    albedo = Image.new("RGB", (w, h), (112, 108, 102))
+    albedo = Image.new("RGB", (w, h), (98, 94, 88))
     emissive = Image.new("RGB", (w, h), (0, 0, 0))
-    rough = Image.new("L", (w, h), 210)
+    rough = Image.new("L", (w, h), 228)
     height = Image.new("L", (w, h), 140)
 
     da = ImageDraw.Draw(albedo, "RGBA")
@@ -385,70 +397,71 @@ def build_panel_balcony() -> None:
     dr = ImageDraw.Draw(rough)
     dh = ImageDraw.Draw(height)
 
-    # Col 0 (0..256): Weathered grey concrete parapet slab with grime & frost
+    # Col 0 (0..256): Weathered grey concrete parapet slab with water staining & frost
     for y in range(h):
         for x in range(0, 256, 4):
-            v = 114 + rng.randint(-12, 12)
+            v = 100 + rng.randint(-12, 12)
             da.rectangle([x, y, x + 3, y], fill=(v + 2, v, v - 4))
-    for x in range(12, 256, 20):
-        da.rectangle([x, 0, x + 5, h], fill=(78, 76, 72, 130))
-        dh.rectangle([x, 0, x + 5, h], fill=95)
+    for x in range(10, 256, 18):
+        da.rectangle([x, 0, x + 6, h], fill=(44, 42, 38, 150))
+        dh.rectangle([x, 0, x + 6, h], fill=95)
     # Snow lip along top of parapet
-    da.rectangle([0, 0, 256, 36], fill=(214, 222, 232))
+    da.rectangle([0, 0, 256, 36], fill=(198, 206, 216))
     dh.rectangle([0, 0, 256, 36], fill=230)
 
-    # Col 1 (256..512): Weathered brown wooden enclosed balcony (top glazed, bottom planks)
-    # Upper glazing (0..260)
-    da.rectangle([256, 0, 512, 260], fill=(82, 56, 38))
+    # Col 1 (256..512): Weathered brown wooden enclosed balcony (mostly dark, 1 dim tungsten pane)
+    da.rectangle([256, 0, 512, 260], fill=(70, 48, 32))
     dh.rectangle([256, 0, 512, 260], fill=200)
     for k in range(4):
         px0 = 266 + k * 60
         px1 = px0 + 50
-        lit = k in (1, 2)
-        da.rectangle([px0, 18, px1, 244], fill=(182, 126, 68) if lit else (28, 36, 46))
+        lit = k == 1
+        da.rectangle([px0, 18, px1, 244], fill=(182, 138, 82) if lit else (16, 22, 30))
         if lit:
-            de.rectangle([px0, 18, px1, 244], fill=(165, 96, 36))
+            de.rectangle([px0, 18, px1, 244], fill=(158, 114, 62))
         dr.rectangle([px0, 18, px1, 244], fill=48)
         dh.rectangle([px0, 18, px1, 244], fill=70)
     # Lower horizontal weathered wood boards (260..512)
     for y in range(260, 512, 18):
-        tone = rng.randint(76, 114)
+        tone = rng.randint(66, 98)
         da.rectangle([256, y, 512, y + 16], fill=(tone, int(tone * 0.72), int(tone * 0.50)))
-        da.rectangle([256, y + 16, 512, y + 18], fill=(38, 26, 18))
+        da.rectangle([256, y + 16, 512, y + 18], fill=(32, 22, 14))
         dh.rectangle([256, y, 512, y + 16], fill=168)
         dh.rectangle([256, y + 16, 512, y + 18], fill=80)
-        dr.rectangle([256, y, 512, y + 18], fill=225)
+        dr.rectangle([256, y, 512, y + 18], fill=236)
 
-    # Col 2 (512..768): White PVC glazed loggia (crisp white panels + 4-pane glass + transom)
-    da.rectangle([512, 0, 768, 512], fill=(222, 226, 228))
-    dr.rectangle([512, 0, 768, 512], fill=155)
+    # Col 2 (512..768): Dusty aged off-white PVC glazed loggia (muted from bright white + mostly dark)
+    da.rectangle([512, 0, 768, 512], fill=(176, 180, 182))
+    dr.rectangle([512, 0, 768, 512], fill=218)
     dh.rectangle([512, 0, 768, 512], fill=205)
     for k in range(4):
         px0 = 522 + k * 60
         px1 = px0 + 50
-        lit = k in (0, 1)
-        da.rectangle([px0, 16, px1, 252], fill=(214, 162, 92) if lit else (34, 46, 60))
+        lit = k == 2
+        da.rectangle([px0, 16, px1, 252], fill=(196, 152, 92) if lit else (18, 24, 34))
         if lit:
-            de.rectangle([px0, 16, px1, 252], fill=(190, 126, 52))
-        da.rectangle([px0, 74, px1, 82], fill=(222, 226, 228))
+            de.rectangle([px0, 16, px1, 252], fill=(174, 128, 70))
+        da.rectangle([px0, 74, px1, 82], fill=(176, 180, 182))
         de.rectangle([px0, 74, px1, 82], fill=(0, 0, 0))
-        dr.rectangle([px0, 16, px1, 252], fill=35)
+        dr.rectangle([px0, 16, px1, 252], fill=40)
         dh.rectangle([px0, 16, px1, 252], fill=75)
-    # Lower PVC / painted concrete siding slats
+    # Lower aged PVC / painted concrete siding slats with water grime below rail
     for x in range(512, 768, 16):
-        da.rectangle([x, 262, x + 13, 512], fill=(198, 202, 206))
-        da.rectangle([x + 13, 262, x + 16, 512], fill=(138, 142, 148))
+        da.rectangle([x, 262, x + 13, 512], fill=(158, 162, 166))
+        da.rectangle([x + 13, 262, x + 16, 512], fill=(104, 108, 112))
         dh.rectangle([x + 13, 262, x + 16, 512], fill=110)
+    for band in range(44):
+        da.line([(512, 260 + band), (768, 260 + band)], fill=(28, 28, 26, int((1 - band / 44) * 55)))
 
     # Col 3 (768..1024): Open slatted metal/concrete Soviet railing with frost
-    da.rectangle([768, 0, 1024, 512], fill=(54, 58, 62))
+    da.rectangle([768, 0, 1024, 512], fill=(42, 46, 50))
     dh.rectangle([768, 0, 1024, 512], fill=80)
     for x in range(774, 1020, 18):
-        da.rectangle([x, 22, x + 8, 496], fill=(156, 160, 164))
-        da.rectangle([x, 22, x + 8, 92], fill=(208, 218, 228))  # frosted top pickets
+        da.rectangle([x, 22, x + 8, 496], fill=(134, 138, 142))
+        da.rectangle([x, 22, x + 8, 92], fill=(192, 202, 212))  # frosted top pickets
         dh.rectangle([x, 22, x + 8, 496], fill=215)
-    da.rectangle([768, 0, 1024, 28], fill=(218, 226, 236))  # snow-covered handrail
-    da.rectangle([768, 476, 1024, 512], fill=(116, 114, 108))
+    da.rectangle([768, 0, 1024, 28], fill=(202, 210, 220))  # snow-covered handrail
+    da.rectangle([768, 476, 1024, 512], fill=(98, 96, 90))
 
     save_tex(albedo, "panel_balcony_albedo.png")
     save_tex(emissive, "panel_balcony_emissive.png")

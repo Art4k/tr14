@@ -38,8 +38,8 @@ def make_materials() -> dict[str, bpy.types.Material]:
         albedo="panel_concrete_albedo.png",
         rough="panel_concrete_rough.png",
         normal="panel_concrete_normal.png",
-        roughness_val=0.88,
-        normal_strength=1.25,
+        roughness_val=0.92,
+        normal_strength=1.4,
     )
     windows = make_pbr_material(
         "PanelWindows",
@@ -48,7 +48,7 @@ def make_materials() -> dict[str, bpy.types.Material]:
         normal="panel_windows_normal.png",
         emissive="panel_windows_emissive.png",
         roughness_val=0.35,
-        emission_strength=1.45,
+        emission_strength=1.55,
         normal_strength=0.9,
     )
     balcony = make_pbr_material(
@@ -57,9 +57,9 @@ def make_materials() -> dict[str, bpy.types.Material]:
         rough="panel_balcony_rough.png",
         normal="panel_balcony_normal.png",
         emissive="panel_balcony_emissive.png",
-        roughness_val=0.72,
+        roughness_val=0.88,
         emission_strength=0.95,
-        normal_strength=1.1,
+        normal_strength=1.15,
     )
     snow = make_snow_material("PanelSnow")
     metal = make_pbr_material(
@@ -75,13 +75,16 @@ def make_materials() -> dict[str, bpy.types.Material]:
     numbers = make_pbr_material(
         "PanelNumbers",
         albedo="panel_numbers_albedo.png",
-        roughness_val=0.82,
+        roughness_val=0.88,
     )
+    # Give stairwell columns weathered concrete seams & water staining instead of flat clean untextured color.
     stairwell = make_pbr_material(
         "PanelStairwell",
-        base_color=(0.76, 0.78, 0.80, 1.0),
-        roughness_val=0.84,
-        metallic_val=0.0,
+        albedo="panel_concrete_albedo.png",
+        rough="panel_concrete_rough.png",
+        normal="panel_concrete_normal.png",
+        roughness_val=0.92,
+        normal_strength=1.35,
     )
     return {
         "Concrete": concrete,
@@ -184,7 +187,7 @@ def build_panel_variant(
     # 2. Vertical White-Trimmed Stairwell Columns + Entrances (Stogeliai) at y = ±7.2 m on front (-X)
     stair_ys = [-length_y * 0.25, length_y * 0.25]
     for si, sy in enumerate(stair_ys):
-        # Distinct bright off-white concrete stairwell strip (iconic Vilnius 1-464LI look from Image 1!)
+        # Distinct weathered off-white concrete stairwell strip (1-464LI Vilnius panel block)
         col_w = 2.65
         add_box(
             bm_st,
@@ -194,6 +197,7 @@ def build_panel_variant(
             0.16,
             col_w,
             roof_z - plinth_h + parapet_h,
+            world_tile=(8.0, 11.28),
         )
         # Side vertical trim ribs framing the stairwell column
         for dsy in (-col_w * 0.48, col_w * 0.48):
@@ -205,15 +209,16 @@ def build_panel_variant(
                 0.12,
                 0.18,
                 roof_z - plinth_h + parapet_h,
+                world_tile=(8.0, 11.28),
             )
-        # Horizontal stairwell landing windows (half-floor offsets, some warmly lit!)
+        # Horizontal stairwell landing windows mapped to row 3 (dark or dim fluorescent green #b8e6c8!)
         for fl in range(1, floors):
             wz = plinth_h + fl * floor_h + 0.25
             # Deep dark reveal frame
             add_box(bm_m, -hw - 0.12, sy, wz, 0.10, 1.48, 0.86, uv_rect=uv_dark_metal)
-            # Stairwell window pane (solid thin box so outward normal never flips!)
+            # Stairwell window pane (row 3 exclusively so fluorescent green stays in hallways!)
             wcol = (si * 3 + fl * 2 + seed) % 8
-            wrow = (fl + si) % 4
+            wrow = 3
             add_box(
                 bm_w,
                 -hw - 0.175,
@@ -226,7 +231,7 @@ def build_panel_variant(
                 uv_rect=window_uv(wcol, wrow),
             )
             # Snow-piled sill under each stairwell window
-            add_box(bm_st, -hw - 0.21, sy, wz - 0.44, 0.18, 1.56, 0.08)
+            add_box(bm_st, -hw - 0.21, sy, wz - 0.44, 0.18, 1.56, 0.08, world_tile=(8.0, 11.28))
             add_snow_pillow(bm_s, -hw - 0.22, sy, wz - 0.40, 0.20, 1.52, 0.09, 0, nx=2, ny=3, seed=seed + fl * 17 + si)
 
         # Entrance Canopy (Stogelis) + Metal Door + Steps + Wall-Mounted Orange Lamp (Image 2!)
@@ -348,9 +353,9 @@ def build_panel_variant(
                             ny=4,
                             seed=seed + fl * 41 + bi * 13 + side_sign,
                         )
-                        # Recessed balcony door/window behind parapet on main facade wall
+                        # Recessed balcony door/window behind parapet (apartment rows 0..2 only!)
                         wcol = (bi * 3 + fl * 5 + seed) % 8
-                        wrow = (fl + bi * 2) % 4
+                        wrow = (fl + bi * 2) % 3
                         px = face_x + out_x * 0.04
                         p0 = (px, by - 0.78, z_floor + 0.35)
                         p1 = (px, by + 0.78, z_floor + 0.35)
@@ -368,9 +373,9 @@ def build_panel_variant(
                     add_box(bm_c, face_x + out_x * (reveal_d * 0.5), by, w_center_z + win_h * 0.5 + 0.09, reveal_d, win_w + 0.24, 0.18, world_tile=(8.0, 8.0))
                     for dy_j in (-(win_w * 0.5 + 0.07), win_w * 0.5 + 0.07):
                         add_box(bm_c, face_x + out_x * (reveal_d * 0.45), by + dy_j, w_center_z, reveal_d * 0.9, 0.14, win_h + 0.04, world_tile=(8.0, 8.0))
-                    # Recessed window pane solid thin box sitting cleanly inside concrete cheeks (outward normal guaranteed!)
+                    # Recessed window pane solid thin box (apartment rows 0..2 only!)
                     wcol = (bi * 3 + fl * 5 + (1 if side_sign > 0 else 0) + seed) % 8
-                    wrow = (fl * 3 + bi) % 4
+                    wrow = (fl * 3 + bi) % 3
                     add_box(
                         bm_w,
                         face_x + out_x * 0.045,
@@ -383,7 +388,7 @@ def build_panel_variant(
                     )
                     # Protruding concrete sill + sculpted snow ridge on front-facing windows (skip back-side snow pillows for lean tris)
                     sill_z = w_center_z - win_h * 0.5 - 0.05
-                    add_box(bm_st, face_x + out_x * 0.15, by, sill_z, 0.30, win_w + 0.24, 0.10)
+                    add_box(bm_st, face_x + out_x * 0.15, by, sill_z, 0.30, win_w + 0.24, 0.10, world_tile=(8.0, 11.28))
                     if side_sign < 0:
                         add_snow_pillow(
                             bm_s,
@@ -402,13 +407,13 @@ def build_panel_variant(
     # 4. Gable End Walls (±Y): Side Window Stack + Painted Building Number ("45", "47", "19", "27")
     for sy_sign in (-1, 1):
         gy = sy_sign * hl
-        # Concrete vertical architectural trim strip on gable end (matches Ref Image 1!)
-        add_box(bm_st, 0.0, gy + sy_sign * 0.05, plinth_h + (roof_z - plinth_h) * 0.5, 1.35, 0.12, roof_z - plinth_h + parapet_h)
-        # Small corner gable windows on one side
+        # Concrete vertical architectural trim strip on gable end
+        add_box(bm_st, 0.0, gy + sy_sign * 0.05, plinth_h + (roof_z - plinth_h) * 0.5, 1.35, 0.12, roof_z - plinth_h + parapet_h, world_tile=(8.0, 11.28))
+        # Small corner gable windows on one side (apartment rows 0..2 only!)
         for fl in range(1, floors):
             wz = plinth_h + fl * floor_h + 1.52
             wx = -hw * 0.54
-            add_box(bm_st, wx, gy + sy_sign * 0.12, wz - 0.72, 1.25, 0.24, 0.10)
+            add_box(bm_st, wx, gy + sy_sign * 0.12, wz - 0.72, 1.25, 0.24, 0.10, world_tile=(8.0, 11.28))
             add_snow_pillow(bm_s, wx, gy + sy_sign * 0.14, wz - 0.67, 1.20, 0.22, 0.10, 0, nx=2, ny=2, seed=seed + fl * 71 + sy_sign)
             add_box(
                 bm_w,
@@ -418,7 +423,7 @@ def build_panel_variant(
                 1.12,
                 0.04,
                 1.32,
-                uv_rect=window_uv((fl * 2 + seed) % 8, (fl + sy_sign) % 4),
+                uv_rect=window_uv((fl * 2 + seed) % 8, (fl + sy_sign) % 3),
             )
 
         # Large painted/plaqued building number on the street-facing side of each gable wall (Image 1!)
@@ -471,11 +476,11 @@ def build_far_panel(name: str, mats: dict[str, bpy.types.Material]) -> None:
     bm_c, bm_w, bm_s, bm_st = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
     add_box(bm_c, 0.0, 0.0, h * 0.5, w, l, h, world_tile=(12.0, 11.28))
     add_box(bm_s, 0.0, 0.0, h + 0.18, w + 0.2, l + 0.2, 0.36)
-    # White stairwell columns & rooftop elevator penthouses
+    # Weathered stairwell columns & rooftop elevator penthouses
     for sy in (-7.5, 7.5):
-        add_box(bm_st, -hw - 0.06, sy, h * 0.5, 0.14, 2.6, h)
+        add_box(bm_st, -hw - 0.06, sy, h * 0.5, 0.14, 2.6, h, world_tile=(8.0, 11.28))
         add_box(bm_c, 0.0, sy, h + 1.5, 3.8, 4.4, 3.0, world_tile=(6.0, 6.0))
-    # Simple tiled glowing window strips on both long facades (9 floors = 2.25x vertical repeat of 4-row atlas!)
+    # Tiled apartment window strips mapped only to rows 0..2 (0.25..1.0 in Blender V = PIL rows 0..2)
     for side in (-1, 1):
         for bi, by in enumerate((-11.2, -3.6, 3.6, 11.2)):
             add_box(
@@ -486,7 +491,7 @@ def build_far_panel(name: str, mats: dict[str, bpy.types.Material]) -> None:
                 0.04,
                 5.4,
                 h - 2.2,
-                uv_rect=(0.0, 0.0, 0.375, 2.25) if (bi + side) % 2 == 0 else (0.5, 0.0, 0.875, 2.25),
+                uv_rect=(0.0, 0.25, 0.375, 1.0) if (bi + side) % 2 == 0 else (0.5, 0.25, 0.875, 1.0),
             )
     finalize_mesh(f"{name}_Concrete", bm_c, [mats["Concrete"]])
     finalize_mesh(f"{name}_Windows", bm_w, [mats["Windows"]])

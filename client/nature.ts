@@ -348,23 +348,24 @@ export const trodden = new T.MeshStandardMaterial({
   metalness: 0.0,
 })
 
-// Realistic 1024x1024 weathered Lithuanian concrete sidewalk tiles / paving slabs (matches attached curb/sidewalk photos!)
-// Features weathered square/rectangular concrete tiles, recessed sandy mortar seams, cracks, damp salted patches,
-// patchy frost/grit, boot prints, height-derived normal map, and spatially varying roughness map!
+// Realistic 1024x1024 weathered Lithuanian concrete sidewalk tiles / paving slabs:
+// weathered square/rectangular concrete tiles, recessed sandy mortar seams, normal-carved cracks,
+// damp Baltic dew & shallow puddles (roughness 0.15–0.24) vs dry cracked slabs (roughness 0.78–0.92).
 const swSize = 1024
 const swHeight = new Float32Array(swSize * swSize)
 const swRough = new Float32Array(swSize * swSize)
 const swGritNoise = noise(swSize, swSize, rng(279))
+const swPuddleNoise = noise(swSize, swSize, rng(283))
 
 export const trinkelesMap = canvas(swSize, swSize, (g) => {
   const r = rng(277)
   // Dark sandy/damp mortar seam base
-  g.fillStyle = '#3a3d42'
+  g.fillStyle = '#33363b'
   g.fillRect(0, 0, swSize, swSize)
-  swHeight.fill(0.14)
+  swHeight.fill(0.12)
   swRough.fill(0.92)
 
-  // Staggered weathered precast concrete paving tiles (like Ref Image 1: 64x64 / 64x96 concrete pavers!)
+  // Staggered weathered precast concrete paving tiles
   const tw = 64,
     th = 48
   const rows = Math.ceil(swSize / th)
@@ -374,23 +375,23 @@ export const trinkelesMap = canvas(swSize, swSize, (g) => {
     for (let col = -1; col <= cols; col++) {
       const x = col * tw + shift,
         y = row * th
-      const base = 114 + (r() - 0.5) * 32
-      const warm = (r() - 0.42) * 12
+      const base = 106 + (r() - 0.5) * 30
+      const warm = (r() - 0.42) * 10
       const dampTile = r() < 0.24 ? -18 : 0
-      const cr = Math.max(62, Math.min(168, base + warm + dampTile))
-      const cg = Math.max(62, Math.min(168, base + warm * 0.4 + dampTile))
-      const cb = Math.max(64, Math.min(172, base - warm * 0.3 + dampTile + 3))
+      const cr = Math.max(54, Math.min(158, base + warm + dampTile))
+      const cg = Math.max(54, Math.min(158, base + warm * 0.4 + dampTile))
+      const cb = Math.max(56, Math.min(162, base - warm * 0.3 + dampTile + 3))
       g.fillStyle = `rgb(${cr},${cg},${cb})`
       g.fillRect(x + 2.5, y + 2.5, tw - 5, th - 5)
       // Subtle beveled top-left catch edge & bottom-right recess shadow
-      g.fillStyle = 'rgba(225,228,232,0.16)'
+      g.fillStyle = 'rgba(215,220,226,0.14)'
       g.fillRect(x + 3, y + 3, tw - 6, 2)
-      g.fillStyle = 'rgba(20,22,26,0.18)'
+      g.fillStyle = 'rgba(18,20,24,0.22)'
       g.fillRect(x + 3, y + th - 4.5, tw - 6, 2)
 
-      // Fill tile height & roughness
-      const tileH = 0.64 + (r() - 0.5) * 0.14
-      const tileR = dampTile < 0 ? 0.62 + r() * 0.12 : 0.80 + r() * 0.12
+      // Fill tile height & dry/damp base roughness (dry cracked slabs stay 0.78–0.92)
+      const tileH = 0.66 + (r() - 0.5) * 0.14
+      const tileR = dampTile < 0 ? 0.52 + r() * 0.16 : 0.78 + r() * 0.14
       const x0 = Math.max(0, Math.floor(x + 3)),
         x1 = Math.min(swSize, Math.floor(x + tw - 3))
       const y0 = Math.max(0, Math.floor(y + 3)),
@@ -398,19 +399,46 @@ export const trinkelesMap = canvas(swSize, swSize, (g) => {
       for (let yy = y0; yy < y1; yy++) {
         for (let xx = x0; xx < x1; xx++) {
           const idx = yy * swSize + xx
-          swHeight[idx] = tileH + (swGritNoise[idx] - 0.5) * 0.14
-          swRough[idx] = tileR
+          swHeight[idx] = tileH + (swGritNoise[idx] - 0.5) * 0.16
+          // Procedural dew / shallow puddle patches drop roughness to 0.15–0.24 so sodium lamps reflect.
+          const p = T.MathUtils.smoothstep(swPuddleNoise[idx], 0.56, 0.76)
+          swRough[idx] = T.MathUtils.lerp(tileR, 0.15 + 0.08 * (1 - p), p)
         }
       }
-      // Occasional cracked sidewalk slab
-      if (r() < 0.08) {
-        g.strokeStyle = 'rgba(34,36,40,0.68)'
-        g.lineWidth = 1.6
+      // Occasional cracked sidewalk slab (drawn + carved into height map for normal relief)
+      if (r() < 0.14) {
+        const cx0 = x + 6 + r() * 14
+        const cy0 = y + 4
+        const cx1 = x + tw * 0.5 + (r() - 0.5) * 16
+        const cy1 = y + th * 0.5 + (r() - 0.5) * 10
+        const cx2 = x + tw - 8 - r() * 14
+        const cy2 = y + th - 4
+        g.strokeStyle = 'rgba(26,28,32,0.78)'
+        g.lineWidth = 1.7
         g.beginPath()
-        g.moveTo(x + 6 + r() * 14, y + 4)
-        g.lineTo(x + tw * 0.5 + (r() - 0.5) * 14, y + th * 0.5 + (r() - 0.5) * 10)
-        g.lineTo(x + tw - 8 - r() * 14, y + th - 4)
+        g.moveTo(cx0, cy0)
+        g.lineTo(cx1, cy1)
+        g.lineTo(cx2, cy2)
         g.stroke()
+        // Carve crack valley into swHeight so low sodium light catches the split edges
+        for (const [ax, ay, bx, by] of [
+          [cx0, cy0, cx1, cy1],
+          [cx1, cy1, cx2, cy2],
+        ]) {
+          const steps = 28
+          for (let st = 0; st <= steps; st++) {
+            const t = st / steps
+            const px = Math.floor(ax + (bx - ax) * t)
+            const py = Math.floor(ay + (by - ay) * t)
+            if (px >= 1 && px < swSize - 1 && py >= 1 && py < swSize - 1) {
+              for (let dy = -1; dy <= 1; dy++)
+                for (let dx = -1; dx <= 1; dx++) {
+                  const id = (py + dy) * swSize + (px + dx)
+                  swHeight[id] = Math.min(swHeight[id], 0.16)
+                }
+            }
+          }
+        }
       }
     }
   }
@@ -420,11 +448,11 @@ export const trinkelesMap = canvas(swSize, swSize, (g) => {
     const gx = r() * swSize,
       gy = r() * swSize
     const sand = r() < 0.55
-    g.fillStyle = sand ? 'rgba(98,88,74,0.28)' : 'rgba(218,224,232,0.24)'
+    g.fillStyle = sand ? 'rgba(92,82,68,0.30)' : 'rgba(208,214,224,0.22)'
     g.fillRect(gx, gy, 1.5 + r() * 2.5, 1.5 + r() * 2.5)
   }
 
-  // Uneven damp dark salted/melted slush streaks & thin patchy wind-blown frost (3D snow layer sits on top!)
+  // Uneven damp dark salted puddles & thin patchy wind-blown frost (3D snow layer sits on top!)
   for (let i = 0; i < 165; i++) {
     const px = r() * swSize,
       py = r() * swSize,
@@ -432,25 +460,32 @@ export const trinkelesMap = canvas(swSize, swSize, (g) => {
       ry = 20 + r() * 68
     const mode = r()
     const grad = g.createRadialGradient(px, py, 2, px, py, Math.max(rx, ry))
-    if (mode < 0.38) {
-      // Damp salted darker wet concrete patch
-      grad.addColorStop(0, 'rgba(38,42,48,0.46)')
+    if (mode < 0.42) {
+      // Shallow Baltic evening dew / meltwater puddle on concrete (roughness drops to 0.15–0.22)
+      grad.addColorStop(0, 'rgba(28,32,38,0.54)')
+      grad.addColorStop(0.65, 'rgba(34,38,44,0.22)')
       grad.addColorStop(1, 'rgba(38,42,48,0)')
-      const x0 = Math.max(0, Math.floor(px - rx * 0.7)),
-        x1 = Math.min(swSize, Math.floor(px + rx * 0.7))
-      const y0 = Math.max(0, Math.floor(py - ry * 0.7)),
-        y1 = Math.min(swSize, Math.floor(py + ry * 0.7))
-      for (let yy = y0; yy < y1; yy += 2)
-        for (let xx = x0; xx < x1; xx += 2) swRough[yy * swSize + xx] = Math.min(swRough[yy * swSize + xx], 0.54)
+      const x0 = Math.max(0, Math.floor(px - rx * 0.72)),
+        x1 = Math.min(swSize, Math.floor(px + rx * 0.72))
+      const y0 = Math.max(0, Math.floor(py - ry * 0.72)),
+        y1 = Math.min(swSize, Math.floor(py + ry * 0.72))
+      for (let yy = y0; yy < y1; yy++)
+        for (let xx = x0; xx < x1; xx++) {
+          const dn = Math.hypot((xx - px) / (rx * 0.72), (yy - py) / (ry * 0.72))
+          if (dn < 1) {
+            const targetR = T.MathUtils.lerp(0.15, 0.28, dn * dn)
+            swRough[yy * swSize + xx] = Math.min(swRough[yy * swSize + xx], targetR)
+          }
+        }
     } else if (mode < 0.74) {
       // Thin uneven scraped-snow / frost residue in tile seams
-      grad.addColorStop(0, 'rgba(216,225,235,0.68)')
-      grad.addColorStop(0.6, 'rgba(198,208,220,0.30)')
-      grad.addColorStop(1, 'rgba(198,208,220,0)')
+      grad.addColorStop(0, 'rgba(204,214,224,0.62)')
+      grad.addColorStop(0.6, 'rgba(186,196,210,0.26)')
+      grad.addColorStop(1, 'rgba(186,196,210,0)')
     } else {
       // Muddy brown-grey winter boot slush smear
-      grad.addColorStop(0, 'rgba(116,108,98,0.44)')
-      grad.addColorStop(1, 'rgba(116,108,98,0)')
+      grad.addColorStop(0, 'rgba(104,96,86,0.46)')
+      grad.addColorStop(1, 'rgba(104,96,86,0)')
     }
     g.fillStyle = grad
     g.fillRect(px - rx, py - ry, rx * 2, ry * 2)
@@ -460,7 +495,7 @@ export const trinkelesMap = canvas(swSize, swSize, (g) => {
   for (let i = 0; i < 110; i++) {
     const fx = r() * swSize,
       fy = r() * swSize
-    g.fillStyle = '#252a3242'
+    g.fillStyle = '#20242c44'
     g.beginPath()
     g.ellipse(fx, fy, 6, 15, (r() - 0.5) * 0.55, 0, Math.PI * 2)
     g.fill()
@@ -470,86 +505,103 @@ trinkelesMap.wrapS = trinkelesMap.wrapT = T.RepeatWrapping
 trinkelesMap.anisotropy = 8
 trinkelesMap.repeat.set(0.28, 0.28)
 
-export const trinkelesNormalMap = buildNormalFromHeight(swHeight, swSize, swSize, 4.2)
+export const trinkelesNormalMap = buildNormalFromHeight(swHeight, swSize, swSize, 5.0)
 trinkelesNormalMap.repeat.set(0.28, 0.28)
 
 export const trinkelesRoughMap = buildGrayTexture(swRough, swSize, swSize)
 trinkelesRoughMap.repeat.set(0.28, 0.28)
 
-// Courtyard slushy parking lot asphalt (matte/satin winter asphalt + snow/slush patches + tire marks, NOT mirror-glossy!)
+// Courtyard damp cracked asphalt parking lot: procedural noise puddle roughness (0.15–0.22 in shallow
+// puddles, 0.78–0.90 on dry cracked asphalt, 0.90–0.95 on snow patches).
 const parkHeight = noise(512, 512, rng(379))
+const parkPuddle = noise(512, 512, rng(383))
 const parkRoughArr = new Float32Array(512 * 512)
-parkRoughArr.fill(0.76)
+for (let i = 0; i < 512 * 512; i++) {
+  const dryR = 0.78 + parkHeight[i] * 0.12
+  const p = T.MathUtils.smoothstep(parkPuddle[i], 0.56, 0.76)
+  parkRoughArr[i] = T.MathUtils.lerp(dryR, 0.15 + (1 - p) * 0.07, p)
+}
 const parkMap = canvas(512, 512, (g) => {
   const r = rng(377)
-  g.fillStyle = '#333840'
+  g.fillStyle = '#2a2f36'
   g.fillRect(0, 0, 512, 512)
   for (let i = 0; i < 14000; i++) {
-    const v = 34 + r() * 44
-    g.fillStyle = `rgba(${v},${v + 2},${v + 5},0.44)`
+    const v = 30 + r() * 38
+    g.fillStyle = `rgba(${v},${v + 2},${v + 5},0.46)`
     g.fillRect(r() * 512, r() * 512, 1.5 + r() * 3.5, 1.5 + r() * 3.5)
   }
-  // Organic snow & dirty salt/slush patches covering ~45% of the winter parking lot!
-  for (let i = 0; i < 175; i++) {
+  // Organic snow & dirty salt/slush patches covering ~40% of the winter parking lot
+  for (let i = 0; i < 165; i++) {
     const x = r() * 512,
       y = r() * 512,
-      rad = 18 + r() * 56
-    const dirty = r() < 0.38
+      rad = 18 + r() * 54
+    const dirty = r() < 0.42
     const gr = g.createRadialGradient(x, y, 2, x, y, rad)
-    gr.addColorStop(0, dirty ? 'rgba(116,108,98,0.52)' : 'rgba(202,212,224,0.68)')
-    gr.addColorStop(0.65, dirty ? 'rgba(104,96,88,0.22)' : 'rgba(186,198,210,0.32)')
-    gr.addColorStop(1, 'rgba(196,208,220,0)')
+    gr.addColorStop(0, dirty ? 'rgba(104,96,86,0.54)' : 'rgba(188,198,210,0.64)')
+    gr.addColorStop(0.65, dirty ? 'rgba(92,84,76,0.22)' : 'rgba(170,182,196,0.30)')
+    gr.addColorStop(1, 'rgba(182,194,206,0)')
     g.fillStyle = gr
     g.fillRect(x - rad, y - rad, rad * 2, rad * 2)
     const x0 = Math.max(0, Math.floor(x - rad * 0.65)),
       x1 = Math.min(512, Math.floor(x + rad * 0.65))
     const y0 = Math.max(0, Math.floor(y - rad * 0.65)),
       y1 = Math.min(512, Math.floor(y + rad * 0.65))
-    for (let yy = y0; yy < y1; yy += 2)
-      for (let xx = x0; xx < x1; xx += 2) parkRoughArr[yy * 512 + xx] = 0.90
+    for (let yy = y0; yy < y1; yy++)
+      for (let xx = x0; xx < x1; xx++) parkRoughArr[yy * 512 + xx] = Math.max(parkRoughArr[yy * 512 + xx], 0.90)
   }
   // Faded worn parking bay lines
-  g.fillStyle = 'rgba(206,212,218,0.26)'
+  g.fillStyle = 'rgba(190,196,204,0.24)'
   for (let y = 32; y < 512; y += 128) g.fillRect(28, y, 456, 4)
-  // Damp dark tire ruts & slush puddles (moderate roughness 0.45, realistic not mirror!)
-  for (let k = 0; k < 42; k++) {
+  // Shallow damp dew / meltwater puddles (roughness 0.15–0.22) reflecting sodium lamps & apartment windows
+  for (let k = 0; k < 48; k++) {
     const px = r() * 512,
       py = r() * 512,
-      rad = 16 + r() * 38
+      rad = 18 + r() * 44
     const gr = g.createRadialGradient(px, py, 2, px, py, rad)
-    gr.addColorStop(0, 'rgba(22,26,32,0.52)')
+    gr.addColorStop(0, 'rgba(16,20,26,0.60)')
+    gr.addColorStop(0.7, 'rgba(20,24,30,0.25)')
     gr.addColorStop(1, 'rgba(22,26,32,0)')
     g.fillStyle = gr
     g.fillRect(px - rad, py - rad, rad * 2, rad * 2)
-    const x0 = Math.max(0, Math.floor(px - rad * 0.5)),
-      x1 = Math.min(512, Math.floor(px + rad * 0.5))
-    const y0 = Math.max(0, Math.floor(py - rad * 0.5)),
-      y1 = Math.min(512, Math.floor(py + rad * 0.5))
-    for (let yy = y0; yy < y1; yy += 2)
-      for (let xx = x0; xx < x1; xx += 2) parkRoughArr[yy * 512 + xx] = 0.46
+    const x0 = Math.max(0, Math.floor(px - rad * 0.65)),
+      x1 = Math.min(512, Math.floor(px + rad * 0.65))
+    const y0 = Math.max(0, Math.floor(py - rad * 0.65)),
+      y1 = Math.min(512, Math.floor(py + rad * 0.65))
+    for (let yy = y0; yy < y1; yy++)
+      for (let xx = x0; xx < x1; xx++) {
+        const dn = Math.hypot((xx - px) / (rad * 0.65), (yy - py) / (rad * 0.65))
+        if (dn < 1) {
+          parkRoughArr[yy * 512 + xx] = Math.min(
+            parkRoughArr[yy * 512 + xx],
+            T.MathUtils.lerp(0.15, 0.28, dn * dn),
+          )
+        }
+      }
   }
 })
 parkMap.wrapS = parkMap.wrapT = T.RepeatWrapping
 parkMap.anisotropy = 8
 parkMap.repeat.set(2.0, 3.5)
-const parkNormal = buildNormalFromHeight(parkHeight, 512, 512, 3.4)
+const parkNormal = buildNormalFromHeight(parkHeight, 512, 512, 4.2)
 parkNormal.repeat.set(2.0, 3.5)
 const parkRoughTex = buildGrayTexture(parkRoughArr, 512, 512)
 parkRoughTex.repeat.set(2.0, 3.5)
 
+// Use roughness: 1.0 so roughnessMap drives the exact 0.15 (puddle) .. 0.90+ (dry/snow) physical range.
 export const parkingAsphalt = new T.MeshStandardMaterial({
   map: parkMap,
   normalMap: parkNormal,
-  normalScale: new T.Vector2(1.15, 1.15),
+  normalScale: new T.Vector2(1.3, 1.3),
   roughnessMap: parkRoughTex,
-  roughness: 0.88,
-  metalness: 0.02,
+  roughness: 1.0,
+  metalness: 0.03,
+  envMapIntensity: 1.4,
   polygonOffset: true,
   polygonOffsetFactor: -1,
   polygonOffsetUnits: -4,
 })
 
-// Courtyard walkway slab paving (weathered concrete slabs with snow/grit seams for courtyard sidewalks)
+// Courtyard walkway slab paving (weathered concrete slabs with snow/grit seams & damp puddles)
 const cyWalkMap = trinkelesMap.clone()
 cyWalkMap.repeat.set(1.2, 4.5)
 cyWalkMap.needsUpdate = true
@@ -563,23 +615,93 @@ cyWalkRough.needsUpdate = true
 export const courtyardWalkMat = new T.MeshStandardMaterial({
   map: cyWalkMap,
   normalMap: cyWalkNorm,
-  normalScale: new T.Vector2(1.25, 1.25),
+  normalScale: new T.Vector2(1.4, 1.4),
   roughnessMap: cyWalkRough,
-  roughness: 0.92,
+  roughness: 1.0,
   metalness: 0.0,
+  envMapIntensity: 1.35,
 })
 
-// Realistic procedural volumetric winter overcast night skybox:
-// - Infinite-depth full sky sphere (works identically for main, aerial, mirror & reflection cameras via Early-Z)
-// - Two parallax-drifting 3D-perspective-projected winter cloud decks (upper icy veil + lower heavy snow nimbostratus)
-// - Authentic Vilnius urban sodium-vapor light pollution illuminating low cloud bellies from below
-// - Subtle veiled winter moon atmospheric corona filtering through thin cloud breaks
-// - Seamless horizon blend into scene.fog.color + interleaved gradient dithering (zero banding)
+// Shared weathered Soviet concrete material (depot walls, retaining walls, bridge piers, plinths).
+// Features recessed panel seams, water-runoff staining, muted tones & high roughness (0.85–0.95).
+const wcSize = 512
+const wcNoise = noise(wcSize, wcSize, rng(613))
+const wcHeight = new Float32Array(wcSize * wcSize)
+const wcRough = new Float32Array(wcSize * wcSize)
+const wcMap = canvas(wcSize, wcSize, (g) => {
+  const r = rng(617)
+  const img = g.createImageData(wcSize, wcSize)
+  for (let y = 0; y < wcSize; y++) {
+    const py = y % 256
+    for (let x = 0; x < wcSize; x++) {
+      const px = x % 256
+      const i = y * wcSize + x
+      const n = wcNoise[i] - 0.5
+      const grit = (r() - 0.5) * 14
+      let lum = 114 + n * 38 + grit
+      let hVal = 0.6 + n * 0.25 + grit * 0.005
+      let rVal = 0.87 + n * 0.07 + (r() - 0.5) * 0.04
+      // Recessed precast concrete panel seam groove
+      const edge = Math.min(px, 255 - px, py, 255 - py)
+      if (edge < 3) {
+        lum -= 42
+        hVal = 0.14
+        rVal = 0.95
+      } else if (edge < 7) {
+        lum += 10
+        hVal = 0.68
+      }
+      wcHeight[i] = Math.max(0, Math.min(1, hVal))
+      wcRough[i] = Math.max(0.85, Math.min(0.95, rVal))
+      img.data.set(
+        [
+          Math.max(0, Math.min(255, lum + 2)),
+          Math.max(0, Math.min(255, lum)),
+          Math.max(0, Math.min(255, lum - 4)),
+          255,
+        ],
+        i * 4,
+      )
+    }
+  }
+  g.putImageData(img, 0, 0)
+  // Dark water-runoff staining beneath top seams & edges
+  for (let k = 0; k < 220; k++) {
+    const sx = r() * wcSize
+    const sy = r() < 0.5 ? 0 : 256
+    const len = 36 + r() * 140
+    const sw = 2 + r() * 7
+    const gr = g.createLinearGradient(0, sy, 0, sy + len)
+    gr.addColorStop(0, `rgba(24,22,20,${(0.2 + r() * 0.22).toFixed(2)})`)
+    gr.addColorStop(1, 'rgba(24,22,20,0)')
+    g.fillStyle = gr
+    g.fillRect(sx, sy, sw, len)
+  }
+})
+wcMap.wrapS = wcMap.wrapT = T.RepeatWrapping
+wcMap.anisotropy = 8
+const wcNormal = buildNormalFromHeight(wcHeight, wcSize, wcSize, 3.6)
+const wcRoughTex = buildGrayTexture(wcRough, wcSize, wcSize)
+
+export const weatheredConcreteMat = new T.MeshStandardMaterial({
+  map: wcMap,
+  normalMap: wcNormal,
+  normalScale: new T.Vector2(1.25, 1.25),
+  roughnessMap: wcRoughTex,
+  roughness: 1.0,
+  metalness: 0.0,
+  envMapIntensity: 0.65,
+})
+
+// Realistic procedural volumetric Baltic winter night skybox:
+// - Deep desaturated navy-charcoal zenith (#070b14) blending seamlessly into #0b101b exponential mist
+// - Two parallax-drifting 3D-perspective-projected dark overcast cloud decks
+// - Subtle cold moonlight (#3a5075) & restrained Vilnius sodium urban skyglow on low cloud bellies
 export function sky() {
   const uniforms = {
     uTime: { value: 0 },
     uStorm: { value: 0.38 },
-    uFogColor: { value: new T.Color(0x233348) },
+    uFogColor: { value: new T.Color(0x0b101b) },
     uMoonDir: { value: new T.Vector3(-16.0, 23.0, -42.0).normalize() },
   }
 
@@ -648,9 +770,9 @@ export function sky() {
         vec3 d = normalize(vDir);
         float elev = max(d.y, 0.0);
 
-        // 1. Deep cold winter night atmosphere base gradient (linear light space matching FogExp2)
-        vec3 zenithCol = vec3(0.0052, 0.0102, 0.0235);
-        vec3 midSkyCol = vec3(0.0125, 0.0235, 0.0455);
+        // 1. Deep desaturated navy-charcoal night base gradient (#070b14 zenith -> #0b101b fog)
+        vec3 zenithCol = vec3(0.0018, 0.0030, 0.0068);
+        vec3 midSkyCol = vec3(0.0040, 0.0064, 0.0130);
         vec3 baseSky = mix(uFogColor, midSkyCol, smoothstep(0.0, 0.30, elev));
         baseSky = mix(baseSky, zenithCol, smoothstep(0.24, 0.90, elev));
 
@@ -687,48 +809,44 @@ export function sky() {
         float litSample = fbm6(pL + moonStep);
         float cloudSlope = clamp((rawLow - litSample) * 2.8 + 0.45, 0.0, 1.0);
 
-        // 3. Physically attenuated winter moonlight (Beer-Lambert cloud absorption — ZERO circular blob!)
+        // 3. Restrained cold moonlight (#3a5075 linear tint) attenuated through cloud cover
         float moonDot = max(dot(d, uMoonDir), 0.0);
         float opticalDepth = lowCloud * 2.6 + highCloud * 0.75 + uStorm * 0.55;
         float trans = exp(-opticalDepth);
-        // Wide gentle silver-blue sky scattering + delicate silver-lining ONLY along thin cloud rims
-        float wideScatter = pow(moonDot, 4.5) * 0.022 * (0.35 + 0.65 * trans);
-        float rimScatter = pow(moonDot, 14.0) * 0.052 * smoothstep(0.08, 0.58, 1.0 - lowCloud) * (0.4 + 0.6 * cloudSlope);
-        float moonCore = smoothstep(0.9945, 0.9994, moonDot) * 0.18 * trans;
-        vec3 moonCol = vec3(0.58, 0.74, 0.96);
+        float wideScatter = pow(moonDot, 4.5) * 0.012 * (0.35 + 0.65 * trans);
+        float rimScatter = pow(moonDot, 14.0) * 0.028 * smoothstep(0.08, 0.58, 1.0 - lowCloud) * (0.4 + 0.6 * cloudSlope);
+        float moonCore = smoothstep(0.9945, 0.9994, moonDot) * 0.10 * trans;
+        vec3 moonCol = vec3(0.24, 0.36, 0.56);
 
-        // 4. Authentic Vilnius winter city skyglow reflected off snowpack onto low overcast cloud bellies
+        // 4. Grounded Vilnius winter sodium skyglow on low overcast cloud bellies
         float azim = atan(d.x, -d.z);
         float cityBias = 0.72 + 0.28 * cos(azim + 0.35) + 0.14 * sin(azim * 2.0 - 0.65);
         float lowBelt = exp(-elev * 3.1) * smoothstep(-0.02, 0.08, d.y);
-        // Muted warm dusty amber-grey city bounce on heavy snow-cloud undersides
-        vec3 urbanBounce = vec3(0.058, 0.037, 0.025) * cityBias * (0.34 + 0.66 * lowBelt) * (0.88 + 0.28 * uStorm);
-        vec3 cloudDarkBelly = vec3(0.0085, 0.0135, 0.0245) + urbanBounce * 0.85;
-        vec3 cloudLitEdge = vec3(0.026, 0.040, 0.064) + urbanBounce * 0.38 + moonCol * (rimScatter * 1.15);
+        vec3 urbanBounce = vec3(0.026, 0.014, 0.006) * cityBias * (0.34 + 0.66 * lowBelt) * (0.88 + 0.28 * uStorm);
+        vec3 cloudDarkBelly = vec3(0.0028, 0.0044, 0.0086) + urbanBounce * 0.72;
+        vec3 cloudLitEdge = vec3(0.0095, 0.0145, 0.0255) + urbanBounce * 0.32 + moonCol * rimScatter;
 
         // Composite high wispy cloud layer
-        vec3 highCol = vec3(0.022, 0.035, 0.058) + moonCol * (pow(moonDot, 6.0) * 0.032) + urbanBounce * 0.22;
+        vec3 highCol = vec3(0.0075, 0.0115, 0.0210) + moonCol * (pow(moonDot, 6.0) * 0.018) + urbanBounce * 0.18;
         vec3 col = mix(baseSky, highCol, highCloud * 0.56 * smoothstep(0.02, 0.28, elev));
         col += moonCol * (wideScatter + moonCore);
 
-        // Composite lower volumetric snow clouds (billowy texture, warm-grey undersides, moonlit silver rims)
+        // Composite lower volumetric snow clouds (dark charcoal-slate bellies, faint sodium underside)
         float bellyMask = smoothstep(0.18, 0.84, lowCloud);
         vec3 lowCol = mix(cloudLitEdge, cloudDarkBelly, bellyMask);
-        // Subtle inner billow micro-contrast so overhead clouds read as natural layered snow clouds
         lowCol *= 0.86 + 0.26 * (1.0 - bellyMask * 0.55) * cloudSlope;
         float cloudVis = lowCloud * smoothstep(0.015, 0.16, elev);
         col = mix(col, lowCol, cloudVis * (0.86 + 0.10 * uStorm));
 
-        // 5. Soft misty city-horizon snowglow & 100% seamless blend into FogExp2 at elev -> 0
-        vec3 horizonGlow = uFogColor + vec3(0.020, 0.013, 0.008) * cityBias * (0.72 + 0.28 * uStorm);
+        // 5. Subtle misty horizon glow locked cleanly to uFogColor (#0b101b)
+        vec3 horizonGlow = uFogColor + vec3(0.010, 0.0055, 0.0025) * cityBias * (0.72 + 0.28 * uStorm);
         float mistBand = exp(-elev * (7.2 + uStorm * 3.0));
         col = mix(col, horizonGlow, clamp(mistBand, 0.0, 1.0));
-        // Lock horizon seam (y = 0) cleanly to uFogColor so distant fogged buildings dissolve invisibly
-        col = mix(col, uFogColor, exp(-elev * 22.0) * 0.86);
+        col = mix(col, uFogColor, exp(-elev * 22.0) * 0.88);
 
         // Smooth sub-horizon fill for elevated/aerial camera angles & reflections
         if (d.y < 0.0) {
-          col = mix(uFogColor, uFogColor * 0.48, smoothstep(0.0, -0.32, d.y));
+          col = mix(uFogColor, uFogColor * 0.45, smoothstep(0.0, -0.32, d.y));
         }
 
         // Interleaved gradient noise dithering to eliminate dark-sky 8-bit contour banding

@@ -6,7 +6,8 @@ import { site, sites, elevation } from '../shared/route.ts'
 // with organic swirling gusts, depth-layered flake sizes, soft bokeh discs, and real dynamic
 // warm golden-amber illumination inside streetlamp, kiosk, and bus headlight cones!
 export class Winter {
-  fog = new T.FogExp2(0x334155, 0.0205)
+  // Subtle exponential Baltic night mist (#0b101b, density kept within 0.015–0.025)
+  fog = new T.FogExp2(0x0b101b, 0.0185)
   snow: T.Points<T.BufferGeometry, T.ShaderMaterial>
   mist: T.Sprite[] = []
   private lampVecs = Array.from({ length: 8 }, () => new T.Vector4(0, -100, 0, 0))
@@ -100,8 +101,8 @@ export class Winter {
 
           float headBeam = clamp(1.0 - length(vec3(abs(b.x) - 0.712, b.y - 0.85, b.z + 8.5) * vec3(0.18, 0.28, 0.08)), 0.0, 1.0) * light;
 
-          // Dramatic golden-amber illumination as thousands of fine flakes pass through streetlamp & kiosk light cones!
-          vec3 litColor = vec3(0.60, 0.72, 0.86);
+          // Keep unlit snowflakes dim against the #070b14 night sky so sodium-lit flakes stand out naturally.
+          vec3 litColor = vec3(0.32, 0.40, 0.54);
           float lampBoost = 0.0;
           for (int i = 0; i < 8; i++) {
             float power = lampPos[i].w;
@@ -156,9 +157,9 @@ export class Winter {
       const f = new T.Sprite(
         new T.SpriteMaterial({
           map: tex,
-          color: 0x93a8c0,
+          color: 0x253247,
           transparent: true,
-          opacity: 0.11,
+          opacity: 0.07,
           depthWrite: false,
         }),
       )
@@ -179,8 +180,9 @@ export class Winter {
     quality: number,
     lamps?: T.PointLight[],
   ) {
-    this.fog.density = 0.0195 + storm * 0.0205
-    this.fog.color.setHex(0x334155).lerp(new T.Color(0x53606c), storm * 0.66)
+    // Keep night mist density cleanly within 0.015–0.025 fading distant blocks into #0b101b.
+    this.fog.density = 0.016 + storm * 0.0085
+    this.fog.color.setHex(0x0b101b).lerp(new T.Color(0x131b2b), storm * 0.48)
     const u = this.snow.material.uniforms
     root.updateMatrixWorld()
     u.bus.value.copy(root.matrixWorld).invert()
@@ -221,7 +223,7 @@ export class Winter {
         elevation(-z) + 0.6 + Math.sin(t * 0.069 + idx) * 0.56,
         z,
       )
-      f.material.opacity = (0.15 + storm * 0.22) * Math.min(1, Math.abs(z + s) * 0.07)
+      f.material.opacity = (0.07 + storm * 0.11) * Math.min(1, Math.abs(z + s) * 0.07)
     })
   }
 }

@@ -39,9 +39,10 @@ function facade(
         wall(g, i * cw, j * ch, j)
         if (random() < chance) lit.push([i * cw, j * ch, lights[Math.floor(random() * lights.length)]])
       }
-    for (let i = 0; i < w * 16; i++) {
-      g.fillStyle = random() < 0.5 ? '#1d1c2212' : '#ffffff0d'
-      g.fillRect(random() * w, random() * h, 1 + random() * 3, random() * 26)
+    // Subtle dark water-runoff staining beneath eaves & string courses
+    for (let i = 0; i < w * 18; i++) {
+      g.fillStyle = random() < 0.68 ? '#18171c22' : '#ffffff08'
+      g.fillRect(random() * w, random() * h, 1 + random() * 3.5, random() * 32)
     }
   })
   const emissiveMap = canvas(w, h, (g) => {
@@ -51,16 +52,27 @@ function facade(
     for (const [x, y, color] of lit) {
       const shade = g.createLinearGradient(0, y + py, 0, y + py + ph)
       shade.addColorStop(0, color)
-      shade.addColorStop(1, '#5a3417')
+      // Keep warm, TV-blue & hallway-green hues muted near sill instead of washing everything orange.
+      const bottom =
+        color === '#7aa8ff' ? '#243c6e' : color === '#b8e6c8' ? '#365844' : '#5e3d1d'
+      shade.addColorStop(1, bottom)
       g.fillStyle = shade
       g.fillRect(x + px, y + py, pw, ph)
-      g.fillStyle = '#1c1009'
+      g.fillStyle = '#121010'
       g.fillRect(x + px + pw / 2 - 1.5, y + py, 3, ph)
       g.fillRect(x + px, y + py + ph * 0.3, pw, 2)
     }
   })
   emissiveMap.wrapS = T.RepeatWrapping
-  const mat = new T.MeshLambertMaterial({ map, emissiveMap, emissive: 0xffeddb })
+  // Weathered matte post-Soviet facade material (high roughness 0.90, true multi-hue window emission)
+  const mat = new T.MeshStandardMaterial({
+    map,
+    emissiveMap,
+    emissive: 0xffffff,
+    emissiveIntensity: 1.45,
+    roughness: 0.9,
+    metalness: 0.0,
+  })
   const n = cols.toFixed(1)
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace(
@@ -71,17 +83,18 @@ function facade(
     `,
     )
   }
-  mat.customProgramCacheKey = () => 'facade' + n
+  mat.customProgramCacheKey = () => 'facade-std-' + n
   return mat
 }
-const warm = ['#ffc77e', '#f2ad62', '#ffe0ac', '#cfdde6']
+// Naturalistic late-night window mix: mostly warm tungsten, occasional TV blue & hallway fluorescent green
+const warm = ['#ffd28a', '#ffd28a', '#e8b46e', '#7aa8ff', '#b8e6c8']
 // Rendered pre-war fronts with tall framed windows and a string course per floor.
 const plaster = facade(
   8,
   4,
   128,
   144,
-  0.13,
+  0.11,
   (g, x, y, row) => {
     const v = 196 + random() * 10
     g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'
@@ -231,8 +244,8 @@ const gable = new T.BufferGeometry()
   gable.setAttribute('position', new T.Float32BufferAttribute(faces.flat(), 3))
   gable.computeVertexNormals()
 }
-const pastel = [0xd9b36c, 0xc9b99c, 0xa9b89a, 0xc79a86, 0xb9c0c4, 0xd6c79f]
-const timber = [0x8a6a4a, 0x6f7d62, 0x9a7448, 0x5f7482, 0x8a4f3e]
+const pastel = [0xb9a278, 0xa89f8b, 0x8e9a85, 0xa58476, 0x9aa0a4, 0xb0a689]
+const timber = [0x6f5a44, 0x5c6652, 0x7b6246, 0x50606b, 0x6e4338]
 export function town(prop: Prop, o: Box, near: Prop) {
   const { w, d, side: s, roll, h } = o,
     front = (-s * w) / 2,

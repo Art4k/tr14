@@ -132,7 +132,8 @@ export class Playing {
     }
     this.lastT = t
     bus.lod(dist(loc, b))
-    city.reflect(renderer, camera)
+    // Enable throttled wet-puddle planar reflections during live gameplay (disabled only on Low quality).
+    city.reflect(renderer, camera, pref.quality > 0 ? t : -1)
     city.update(s, route, pref.quality === 0 ? 1 : pref.quality > 1 ? 3 : 2, t, g.storm, loc.x)
     if (g.event === 'dark') city.lamps[1].intensity = 0
     const yaw = p.inside ? b.yaw + this.yaw : this.yaw

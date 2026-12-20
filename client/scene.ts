@@ -8,24 +8,25 @@ import { V, canvas } from './art.ts'
 import { elevation, line } from '../shared/route.ts'
 import { pref } from './text.ts'
 
-// Procedural winter overcast night sky + veiled moon + Vilnius sodium horizon IBL environment map
+// Procedural Baltic winter night sky + veiled cold moon + muted Vilnius sodium horizon IBL map.
+// Wet puddles (roughness ~0.15) sample this PMREM map for natural night sky & sodium reflections.
 function makeWinterEnvironment(renderer: T.WebGLRenderer) {
   const tex = canvas(512, 256, (g) => {
     const grad = g.createLinearGradient(0, 0, 0, 256)
-    grad.addColorStop(0.0, '#101c2e')
-    grad.addColorStop(0.32, '#22354f')
-    grad.addColorStop(0.46, '#394658')
-    grad.addColorStop(0.5, '#5a4e49') // soft muted Vilnius urban sodium skyglow on low winter cloud deck
-    grad.addColorStop(0.55, '#333d4b')
-    grad.addColorStop(1.0, '#18212d')
+    grad.addColorStop(0.0, '#070b14') // deep desaturated navy-charcoal zenith
+    grad.addColorStop(0.34, '#0d1422')
+    grad.addColorStop(0.47, '#182132')
+    grad.addColorStop(0.5, '#342922') // faint Vilnius sodium horizon bounce
+    grad.addColorStop(0.56, '#151b26')
+    grad.addColorStop(1.0, '#090d16')
     g.fillStyle = grad
     g.fillRect(0, 0, 512, 256)
-    // Soft sodium streetlamp horizon pockets + cool veiled winter moon glow matching sky shader uMoonDir
+    // Soft sodium streetlamp horizon pockets + faint cold moon glow matching sky shader uMoonDir
     for (const [cx, cy, rx, ry, col] of [
-      [96, 128, 76, 26, 'rgba(255,166,82,0.38)'],
-      [256, 124, 98, 28, 'rgba(255,158,74,0.30)'],
-      [412, 130, 72, 26, 'rgba(255,172,92,0.34)'],
-      [232, 92, 92, 36, 'rgba(154,196,246,0.30)'],
+      [96, 128, 76, 26, 'rgba(255,152,56,0.34)'],
+      [256, 124, 98, 28, 'rgba(255,179,92,0.28)'],
+      [412, 130, 72, 26, 'rgba(255,152,56,0.32)'],
+      [232, 92, 92, 36, 'rgba(58,80,117,0.32)'],
     ] as const) {
       const rg = g.createRadialGradient(cx, cy, 4, cx, cy, rx)
       rg.addColorStop(0, col)
@@ -53,26 +54,29 @@ export async function makeScene() {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(54, 1, 0.038, 380)
   const renderer = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })
-  // ACES Filmic tone mapping + real soft shadows + procedural winter twilight IBL environment
+  // ACES Filmic tone mapping + explicit sRGB color space output + soft PCF shadows.
+  // Three.js r187 removed the PCFSoftShadowMap alias; PCFShadowMap provides soft PCF filtering with no warning.
   renderer.toneMapping = T.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.08
+  renderer.toneMappingExposure = 1.05
+  renderer.outputColorSpace = T.SRGBColorSpace
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   scene.environment = makeWinterEnvironment(renderer)
-  scene.environmentIntensity = 0.68
+  scene.environmentIntensity = 0.42
   document.body.prepend(renderer.domElement)
   const draw = finish(renderer, scene, camera)
   const [bus, worldAssets] = await Promise.all([vehicle(), loadWorldAssets()])
   const city = new City(scene, worldAssets),
     winter = new Winter(scene)
 
-  // Cold blue-grey overcast winter night fill + veiled moonlight matching the sky shader's moon direction
-  scene.add(bus.root, bus.shadow, new T.HemisphereLight(0xabc4de, 0x667086, 0.58))
-  const moon = new T.DirectionalLight(0xa1c2e6, 0.64)
+  // Low cool Baltic night fill + low-intensity cold moonlight (#3a5075) casting soft shadows
+  scene.add(bus.root, bus.shadow, new T.HemisphereLight(0x283a56, 0x151922, 0.34))
+  const moon = new T.DirectionalLight(0x3a5075, 0.35)
   moon.position.set(-14, 28, -32)
   moon.castShadow = true
   moon.shadow.autoUpdate = false
   moon.shadow.mapSize.set(2048, 2048)
+  moon.shadow.radius = 2.6
   moon.shadow.camera.near = 2
   moon.shadow.camera.far = 165
   moon.shadow.camera.left = -56
@@ -152,7 +156,7 @@ export async function makeScene() {
       city.update(sAt, 0, 3, t, 0.38, cx)
       winter.update(t, 0.38, sAt, 0, bus.root, true, renderer.domElement.height, 2, city.lamps)
       updateShadows(sAt, 0)
-      city.reflect(renderer, camera, cy < 3 && sAt < 28 ? t : -1)
+      city.reflect(renderer, camera, cy < 6 ? t : -1)
       draw(true)
       const cameraKey = fixedCam.join(',')
       if (document.body.dataset.camera !== cameraKey) {
@@ -175,7 +179,7 @@ export async function makeScene() {
 }
 
 export function vehicleLights(root: T.Object3D) {
-  const inside = new T.PointLight(0xfff0ce, 13, 6),
+  const inside = new T.PointLight(0xfff0ce, 7.5, 6),
     head = new T.SpotLight(0xffdfb6, 550, 48, 0.59, 0.97, 1.76)
   inside.position.set(0, 2.597, -2.14)
   head.position.set(0, 0.97, -5.76)
@@ -189,7 +193,7 @@ export function vehicleLights(root: T.Object3D) {
   ])
   function lights(on: boolean, cabin = on, standby = true) {
     head.intensity = on ? 590 : 0
-    inside.intensity = cabin ? 13 : standby ? 1.75 : 0
+    inside.intensity = cabin ? 7.5 : standby ? 1.2 : 0
     inside.color.setHex(cabin ? 0xfff1de : 0xff2b10)
     bulbs.forEach((o) => (o.visible = on))
   }

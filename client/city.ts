@@ -22,6 +22,7 @@ import {
   trinkelesNormalMap,
   trinkelesRoughMap,
   trodden,
+  weatheredConcreteMat,
 } from './nature.ts'
 import { line, heading, site, sites, wireY, world, elevation, grade } from '../shared/route.ts'
 import { crossing, curb, district, obstacles, river, type Box } from '../shared/obstacles.ts'
@@ -73,7 +74,7 @@ const signalHood = new T.CylinderGeometry(0.5, 0.5, 1, 20, 1, true, -Math.PI / 2
 const visor = new T.MeshStandardMaterial({ roughness: 0.72, side: T.DoubleSide })
 const cube = new T.BoxGeometry(),
   cylinder = new T.CylinderGeometry(0.76, 1, 1, 6)
-const concrete = new T.MeshStandardMaterial({ roughness: 0.9, metalness: 0.0 }),
+const concrete = weatheredConcreteMat,
   electric = new T.MeshBasicMaterial(),
   asphalt = road()
 const white = 0xbec8d0,
@@ -89,7 +90,8 @@ const carPalettes: Record<string, number[]> = {
   CarLadaNiva: [0x6f824e, 0x34553f, 0xcbc7ba, 0x76292d, 0x3e5872],
   CarAudi100: [0xa62028, 0xa8afb7, 0x2a4060, 0x48505a, 0x948870],
 }
-const panelConcreteTints = [0xefeae2, 0xe2dcd2, 0xd8d3ca, 0xe8e2d8]
+// Muted weathered Lazdynai/Šeškinė Soviet concrete panel tones
+const panelConcreteTints = [0xd2cec6, 0xc4c0b8, 0xb8b5ae, 0xcac4b8, 0xbec2c2]
 const curbTints = [0xf2f0ec, 0xe4e2dc, 0xd8d5ce, 0xebe6dd, 0xcac8c4]
 const curbVariants = [
   'CurbIntactA',
@@ -316,19 +318,19 @@ function panelBuilding(
     // Trodden snowy footpath stepping off the courtyard walkway toward the parking lot / main street
     prop(0xd8e0e8, -hw - 3.6, 0.036, dz, 1.8, 0.03, 2.0, trodden)
 
-    // Wall-mounted warm sodium entrance lamp right above the snow-laden stogelis canopy (Ref Image 2!)
+    // Wall-mounted warm sodium entrance lamp right above the snow-laden stogelis canopy
     const lampPt = world(frame, -hw - 0.85, dz - 0.78)
-    glow(fine.group, lampPt.x, 3.16, lampPt.z, 3.8, 0xffa64a, 0.76)
-    // Warm ground light pool under canopy & steps
+    glow(fine.group, lampPt.x, 3.16, lampPt.z, 2.4, 0xff9838, 0.40)
+    // Restrained warm ground pool under canopy & steps (avoids blowing out snow above bloom threshold 0.85)
     const poolPt = world(frame, -hw - 1.4, dz)
-    fine.add(flat, spill, 0xff9a3c, poolPt.x, 0.106, poolPt.z, 8.8, 1, 8.8)
+    fine.add(flat, spill, 0x8c4f1d, poolPt.x, 0.106, poolPt.z, 7.2, 1, 7.2)
     lightSpots.push({
       x: lampPt.x,
       y: 3.15,
       z: lampPt.z,
-      color: 0xff9a3c,
-      intensity: 42,
-      distance: 16,
+      color: 0xffb35c,
+      intensity: 18,
+      distance: 14,
       priority: 1,
     })
 
@@ -392,15 +394,15 @@ function panelBuilding(
     const clPt = world(frame, padX + 4.45, r() < 0.5 ? -3.0 : 3.0)
     fine.asset(assets, 'StreetlampCourtyard', clPt.x, 0, clPt.z, faceYaw)
     const bulbPt = world({ x: clPt.x, z: clPt.z, yaw: faceYaw }, -0.38, 0)
-    glow(fine.group, bulbPt.x, 5.45, bulbPt.z, 5.8, 0xffa446, 0.72)
-    fine.add(flat, spill, 0xd87a30, bulbPt.x, 0.045, bulbPt.z, 15, 1, 15)
+    glow(fine.group, bulbPt.x, 5.45, bulbPt.z, 4.2, 0xff9838, 0.42)
+    fine.add(flat, spill, 0x7c461a, bulbPt.x, 0.045, bulbPt.z, 13, 1, 13)
     lightSpots.push({
       x: bulbPt.x,
       y: 5.3,
       z: bulbPt.z,
-      color: 0xffa042,
-      intensity: 112,
-      distance: 22,
+      color: 0xff9838,
+      intensity: 34,
+      distance: 19,
       priority: 2,
     })
   }
@@ -425,39 +427,39 @@ function placeKiosk(B: Batch, fine: Batch, assets: WorldAssets, o: Box, lightSpo
   // Soft contact shade grounding the kiosk
   prop(0xffffff, 0, 0.132, 0, o.w + 1.5, 1, o.d + 1.5, shade, flat)
 
-  // Warm interior glow spilling across the snowy sidewalk + subtle halos + balanced real PointLight!
+  // Restrained warm interior glow spilling across the snowy sidewalk (keeps signage & snow unblown under HDR bloom)
   const frontPt = world(frame, -o.w * 0.5 - 1.5, 0)
   const lightPt = world(frame, -o.w * 0.5 - 2.35, 0)
-  fine.add(flat, spill, isKebab ? 0xffae4a : 0xffb85c, frontPt.x, 0.136, frontPt.z, 8.2, 1, 8.2)
+  fine.add(flat, spill, isKebab ? 0x6b451c : 0x704a22, frontPt.x, 0.136, frontPt.z, 6.8, 1, 6.8)
 
   if (isKebab) {
-    // Subtle red rooftop KEBABAI halo + red neon OPEN glow + gentle warm counter glow (no washout!)
+    // Subtle red rooftop KEBABAI halo + red neon OPEN glow + crisp warm counter light
     const signPt = world(frame, -o.w * 0.5 - 0.06, 0)
-    glow(fine.group, signPt.x, 3.22, signPt.z, 3.6, 0xff3b28, 0.28)
+    glow(fine.group, signPt.x, 3.22, signPt.z, 2.8, 0xff3b28, 0.22)
     const openPt = world(frame, -o.w * 0.5 - 0.14, 0.42)
-    glow(fine.group, openPt.x, 1.38, openPt.z, 1.25, 0xff2a1e, 0.44)
-    glow(fine.group, frontPt.x, 2.05, frontPt.z, 3.4, 0xffb347, 0.22)
+    glow(fine.group, openPt.x, 1.38, openPt.z, 1.0, 0xff2a1e, 0.34)
+    glow(fine.group, frontPt.x, 2.05, frontPt.z, 2.6, 0xffb347, 0.14)
     lightSpots.push({
       x: lightPt.x,
       y: 2.95,
       z: lightPt.z,
-      color: 0xffae4c,
-      intensity: 88,
-      distance: 19,
+      color: 0xffa84c,
+      intensity: 18,
+      distance: 14,
       priority: 3,
     })
   } else {
     // Warm cozy glow from Lietuvos Spauda magazine windows & crimson fascia (keeps text & magazines crisp!)
     const winPt = world(frame, -o.w * 0.5 - 0.25, 0)
-    glow(fine.group, winPt.x, 1.85, winPt.z, 3.4, 0xffb85c, 0.22)
-    glow(fine.group, winPt.x, 2.78, winPt.z, 2.8, 0xff6e48, 0.2)
+    glow(fine.group, winPt.x, 1.85, winPt.z, 2.6, 0xffb85c, 0.14)
+    glow(fine.group, winPt.x, 2.78, winPt.z, 2.2, 0xff6e48, 0.14)
     lightSpots.push({
       x: lightPt.x,
       y: 2.9,
       z: lightPt.z,
-      color: 0xffb456,
-      intensity: 84,
-      distance: 19,
+      color: 0xffb056,
+      intensity: 16,
+      distance: 14,
       priority: 3,
     })
   }
@@ -817,16 +819,17 @@ function wall(prop: Prop) {
   }
 }
 
-// Full PBR weathered concrete sidewalk tiles/slabs with normal & roughness maps
+// Full PBR damp weathered concrete sidewalk tiles/slabs (roughness: 1.0 drives 0.15 puddles..0.92 dry)
 const paving = new T.MeshStandardMaterial({
   vertexColors: true,
   side: T.DoubleSide,
   map: trinkelesMap,
   normalMap: trinkelesNormalMap,
-  normalScale: new T.Vector2(1.35, 1.35),
+  normalScale: new T.Vector2(1.45, 1.45),
   roughnessMap: trinkelesRoughMap,
-  roughness: 0.9,
+  roughness: 1.0,
   metalness: 0.0,
+  envMapIntensity: 1.4,
 })
 const plazaTrinkMap = trinkelesMap.clone()
 plazaTrinkMap.repeat.set(2.2, 2.2)
@@ -840,10 +843,11 @@ plazaTrinkRough.needsUpdate = true
 const plazaPaving = new T.MeshStandardMaterial({
   map: plazaTrinkMap,
   normalMap: plazaTrinkNormal,
-  normalScale: new T.Vector2(1.2, 1.2),
+  normalScale: new T.Vector2(1.3, 1.3),
   roughnessMap: plazaTrinkRough,
-  roughness: 0.9,
+  roughness: 1.0,
   metalness: 0.0,
+  envMapIntensity: 1.35,
 })
 
 // Place individual non-identical 1.0 m precast concrete curb stones (intact, worn, chipped, broken, sunken)
@@ -1713,19 +1717,19 @@ function chunk(j: number, b: number, assets: WorldAssets) {
           B.asset(assets, 'StreetlampMain', px, 0, pz, lampYaw)
           const lx = px - d * 2.96
           const ly = 8.65
-          B.add(veil, air, 0xffac5c, lx, 4.35, pz, 10, 8.68, 1)
-          // Layered volumetric sodium-vapor glow halo (silky atmospheric falloff, zero hard ring!)
-          glow(B.group, lx, ly, pz, 8.2, 0xffad5c, 0.41)
-          glow(B.group, lx, ly, pz, 2.0, 0xffdfa8, 0.88)
+          B.add(veil, air, 0xff9838, lx, 4.35, pz, 10, 8.68, 1)
+          // Layered warm amber sodium-vapor glow halo
+          glow(B.group, lx, ly, pz, 7.6, 0xff9838, 0.36)
+          glow(B.group, lx, ly, pz, 1.85, 0xffd28a, 0.85)
           // Additive warm ground pool for distant lamps beyond the active PointLight pool
-          B.add(flat, pool, 0xe88032, lx, 0.155, pz, 23, 1, 27)
+          B.add(flat, pool, 0xee842c, lx, 0.155, pz, 24, 1, 28)
           lightSpots.push({
             x: lx,
             y: 7.85,
             z: pz,
-            color: 0xffb565,
-            intensity: 248,
-            distance: 28,
+            color: 0xff9838,
+            intensity: 310,
+            distance: 32,
             priority: 2,
           })
         } else {
@@ -1788,8 +1792,8 @@ function skyline() {
     const r = rng(1994),
       floor = 256
 
-    // 1. Soft distant wooded winter hills (Antakalnis / Sapieginė / Šeškinė ridges)
-    g.fillStyle = 'rgba(26, 39, 57, 0.44)'
+    // 1. Soft distant wooded winter hills dissolving into #0b101b night mist
+    g.fillStyle = 'rgba(11, 16, 27, 0.56)'
     g.beginPath()
     g.moveTo(0, floor)
     for (let x = 0; x <= 4096; x += 32) {
@@ -1802,10 +1806,10 @@ function skyline() {
     g.closePath()
     g.fill()
 
-    // 2. Two misty depth bands of distant Soviet panel blocks softened into winter haze
+    // 2. Two misty depth bands of distant Soviet panel blocks softened into #0b101b night haze
     for (const [tone, low, high] of [
-      ['rgba(26, 39, 56, 0.42)', 20, 66],
-      ['rgba(22, 33, 49, 0.62)', 12, 46],
+      ['rgba(11, 16, 27, 0.52)', 20, 66],
+      ['rgba(10, 14, 24, 0.74)', 12, 46],
     ] as const) {
       g.fillStyle = tone
       for (let x = 0; x < 4096;) {
@@ -1823,20 +1827,27 @@ function skyline() {
       }
     }
 
-    // 3. Soft, mist-diffused distant warm city window specks (never sharp crisp dots)
-    for (let i = 0; i < 620; i++) {
+    // 3. Soft, mist-diffused distant city window specks (mostly dark, tungsten + TV blue + dim green)
+    for (let i = 0; i < 420; i++) {
       const wx = r() * 4096,
         wy = floor - 8 - r() ** 2.0 * 40
-      const rad = 2.5 + r() * 3.5
+      const rad = 2.2 + r() * 3.0
       const gr = g.createRadialGradient(wx, wy, 0.4, wx, wy, rad)
-      gr.addColorStop(0, r() < 0.82 ? 'rgba(244, 172, 92, 0.28)' : 'rgba(176, 198, 224, 0.18)')
-      gr.addColorStop(1, 'rgba(244, 172, 92, 0)')
+      const roll = r()
+      const tint =
+        roll < 0.66
+          ? 'rgba(255, 210, 138, 0.28)'
+          : roll < 0.86
+            ? 'rgba(122, 168, 255, 0.22)'
+            : 'rgba(184, 230, 200, 0.18)'
+      gr.addColorStop(0, tint)
+      gr.addColorStop(1, 'rgba(11, 16, 27, 0)')
       g.fillStyle = gr
       g.fillRect(wx - rad, wy - rad, rad * 2, rad * 2)
     }
 
-    // 4. Subtle distant Vilnius baroque church towers veiled in mist
-    g.fillStyle = 'rgba(22, 34, 50, 0.54)'
+    // 4. Subtle distant Vilnius baroque church towers veiled in night mist
+    g.fillStyle = 'rgba(11, 16, 27, 0.68)'
     for (const x of [1500, 1530, 2640, 3370, 3398, 420]) {
       g.fillRect(x, floor - 64, 13, 64)
       g.beginPath()
@@ -1848,7 +1859,7 @@ function skyline() {
 
     // 5. Distant Vilnius TV tower in Karoliniškės haze with softly diffused red aviation beacons
     const x = 2310
-    g.fillStyle = 'rgba(22, 34, 50, 0.56)'
+    g.fillStyle = 'rgba(11, 16, 27, 0.72)'
     g.beginPath()
     g.moveTo(x - 10, floor)
     g.lineTo(x - 3.2, floor - 96)
@@ -1870,11 +1881,11 @@ function skyline() {
       g.fillRect(x - 8, floor - y - 8, 16, 16)
     }
 
-    // 6. Soft vertical mist-veil wash along the lower horizon so the silhouette merges invisibly into FogExp2
+    // 6. Soft vertical mist-veil wash matching #0b101b FogExp2
     const veil = g.createLinearGradient(0, floor - 72, 0, floor)
-    veil.addColorStop(0, 'rgba(35, 51, 72, 0)')
-    veil.addColorStop(0.65, 'rgba(35, 51, 72, 0.36)')
-    veil.addColorStop(1, 'rgba(35, 51, 72, 0.72)')
+    veil.addColorStop(0, 'rgba(11, 16, 27, 0)')
+    veil.addColorStop(0.65, 'rgba(11, 16, 27, 0.45)')
+    veil.addColorStop(1, 'rgba(11, 16, 27, 0.86)')
     g.globalCompositeOperation = 'source-atop'
     g.fillStyle = veil
     g.fillRect(0, floor - 72, 4096, 72)
@@ -1903,14 +1914,14 @@ export class City {
   chunks = new Map<string, T.Group>()
   // The closest two slots can cast shadows. Other windows use the shared glow and spill maps.
   lamps = Array.from({ length: 7 }, (_, idx) => {
-    const l = new T.PointLight(0xff9a3c, 0, 28, 2)
+    const l = new T.PointLight(0xff9838, 0, 32, 2)
     if (idx < 2) {
       l.shadow.autoUpdate = false
       l.shadow.needsUpdate = true
       l.castShadow = true
       l.shadow.mapSize.set(512, 512)
       l.shadow.camera.near = 0.6
-      l.shadow.camera.far = 28
+      l.shadow.camera.far = 32
       l.shadow.bias = -0.002
     }
     return l

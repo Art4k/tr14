@@ -81,7 +81,32 @@ export function road() {
   const field = noise(w, h, r)
   const dirtField = noise(w, h, rng(817))
   const fineSnow = noise(w, h, rng(929))
+  // Procedural puddle/dew noise field for damp Baltic evening asphalt reflections (roughness 0.15 in shallow puddles)
+  const puddleField = noise(w, h, rng(541))
+  const crackField = new Float32Array(w * h)
   const surface = new Uint8ClampedArray(w * h * 4)
+
+  // Rasterize procedural asphalt cracks into crackField so normal mapping carves crisp worn crevices
+  const crackRng = rng(733)
+  for (let c = 0; c < 48; c++) {
+    let cx = 48 + crackRng() * (w - 96)
+    let cy = crackRng() * h
+    for (let seg = 0; seg < 9; seg++) {
+      const nx = cx + (crackRng() - 0.5) * 58
+      const ny = cy + (crackRng() - 0.18) * 44
+      const steps = 48
+      for (let st = 0; st <= steps; st++) {
+        const px = Math.floor(cx + (nx - cx) * (st / steps))
+        const py = (((Math.floor(cy + (ny - cy) * (st / steps))) % h) + h) % h
+        if (px >= 1 && px < w - 1) {
+          crackField[py * w + px] = 1.0
+          if (px + 1 < w) crackField[py * w + px + 1] = Math.max(crackField[py * w + px + 1], 0.65)
+        }
+      }
+      cx = nx
+      cy = ny
+    }
+  }
 
   // Procedural baked potholes sitting right inside the carved tire ruts
   const potholes = Array.from({ length: 10 }, (_, idx) => {
@@ -192,28 +217,42 @@ export function road() {
           patch + grain > -0.18 &&
           !inPatch
 
-        // Base coarse damp asphalt underneath (dark charcoal grey, NOT black glass)
-        const asphaltV = 55 - inPatch * 8 + patch * 32 + grain * 32 + (stripe ? 76 : 0)
-        // Packed snowy surface (bright frosty winter white-blue with subtle lumpy shadow grain)
-        const snowV = 194 + snowGrain * 42 + patch * 28 + grain * 18
+        // Shallow Baltic evening dew / meltwater puddles pooled in wheel ruts, potholes & low noise basins
+        const puddleMask = T.MathUtils.smoothstep(
+          puddleField[i] * 0.72 + groove * 0.45 + potDepth * 0.9 - snowPack * 0.88,
+          0.56,
+          0.78,
+        )
+
+        // Base coarse damp asphalt underneath (dark charcoal grey)
+        const asphaltV = 50 - inPatch * 8 + patch * 28 + grain * 26 + (stripe ? 72 : 0)
+        // Packed snowy surface (slightly cooler night-toned frost white-blue)
+        const snowV = 186 + snowGrain * 40 + patch * 26 + grain * 18
 
         let rr = asphaltV * (1 - snowPack) + (snowV - 6) * snowPack
         let gg = (asphaltV + 2) * (1 - snowPack) + (snowV + 1) * snowPack
         let bb = (asphaltV + 6) * (1 - snowPack) + (snowV + 12) * snowPack
 
-        // Blend realistic muddy brown-grey winter slush & sand/salt grit along rut lips and curbs!
+        // Blend realistic muddy brown-grey winter slush & sand/salt grit along rut lips and curbs
         if (dirt > 0.02) {
           const dMix = dirt * (0.38 + 0.36 * snowPack)
-          rr = rr * (1 - dMix) + 86 * dMix
-          gg = gg * (1 - dMix) + 78 * dMix
-          bb = bb * (1 - dMix) + 70 * dMix
+          rr = rr * (1 - dMix) + 82 * dMix
+          gg = gg * (1 - dMix) + 74 * dMix
+          bb = bb * (1 - dMix) + 66 * dMix
+        }
+        // Dampen & darken shallow puddle asphalt so wet puddles read richly against matte dry asphalt
+        if (puddleMask > 0.01) {
+          const darken = 1.0 - 0.36 * puddleMask
+          rr *= darken
+          gg *= darken
+          bb *= darken
         }
         // Damp dark slush/water inside potholes
         if (potDepth > 0.01) {
           const pMix = Math.min(1, potDepth * 1.3)
-          rr = rr * (1 - pMix) + 28 * pMix
-          gg = gg * (1 - pMix) + 32 * pMix
-          bb = bb * (1 - pMix) + 38 * pMix
+          rr = rr * (1 - pMix) + 22 * pMix
+          gg = gg * (1 - pMix) + 26 * pMix
+          bb = bb * (1 - pMix) + 32 * pMix
         }
 
         img.data[i * 4] = Math.max(0, Math.min(255, rr))
@@ -221,25 +260,32 @@ export function road() {
         img.data[i * 4 + 2] = Math.max(0, Math.min(255, bb))
         img.data[i * 4 + 3] = 255
 
-        // ULTRA-REALISTIC MATTE WINTER ROAD ROUGHNESS (no glossy mirror sheen!):
-        // Packed snow: 0.90..0.97, slush walls: 0.76..0.88, damp gritty asphalt inside carved ruts: 0.62..0.76
+        // Physical roughness map stored in normalMap.alpha:
+        // - Dry cracked asphalt: 0.75–0.90
+        // - Packed snow: 0.88–0.96
+        // - Shallow damp dew/meltwater puddles & potholes: 0.15–0.22 (reflects sodium lamps & windows!)
         let roughVal =
-          0.66 +
-          0.3 * snowPack +
-          0.12 * slushWall +
-          0.08 * dirt +
-          0.07 * patch +
-          0.05 * grain -
-          0.06 * groove
-        if (potDepth > 0.05) roughVal = Math.min(roughVal, 0.38 + (1 - potDepth) * 0.16)
+          0.78 +
+          0.11 * snowPack +
+          0.06 * slushWall +
+          0.04 * dirt +
+          0.08 * patch +
+          0.05 * grain
+        roughVal = Math.max(0.75, Math.min(0.96, roughVal))
+        roughVal = T.MathUtils.lerp(roughVal, 0.15, puddleMask)
+        if (potDepth > 0.05) roughVal = Math.min(roughVal, 0.15 + (1 - potDepth) * 0.12)
 
-        // Deep normal-map slopes for carved groove walls + lumpy snow grain + tire tread ripples!
+        // Normal-map slopes for carved groove walls, lumpy snow grain, tire ripples & asphalt crack crevices
+        const crackSlopeX =
+          (crackField[y * w + ((x + 1) % w)] - crackField[y * w + ((x - 1 + w) % w)]) * 54 * (1 - snowPack * 0.75)
+        const crackSlopeY =
+          (crackField[((y + 1) % h) * w + x] - crackField[((y - 1 + h) % h) * w + x]) * 54 * (1 - snowPack * 0.75)
         const treadRipple = groove * Math.sin(y * 0.9 + x * 0.08) * 18
         const snowSlopeX =
-          (field[y * w + ((x + 3) % w)] - field[y * w + ((x - 3 + w) % w)]) * (75 + 110 * snowPack)
+          (field[y * w + ((x + 3) % w)] - field[y * w + ((x - 3 + w) % w)]) * (78 + 108 * snowPack)
         const snowSlopeY =
-          (field[((y + 3) % h) * w + x] - field[((y - 3 + h) % h) * w + x]) * (75 + 110 * snowPack)
-        // Lateral groove-wall normal slope so tire grooves visually carve deep shadows!
+          (field[((y + 3) % h) * w + x] - field[((y - 3 + h) % h) * w + x]) * (78 + 108 * snowPack)
+        // Lateral groove-wall normal slope so tire grooves visually carve deep shadows
         const gSlopeX =
           ((-2 * (dx - (0.64 + sway))) / 0.115) * gR1 +
           ((-2 * (dx - (2.06 + sway))) / 0.135) * gR2 +
@@ -248,10 +294,10 @@ export function road() {
 
         surface.set(
           [
-            Math.max(0, Math.min(255, 128 + snowSlopeX + gSlopeX * 18 + grain * 24 + potRimX)),
-            Math.max(0, Math.min(255, 128 + snowSlopeY + treadRipple + (r() - 0.5) * 28 + potRimY)),
+            Math.max(0, Math.min(255, 128 + snowSlopeX + gSlopeX * 18 + crackSlopeX + grain * 24 + potRimX)),
+            Math.max(0, Math.min(255, 128 + snowSlopeY + treadRipple + crackSlopeY + (r() - 0.5) * 28 + potRimY)),
             240,
-            Math.max(58, Math.min(248, 255 * roughVal)),
+            Math.max(38, Math.min(248, Math.round(255 * roughVal))),
           ],
           i * 4,
         )
@@ -299,9 +345,10 @@ export function road() {
   const mat = new T.MeshStandardMaterial({
     map,
     normalMap,
-    normalScale: new T.Vector2(1.06, 1.16),
-    roughness: 0.78,
-    metalness: 0.02,
+    normalScale: new T.Vector2(1.24, 1.34),
+    roughness: 1.0,
+    metalness: 0.03,
+    envMapIntensity: 1.45,
     vertexColors: true,
   })
   const target = new T.WebGLRenderTarget(640, 360)
@@ -337,13 +384,17 @@ export function road() {
           `
       if (reflectStreet && streetUv.w > 0.05) {
         vec2 screen = .5+.5*streetUv.xy/streetUv.w;
-        vec2 shake = (asphalt.xy-.5)*vec2(.12,.45);
+        // Dampen ripple distortion inside calm shallow puddles (0.15) so lamp reflections stretch cleanly.
+        vec2 shake = (asphalt.xy - 0.5) * mix(vec2(0.04, 0.16), vec2(0.14, 0.42), smoothstep(0.15, 0.42, asphalt.a));
         vec2 sampleUv = clamp(screen + shake, vec2(0.002), vec2(0.998));
         float edgeFade = smoothstep(0.0, 0.30, screen.y) * (1.-smoothstep(0.72,1.0,screen.y))
                        * smoothstep(0.0, 0.08, screen.x) * (1.-smoothstep(0.92,1.0,screen.x));
         float glancing = 1.-max(0.,dot(normal,normalize(vViewPosition)));
-        // Subtle damp-slush reflection ONLY inside dark bare tire grooves/puddles (0 on packed snow!)
-        float wet = (1.-smoothstep(.47,.73,asphalt.a)) * (.03+.25*glancing*glancing) * edgeFade;
+        // Only shallow puddles (roughness ~0.15..0.38) reflect streetlamps & windows;
+        // dry cracked asphalt (0.75..0.90) and packed snow (~0.92) stay matte.
+        float puddle = 1.0 - smoothstep(0.16, 0.44, asphalt.a);
+        float fresnel = 0.08 + 0.52 * pow(glancing, 2.2);
+        float wet = puddle * fresnel * edgeFade;
         vec3 reflection = texture2D(streetReflection,sampleUv).rgb;
         outgoingLight = mix(outgoingLight, reflection, wet);
       }
