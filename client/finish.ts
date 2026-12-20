@@ -11,6 +11,9 @@ export function finish(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Came
     samples: activeSamples,
     type: T.UnsignedByteType,
   })
+  // Store dark scene colours in sRGB8. Eight linear bits quantize night
+  // shadows into black patches before exposure and tone mapping.
+  target.texture.colorSpace = T.SRGBColorSpace
   const bloomA = new T.WebGLRenderTarget(1, 1, {
     type: T.UnsignedByteType,
     depthBuffer: false,
@@ -77,20 +80,24 @@ export function finish(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Came
   const composite = new T.ShaderMaterial({
     depthTest: false,
     depthWrite: false,
-    uniforms: { frame: { value: target.texture }, bloom: { value: bloomB.texture } },
+    uniforms: {
+      frame: { value: target.texture },
+      bloom: { value: bloomB.texture },
+      useBloom: { value: true },
+    },
     vertexShader: vert,
     fragmentShader: `
       uniform sampler2D frame;
       uniform sampler2D bloom;
+      uniform bool useBloom;
       varying vec2 coord;
       void main() {
         vec3 c = max(texture2D(frame, coord).rgb, vec3(0.0));
-        vec3 b = max(texture2D(bloom, coord).rgb, vec3(0.0));
-        c += b * 0.44;
+        if (useBloom) c += max(texture2D(bloom, coord).rgb, vec3(0.0)) * 0.37;
         float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c = max(mix(vec3(luma), c, 1.08), vec3(0.0));
+        c = max(mix(vec3(luma), c, 0.98), vec3(0.0));
         vec2 q = coord - 0.5;
-        c *= 1.0 - 0.42 * dot(q, q);
+        c *= 1.0 - 0.31 * dot(q, q);
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -103,22 +110,16 @@ export function finish(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Came
   const quadOut = new FullScreenQuad(composite)
 
   return (menu = false) => {
-    if (pref.quality < (menu ? 1 : 1)) {
-      if (target.width > 1) {
-        target.setSize(1, 1)
-        bloomA.setSize(1, 1)
-        bloomB.setSize(1, 1)
-      }
-      renderer.setRenderTarget(null)
-      renderer.render(scene, camera)
-      return
-    }
+    // Rendering straight to the canvas on Low would compile a second
+    // tone-mapped shader for every material. Share the output pass instead.
+    const useBloom = pref.quality > 0
+    composite.uniforms.useBloom.value = useBloom
     renderer.getDrawingBufferSize(size)
     const w = Math.max(2, Math.floor(size.x))
     const h = Math.max(2, Math.floor(size.y))
     const bw = Math.max(2, Math.floor(w / 4))
     const bh = Math.max(2, Math.floor(h / 4))
-    const wantSamples = pref.quality === 3 ? 4 : 2
+    const wantSamples = !useBloom || (pref.quality === 1 && !menu) ? 0 : pref.quality === 3 ? 4 : 2
 
     // Recreate MSAA target cleanly if sample count changes (never mutate samples on an allocated FBO)
     if (wantSamples !== activeSamples) {
@@ -128,6 +129,7 @@ export function finish(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Came
         samples: activeSamples,
         type: T.UnsignedByteType,
       })
+      target.texture.colorSpace = T.SRGBColorSpace
       blurH.uniforms.frame.value = target.texture
       composite.uniforms.frame.value = target.texture
       bloomA.setSize(bw, bh)
@@ -145,10 +147,12 @@ export function finish(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Came
     renderer.info.reset()
     renderer.setRenderTarget(target)
     renderer.render(scene, camera)
-    renderer.setRenderTarget(bloomA)
-    quadH.render(renderer)
-    renderer.setRenderTarget(bloomB)
-    quadV.render(renderer)
+    if (useBloom) {
+      renderer.setRenderTarget(bloomA)
+      quadH.render(renderer)
+      renderer.setRenderTarget(bloomB)
+      quadV.render(renderer)
+    }
     renderer.setRenderTarget(null)
     quadOut.render(renderer)
     renderer.info.autoReset = true

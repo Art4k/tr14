@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { frostGlass } from './transit.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 
@@ -29,6 +30,10 @@ function tuneTexture(tex: T.Texture | null | undefined, wrap = false) {
 function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null }): T.Material {
   if (!(raw instanceof T.MeshStandardMaterial)) return raw
   const name = raw.name
+  if (name === 'StopGlass') {
+    raw.dispose()
+    return frostGlass()
+  }
   const repeat = name === 'PanelConcrete' || name.endsWith('Snow') || name === 'PanelWindows'
   tuneTexture(raw.map, repeat)
   tuneTexture(raw.roughnessMap, repeat)
@@ -97,7 +102,7 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
       name,
       color: raw.color.clone(),
       map: raw.map,
-      alphaTest: name === 'SpruceMat' ? 0.36 : 0.30,
+      alphaTest: name === 'SpruceMat' ? 0.36 : 0.3,
       side: T.DoubleSide,
     })
     raw.roughnessMap?.dispose()
@@ -107,7 +112,7 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
   }
 
   if (name === 'PanelConcrete' || name === 'PanelStairwell' || name === 'PanelNumbers') {
-    raw.roughness = 0.90
+    raw.roughness = 0.9
     raw.metalness = 0.0
     raw.normalScale.set(1.25, 1.25)
     raw.side = T.FrontSide
@@ -184,7 +189,7 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
     raw.side = T.FrontSide
   } else if (name === 'RoadPotholeRimMat') {
     raw.color.setHex(0x4b4e54)
-    raw.roughness = 0.90
+    raw.roughness = 0.9
     raw.metalness = 0.0
     raw.polygonOffset = true
     raw.polygonOffsetFactor = -1
@@ -215,6 +220,7 @@ export function loadWorldAssets(): Promise<WorldAssets> {
       '/assets/foliage.glb',
       '/assets/urban_props.glb',
       '/assets/curbs_courtyard.glb',
+      '/assets/winter_stop.glb',
     ]
 
     const loaded = await Promise.all(packs.map((url) => loader.loadAsync(url)))
@@ -247,6 +253,7 @@ export function loadWorldAssets(): Promise<WorldAssets> {
         const tintable =
           mat.name === 'CarPaint' || suffix === 'Concrete' || mat.name === 'CurbConcreteMat'
         const castsShadow =
+          suffix !== 'Glass' &&
           suffix !== 'Canopy' &&
           suffix !== 'Twigs' &&
           !key.startsWith('RoadPothole') &&

@@ -1,6 +1,10 @@
 import * as T from 'three'
 import { V, canvas, plane, sign, rng, fade } from './art.ts'
 import { road, roadSnowProfile } from './road.ts'
+import { station, shutter } from './stops.ts'
+import { workshopGlass, depotSign } from './transit.ts'
+import { air, veil } from './haze.ts'
+import { riverSurface, current, spacing } from './neris.ts'
 import {
   courtyardWalkMat,
   flat,
@@ -43,13 +47,14 @@ export function glow(
       fog: false,
     }),
   )
+  s.userData.halo = intensity
   s.position.set(x, y, z)
   s.scale.setScalar(r)
   parent.add(s)
   return s
 }
 
-type LightSpot = {
+export type LightSpot = {
   x: number
   y: number
   z: number
@@ -59,6 +64,11 @@ type LightSpot = {
   priority: number
 }
 
+const signalDisc = new T.CylinderGeometry(0.5, 0.5, 1, 20).rotateX(Math.PI / 2)
+const signalHood = new T.CylinderGeometry(0.5, 0.5, 1, 20, 1, true, -Math.PI / 2, Math.PI).rotateX(
+  -Math.PI / 2,
+)
+const visor = new T.MeshStandardMaterial({ roughness: 0.72, side: T.DoubleSide })
 const cube = new T.BoxGeometry(),
   cylinder = new T.CylinderGeometry(0.76, 1, 1, 6)
 const concrete = new T.MeshStandardMaterial({ roughness: 0.9, metalness: 0.0 }),
@@ -84,11 +94,17 @@ const curbVariants = [
   'CurbSunken',
 ]
 
-class Batch {
+export class Batch {
   group = new T.Group()
   batches = new Map<
     string,
-    { geo: T.BufferGeometry; mat: T.Material; matrix: T.Matrix4[]; tint: T.Color[]; castsShadow: boolean }
+    {
+      geo: T.BufferGeometry
+      mat: T.Material
+      matrix: T.Matrix4[]
+      tint: T.Color[]
+      castsShadow: boolean
+    }
   >()
   add(
     g: T.BufferGeometry,
@@ -105,8 +121,7 @@ class Batch {
     castsShadow = false,
   ) {
     const k = g.uuid + ':' + m.uuid + ':' + (castsShadow ? '1' : '0')
-    if (!this.batches.has(k))
-      this.batches.set(k, { geo: g, mat: m, matrix: [], tint: [], castsShadow })
+    if (!this.batches.has(k)) this.batches.set(k, { geo: g, mat: m, matrix: [], tint: [], castsShadow })
     const b = this.batches.get(k)!
     b.matrix.push(
       new T.Matrix4().compose(
@@ -159,7 +174,20 @@ class Batch {
     a = 0,
     m: T.Material = concrete,
   ) {
-    this.add(cube, m, c, x, y, z, w, h, d, a, undefined, m === concrete && h > 0.25)
+    this.add(
+      cube,
+      m,
+      c,
+      x,
+      y,
+      z,
+      w,
+      h,
+      d,
+      a,
+      undefined,
+      m instanceof T.MeshStandardMaterial && !m.transparent && h > 0.25,
+    )
   }
   rod(c: number, a: T.Vector3, b: T.Vector3, r: number) {
     const p = a.clone().lerp(b, 0.5)
@@ -186,6 +214,7 @@ class Batch {
       })
       mesh.receiveShadow = mat.name !== 'TwigsMat'
       mesh.castShadow = castsShadow
+      if (mat === air) mesh.frustumCulled = false
       mesh.computeBoundingSphere()
       this.group.add(mesh)
     }
@@ -263,7 +292,7 @@ function panelBuilding(
       y: 3.15,
       z: lampPt.z,
       color: 0xff9a3c,
-      intensity: 68,
+      intensity: 42,
       distance: 16,
       priority: 1,
     })
@@ -271,7 +300,7 @@ function panelBuilding(
     // High-detail cast-iron & wood courtyard bench + trash bin + snow-blanketed hedges beside each entrance
     const benchPt = world(frame, -hw - 2.15, dz + 2.65)
     fine.asset(assets, 'CourtyardBenchDeluxe', benchPt.x, 0.09, benchPt.z, faceYaw)
-    const binPt = world(frame, -hw - 1.95, dz - 2.30)
+    const binPt = world(frame, -hw - 1.95, dz - 2.3)
     fine.asset(assets, 'TrashBin', binPt.x, 0.09, binPt.z, faceYaw)
     const hedgePt = world(frame, -hw - 3.55, dz + (dz > 0 ? 4.8 : -4.8))
     fine.asset(assets, 'SnowHedge', hedgePt.x, 0, hedgePt.z, faceYaw)
@@ -282,6 +311,19 @@ function panelBuilding(
     const cornerPt = world(frame, -hw - 1.1, sy * (len * 0.5 + 0.6))
     fine.asset(assets, 'SnowbankCorner', cornerPt.x, 0, cornerPt.z, faceYaw + sy * 0.4, 1.0, 0.9, 1.0)
   }
+
+  // Reserve the stop footprint even when the adjacent panel block is in
+  // another chunk. Its decorative bollards used to emerge inside the relay.
+  const padCentre = world(frame, -hw - 7.1, 0)
+  const overlaps = sites.some(
+    (st, i) =>
+      Math.abs(padCentre.z + st.s) < 21 &&
+      [0, 1].some((branch) => {
+        const location = site(i, branch)
+        return Math.abs(padCentre.x - location.x) < 9
+      }),
+  )
+  if (overlaps) return
 
   // Dedicated courtyard parking lot (slushy asphalt, concrete curbs, wheel stops, bollards, connecting walkway & courtyard lamp!)
   if (o.z < -18 && distFromRoad < 36) {
@@ -330,13 +372,7 @@ function panelBuilding(
 }
 
 // Place iconic "Lietuvos Spauda" or "Kebabai" roadside kiosk with warm glowing interior light & slush footprints!
-function placeKiosk(
-  B: Batch,
-  fine: Batch,
-  assets: WorldAssets,
-  o: Box,
-  lightSpots: LightSpot[],
-) {
+function placeKiosk(B: Batch, fine: Batch, assets: WorldAssets, o: Box, lightSpots: LightSpot[]) {
   const isKebab = o.style === 'kebabai'
   const faceYaw = o.yaw + (o.side < 0 ? Math.PI : 0)
   const frame = { x: o.x, z: o.z, yaw: faceYaw }
@@ -379,7 +415,7 @@ function placeKiosk(
     // Warm cozy glow from Lietuvos Spauda magazine windows & crimson fascia (keeps text & magazines crisp!)
     const winPt = world(frame, -o.w * 0.5 - 0.25, 0)
     glow(fine.group, winPt.x, 1.85, winPt.z, 3.4, 0xffb85c, 0.22)
-    glow(fine.group, winPt.x, 2.78, winPt.z, 2.8, 0xff6e48, 0.20)
+    glow(fine.group, winPt.x, 2.78, winPt.z, 2.8, 0xff6e48, 0.2)
     lightSpots.push({
       x: lightPt.x,
       y: 2.9,
@@ -396,116 +432,31 @@ function placeKiosk(
   fine.asset(assets, 'SnowbankCorner', driftPt.x, 0, driftPt.z, faceYaw + 0.5, 0.85, 0.8, 0.85)
 }
 
-function hut(B: Batch, i: number, branch: number) {
-  const { x, z } = site(i, branch)
-  const label = ['DISPEČERINĖ', 'TP • 04', 'VAISTINĖ', 'MAISTO PREKĖS', 'TP • 19', 'EVAKUACIJA'][i]
-  B.box(0x5b5c59, x, 0.021, z, 6.15, 0.064, 8.04)
-  for (let j = 0; j < 7; j++) {
-    B.box(0x323535, x, 0.057, z + j - 3, 6, 0.007, 0.013)
-    B.box(0x323535, x + j - 3, 0.057, z, 0.011, 0.007, 8)
+function depot(B: Batch, lights: LightSpot[]) {
+  const glass = workshopGlass()
+  const grain = rng(318)
+  const frame = 0x32383b
+  // The number plates sit on the door leaves. The main fascia clears the structural columns.
+  B.box(frame, 0, 7.23, 13.43, 15.46, 1.128, 0.237)
+  B.box(white, 0, 7.833, 13.413, 15.51, 0.094, 0.36)
+  for (const dx of [-11.4, 0, 11.4]) {
+    lights.push({
+      x: dx,
+      y: 5.74,
+      z: 12.42,
+      color: dx === 0 ? 0xffd49a : 0xffae59,
+      intensity: 58,
+      distance: 11,
+      priority: 1,
+    })
+    B.add(flat, spill, 0xffac55, dx, 0.05, 12.73, 6.65, 1, 7.3)
   }
-  for (const d of [-1, 1]) {
-    B.box(0x776a58, x + 2.42, 1.31, z + d * 2.559, 0.849, 2.62, 2.671)
-    for (let j = 0; j < 5; j++) {
-      B.box(0x322e27, x + 1.93, 0.389 + j * 0.484, z + d * 2.59, 0.204, 0.45, 2.351)
-      for (let k = 0; k < 4; k++)
-        B.box(
-          j % 2 === 0 ? 0x84603e : 0x556365,
-          x + 1.793,
-          0.284 + j * 0.484,
-          z + d * (1.73 + 0.54 * k),
-          0.281,
-          0.236,
-          0.458,
-        )
-    }
-    B.box(0x534a41, x, 2.54, z + d * 3.803, 5.96, 0.144, 0.123)
-    for (let j = 0; j < 3; j++)
-      B.box(0x282f30, x + 1.17 + j * 0.16, 1.429, z + d * 3.799, 0.084, 2.851, 0.092)
-    B.box(0x161f2b, x - 0.9, 1.575, z + d * 3.82, 2.928, 1.427, 0.118)
-  }
-  B.box(0x995135, x - 0.047, 2.078, z, 0.194, 0.069, 1.029, 0, electric)
-  B.box(0x1e2224, x - 0.102, 1.33, z, 0.117, 0.591, 1.027)
-  for (let j = 0; j < 11; j++) B.box(0x626461, x - 0.189, 1.171 + 0.033 * j, z, 0.037, 0.016, 0.831)
-  B.box(white, x, 3.54, z, 6.51, 0.35, 8.48)
-  B.box(iron, x, 3.33, z, 6.41, 0.138, 8.37)
-  B.box(0x786052, x + 3, 1.66, z, 0.25, 3.32, 8)
-  for (const d of [-1, 1]) {
-    B.box(0x786052, x, 1.66, z + d * 4, 6, 3.32, 0.22)
-    B.box(0x8e7560, x - 3, 1.66, z + d * 2.434, 0.21, 3.32, 3.133)
-    for (let j = 0; j < 6; j++)
-      B.box(0x3f4546, x - 3.131, 1.24 + j * 0.16, z + d * 2.44, 0.085, 0.12, 1.52)
-    B.box(iron, x - 3.11, 1.23, z + d * 0.85, 0.15, 2.46, 0.089)
-  }
-  B.box(0x8e7560, x - 3, 2.92, z, 0.23, 0.932, 1.76)
-  B.box(0x606666, x, 0.418, z + 1, 1.39, 0.836, 0.83)
-  B.box(0x393e3d, x + 0.61, 1.2, z, 1.234, 2.4, 1.168)
-  for (let j = 0; j < 5; j++)
-    B.box(
-      j % 2 ? 0x59ba8a : 0xdf9145,
-      x - 0.02,
-      1.8,
-      z - 0.38 + j * 0.17,
-      0.08,
-      0.113,
-      0.09,
-      0,
-      electric,
-    )
-  B.box(0xff9f4b, x - 2.94, 2.32, z, 0.428, 0.059, 0.746, 0, electric)
-  glow(B.group, x - 3.23, 2.35, z, 3.4, 0xff9a3c, 0.64)
-  plane(
-    B.group,
-    sign(label, '#252828', '#f2d8ab', 6),
-    x - 3.159,
-    2.859,
-    z,
-    3.69,
-    0.526,
-    -Math.PI / 2,
-    0.74,
-  )
-  plane(
-    B.group,
-    sign(
-      ['Raktas • 03.17', 'LINIJA 02', 'IEŠKOME ONOS', 'GRĮŠIU RYTE', 'TILTAS', 'VILNIUS'][i],
-      '#e7d9bb',
-      '#292525',
-      5,
-    ),
-    x - 0.88,
-    1.643,
-    z - 3.737,
-    2.8,
-    0.51,
-  )
-  if (!i) return
-  // Illuminated bus stop shelter with glowing ad frame (Ref Image 9!)
-  B.box(iron, x - 5.01, 2.38, z + 7, 2.245, 0.164, 4.76)
-  B.box(white, x - 5.01, 2.529, z + 7, 2.37, 0.173, 4.84)
-  for (const j of [-2, 2]) B.box(iron, x - 4.19, 1.195, z + 7 + j, 0.089, 2.39, 0.089)
-  B.box(0x624938, x - 4.624, 0.553, z + 7, 0.574, 0.095, 3.67)
-  B.box(0x35587d, x - 5.41, 2.867, z + 5, 0.11, 0.785, 0.695)
-  plane(
-    B.group,
-    sign('2   ' + sites[i].label, '#26466b', '#ffffff', 6),
-    x - 6.15,
-    2.388,
-    z + 7,
-    3.382,
-    0.53,
-    -Math.PI / 2,
-    0.68,
-  )
-}
-
-function depot(B: Batch) {
   B.box(0x675349, 0, 4.2, 22, 55, 8.4, 16)
   B.box(white, 0, 8.52, 22, 56, 0.3, 16.7)
   for (let i = -4; i <= 4; i++) {
     const x = i * 5.7
     B.box(0x292c30, x, 3, 13.97, 5.27, 6.11, 0.42)
-    B.box(0x344748, x, 2.977, 13.89, 4.978, 5.957, 0.27)
+    B.box(i % 3 === 0 ? 0x587478 : 0x67726e, x, 2.977, 13.881, 4.978, 5.957, 0.27, 0, shutter)
     for (const d of [-1, 1]) {
       B.box(0x726456, x + 2.56 * d, 3.98, 13.71, 0.123, 7.99, 0.18)
       B.box(iron, x + d * 2.444, 3.005, 13.669, 0.091, 6.01, 0.16)
@@ -520,32 +471,49 @@ function depot(B: Batch) {
     B.box(0x766f64, x - 0.161, 1.163, 13.58, 0.247, 0.057, 0.089)
     for (let j = 0; j < 28; j++) B.box(0x2d3f41, x, 0.19 + j * 0.204, 13.743, 4.92, 0.025, 0.034)
     for (let j = 0; j < 7; j++) B.box(0x25282c, x, 0.35 + j * 0.85, 13.73, 4.982, 0.042, 0.061)
-    for (let j = -2; j <= 2; j++)
-      B.box(
-        i === 2 || i === -2 ? 0x96673f : 0x151f2c,
-        x + j * 0.906,
-        4.43,
-        13.68,
-        0.784,
-        0.708,
-        0.07,
-        0,
-        electric,
-      )
+    B.box(frame, x, 4.43, 13.686, 4.684, 0.924, 0.157)
+    B.box(
+      Math.abs(i) === 2 || i === 0 ? 0xf1c995 : 0x334363,
+      x,
+      4.43,
+      13.598,
+      4.578,
+      0.812,
+      0.025,
+      0,
+      glass,
+    )
+    B.box(white, x, 3.98, 13.591, 4.65, 0.074, 0.137)
+    B.box(frame, x, 4.43, 13.55, 0.085, 0.944, 0.099)
+    for (let j = 0; j < 14; j++) {
+      const px = x - 2.27 + grain() * 4.54
+      B.rod(0xb9cbd9, new V(px, 6.36, 13.25), new V(px, 6.323 - grain() ** 3 * 0.25, 13.25), 0.014)
+    }
+    for (const d of [-1, 1]) {
+      B.box(frame, x + d * 2.35, 2.51, 13.61, 0.156, 4.96, 0.156)
+      for (const y of [0.57, 2.21, 3.71, 5.46])
+        B.box(0x414044, x + d * 2.2, y, 13.591, 0.407, 0.114, 0.13)
+    }
+    plane(
+      B.group,
+      sign('0' + (i + 5), '#24312f', '#eee2cc', 1.45),
+      x - 1.42,
+      2.928,
+      13.532,
+      1.205,
+      0.87,
+      Math.PI,
+      0.48,
+    )
+    if (i === 1 || i === -2) {
+      B.box(frame, x + 1.15, 1.197, 13.599, 1.387, 2.413, 0.156)
+      B.box(0x748786, x + 1.15, 1.144, 13.499, 1.23, 2.266, 0.057, 0, shutter)
+      B.box(iron, x + 0.762, 1.126, 13.418, 0.245, 0.068, 0.115)
+    }
     B.box(0xffbb79, x, 6.139, 13.53, 1.077, 0.104, 0.34, 0, electric)
     glow(B.group, x, 6.139, 13.36, 5.8, 0xff9542, 0.53)
   }
-  plane(
-    B.group,
-    sign('VILNIAUS  TROLEIBUSŲ  PARKAS', '#362c29', '#e1d4bf', 15),
-    0,
-    7.236,
-    13.65,
-    14.8,
-    0.88,
-    Math.PI,
-    0.41,
-  )
+  plane(B.group, depotSign, 0, 7.236, 13.3, 15.18, 1.01, Math.PI, 0.41)
 }
 
 // Boxes placed in the frame of a point on the ground.
@@ -575,11 +543,30 @@ function details(B: Batch, assets: WorldAssets, s: number, b: number) {
 
   if (bridge) {
     for (const d of [-1, 1]) {
-      for (let j = 0; j < 16; j++) prop(0x235044, 6.8 * d, 0.73, -j * 2, 0.124, 1.44, 0.162)
-      for (const y of [0.42, 0.74, 1.04, 1.45]) prop(0x264f46, 6.8 * d, y, -15, 0.171, 0.09, 32)
-      prop(white, 6.8 * d, 1.534, -15, 0.194, 0.103, 32)
-    }
-    for (const d of [-1, 1]) {
+      const railX = 6.8 * d
+      for (let j = 0; j < 16; j++) {
+        const dz = -j * 2
+        prop(0x214a40, railX, 0.835, dz, 0.124, 1.36, 0.162)
+        prop(0x467762, railX, 0.367, dz, 0.206, 0.396, 0.251)
+        // Diamond lattice in the original railing envelope.
+        const diamond = [
+          [0, 0.82],
+          [-1, 1.29],
+          [-2, 0.82],
+          [-1, 0.35],
+          [0, 0.82],
+        ]
+        for (let k = 1; k < diamond.length; k++) {
+          const point = (n: number) => {
+            const pt = world(frame, railX, dz + diamond[n][0])
+            return new V(pt.x, diamond[n][1], pt.z)
+          }
+          B.rod(0x335c52, point(k - 1), point(k), 0.034)
+        }
+        prop(0x345f53, railX, 0.84, dz - 1, 0.073, 0.96, 0.073)
+      }
+      for (const y of [0.29, 1.34, 1.45]) prop(0x264f46, railX, y, -16, 0.17, 0.088, 32.06)
+      prop(white, railX, 1.534, -16, 0.189, 0.089, 32.06)
       for (const [from, dz] of [
         [river[0], 1],
         [river[1] - 32, -31],
@@ -593,12 +580,61 @@ function details(B: Batch, assets: WorldAssets, s: number, b: number) {
           prop(white, 7.8 * d, 2.88, dz, 1.9, 0.14, 1.9)
         }
       for (const dz of [-8, -24]) {
-        prop(0x1f3a33, 6.8 * d, 2.5, dz, 0.12, 2.2, 0.12)
-        prop(0xffd9a0, 6.8 * d, 3.75, dz, 0.3, 0.42, 0.3, electric)
-        prop(0x1f3a33, 6.8 * d, 4.02, dz, 0.42, 0.12, 0.42)
+        const lamppost = world(frame, railX, dz)
+        const cast = 0x203d38
+        prop(cast, railX, 2.4, dz, 0.146, 2.24, 0.146)
+        prop(cast, railX, 1.09, dz, 0.312, 1.932, 0.312)
+        for (const y of [1.78, 1.94, 3.38, 4.11]) prop(cast, railX, y, dz, 0.466, 0.103, 0.466)
+        prop(0xffdfac, railX, 3.75, dz, 0.345, 0.659, 0.345, electric)
+        for (const ix of [-0.178, 0.178])
+          for (const iz of [-0.178, 0.178]) prop(cast, railX + ix, 3.75, dz + iz, 0.035, 0.68, 0.035)
+        prop(white, railX, 4.195, dz, 0.486, 0.082, 0.486)
+        prop(cast, railX, 4.28, dz, 0.128, 0.16, 0.128)
+        glow(B.group, lamppost.x, 3.75, lamppost.z, 4.88, 0xffac55, 0.77)
+        prop(0xffbc68, 5.79 * d, 0.226, dz, 2.66, 1, 7.13, spill, flat)
+        if (s === river[0] && dz === -8) {
+          const plate = world(frame, railX, dz + 0.29)
+          plane(
+            B.group,
+            sign('NERIS', '#173656', '#e9eee2', 3.4),
+            plate.x,
+            2.813,
+            plate.z,
+            1.57,
+            0.458,
+            a,
+            0.59,
+          )
+        }
       }
       prop(0x77756f, 4.2 * d, -3.1, -15, 5, 3.4, 2.6)
       prop(white, 4.2 * d, -4.2, -15, 5.8, 0.3, 3.4)
+    }
+    // Low promenade lights along both banks, reflected across open stretches of water.
+    if (s === river[0] || s === river[1] - 32) {
+      const bz = s === river[0] ? -river[0] - 2 : -river[1] + 2
+      const bx = Math.round(line(-bz) / spacing) * spacing
+      for (let k = -7; k <= 7; k++) {
+        const xx = bx + k * spacing
+        if (Math.abs(xx - line(-bz)) < 11) continue
+        B.box(0x2a373f, xx, 1.59, bz, 0.104, 3.32, 0.104)
+        B.box(0xffcb76, xx, 3.27, bz, 0.34, 0.48, 0.34, 0, electric)
+        B.box(white, xx, 3.57, bz, 0.42, 0.122, 0.42)
+        B.add(flat, spill, 0xffbc68, xx, 0.065, bz, 8.85, 1, 4.78)
+        glow(B.group, xx, 3.27, bz, 4.81, 0xff9f58, 0.93)
+        if (Math.abs(k) <= 4)
+          B.asset(
+            assets,
+            'BirchTree',
+            xx + 4,
+            0,
+            bz + (s === river[0] ? 2 : -2),
+            k * 0.54,
+            0.76,
+            0.76,
+            0.76,
+          )
+      }
     }
     return
   }
@@ -617,6 +653,7 @@ function details(B: Batch, assets: WorldAssets, s: number, b: number) {
       const mh = world(frame, mLane, mDz)
       const my = roadSnowProfile(mLane, s - mDz).y + 0.004
       B.asset(assets, 'ManholeCover', mh.x, my, mh.z, a + r() * 3.14)
+      if (mDz === -23 && index % 4 === 1) B.add(veil, air, 0xaec1cc, mh.x, my + 1.23, mh.z, 3.8, 2.5, 1)
     }
     // Curb-side storm drain grates every 16 m + dirty frozen wheel-arch slush chunks along the curbs
     for (const d of [-1, 1]) {
@@ -688,17 +725,25 @@ function details(B: Batch, assets: WorldAssets, s: number, b: number) {
       const postX = d * (curb + 0.65)
       prop(iron, postX, post / 2, back + 2, 0.119, post, 0.113)
       prop(0x101419, postX, 3.535, back + 2, 0.421, 1.25, 0.375)
-      for (let j = 0; j < 3; j++)
+      const led = world(frame, postX, back + 2.291)
+      for (let j = 0; j < 3; j++) {
+        const y = 3.903 - j * 0.362
+        prop(0x252326, postX, y, back + 2.194, 0.343, 0.343, 0.093, concrete, signalDisc)
         prop(
-          j === 1 ? 0xdd8a34 : 0x1e1a1b,
+          j === 1 ? 0xffb42e : 0x352627,
           postX,
-          3.903 - j * 0.362,
-          back + 2.201,
-          0.267,
-          0.273,
-          0.058,
+          y,
+          back + 2.25,
+          0.285,
+          0.285,
+          0.026,
           j === 1 ? electric : concrete,
+          signalDisc,
         )
+        prop(0x161b1f, postX, y, back + 2.316, 0.337, 0.337, 0.189, visor, signalHood)
+      }
+      glow(B.group, led.x, 3.541, led.z, 1.7, 0xff9621, 0.47)
+      prop(white, postX, 4.174, back + 2.0, 0.459, 0.084, 0.422)
       // Blue Lithuanian Pedestrian Crossing road sign beside every crosswalk (Ref Image 9!)
       const csPt = world(frame, d * (curb + 1.25), back + 3.2)
       B.asset(assets, 'SignCrosswalk', csPt.x, 0.16, csPt.z, a)
@@ -711,12 +756,15 @@ function details(B: Batch, assets: WorldAssets, s: number, b: number) {
       'Upės g.',
       'Saulėtekio al.',
     ]
+    // Anchor the enamel street plate to the actual high signal post, including on curves.
+    const plate = world(frame, -(curb + 0.65), back + 2.128)
+    prop(iron, -(curb + 0.65), 6.287, back + 2.06, 3.44, 0.604, 0.102)
     plane(
       B.group,
       sign(streets[Math.min(5, Math.floor(s / 400))], '#234265', '#f1f0df', 6),
-      x - 4.7,
+      plate.x,
       6.3,
-      z + back + 2,
+      plate.z,
       3.36,
       0.536,
       a,
@@ -742,7 +790,7 @@ const paving = new T.MeshStandardMaterial({
   normalMap: trinkelesNormalMap,
   normalScale: new T.Vector2(1.35, 1.35),
   roughnessMap: trinkelesRoughMap,
-  roughness: 0.90,
+  roughness: 0.9,
   metalness: 0.0,
 })
 const plazaTrinkMap = trinkelesMap.clone()
@@ -759,32 +807,9 @@ const plazaPaving = new T.MeshStandardMaterial({
   normalMap: plazaTrinkNormal,
   normalScale: new T.Vector2(1.2, 1.2),
   roughnessMap: plazaTrinkRough,
-  roughness: 0.90,
+  roughness: 0.9,
   metalness: 0.0,
 })
-
-// Ice floes on dark river water.
-const ice = canvas(1024, 512, (g) => {
-  const r = rng(31)
-  g.fillStyle = '#101c27'
-  g.fillRect(0, 0, 1024, 512)
-  for (let i = 0; i < 330; i++) {
-    const x = r() * 1024,
-      y = r() * 512,
-      size = 6 + r() ** 3 * 62,
-      v = 96 + r() * 84
-    g.fillStyle = 'rgb(' + v * 0.86 + ',' + v * 0.95 + ',' + v + ')'
-    g.beginPath()
-    for (let k = 0; k < 8; k++) {
-      const q = size * (0.62 + r() * 0.4),
-        a = (k * Math.PI) / 4
-      g.lineTo(x + q * 1.5 * Math.cos(a), y + q * Math.sin(a))
-    }
-    g.fill()
-  }
-})
-ice.wrapS = ice.wrapT = T.RepeatWrapping
-ice.repeat.set(9, 1)
 
 // Place individual non-identical 1.0 m precast concrete curb stones (intact, worn, chipped, broken, sunken)
 // separating the narrowed snow-rutted road (dx = ±3.20 m) cleanly from the concrete-slab sidewalk!
@@ -805,7 +830,7 @@ function placeCurbStones(B: Batch, assets: WorldAssets, start: number, b: number
       const wx = cx + d * (curb + 0.09)
       if (other(sMid, wx)) continue
       // Deterministic per-stone variety so consecutive curb blocks are never identical!
-      const hVal = Math.abs(Math.imul(s * 73856093 ^ (d * 19349663) ^ (b * 83492791), 0x5bd1e995))
+      const hVal = Math.abs(Math.imul((s * 73856093) ^ (d * 19349663) ^ (b * 83492791), 0x5bd1e995))
       const variant = curbVariants[hVal % curbVariants.length]
       const tint = curbTints[(hVal >>> 7) % curbTints.length]
       const yJitter = (((hVal >>> 13) & 31) / 31 - 0.5) * 0.012
@@ -823,8 +848,8 @@ function buildSnowRoad(start: number, b: number) {
   const stepS = 0.8
   const nS = 80 // 64 m / 0.8 m for crisp sculpted wheel ruts & zero straight faceting!
   const fracCols = [
-    -1.0, -0.89, -0.78, -0.66, -0.54, -0.40, -0.25, -0.11, 0.0, 0.11, 0.25, 0.40, 0.54, 0.66, 0.78,
-    0.89, 1.0,
+    -1.0, -0.89, -0.78, -0.66, -0.54, -0.4, -0.25, -0.11, 0.0, 0.11, 0.25, 0.4, 0.54, 0.66, 0.78, 0.89,
+    1.0,
   ]
   const nX = fracCols.length
 
@@ -833,7 +858,7 @@ function buildSnowRoad(start: number, b: number) {
     col: number[] = [],
     inds: number[] = []
 
-  const cRut = new T.Color(0xa2a9b2)
+  const cRut = new T.Color(0xb1b5b8)
   const cSlush = new T.Color(0xc5c1bc)
   const cSnow = new T.Color(0xf4f8fc)
   const tmp = new T.Color()
@@ -849,7 +874,11 @@ function buildSnowRoad(start: number, b: number) {
       const dx = f * halfW
       const prof = roadSnowProfile(dx, s)
       at.push(cx + dx, prof.y - b * 0.002, -s)
-      uv.push(0.5 + 0.5 * f, (s - start) / 16)
+      // Break up the 16 m print over long, straight roads with continuous
+      // lateral drift and staggered stretches of compressed slush.
+      const offset =
+        (1 - f * f) * (0.022 * Math.sin(s * 0.19 + 2 * f) + 0.018 * Math.cos(s * 0.46 - 3 * f))
+      uv.push(0.5 + 0.5 * f + offset, s / 16 + 0.05 * Math.sin(s * 0.58 + 1.7 * f))
 
       // Vertex color depth shading: AO darkening inside carved tire grooves + bright packed snow crests!
       if (prof.snowCover < 0.45) {
@@ -919,12 +948,12 @@ function kerbs(start: number, b: number, solid: Box[]) {
   const fbm = (s: number, d: number) =>
     0.48 * Math.sin(s * 0.21 + d * 1.7) +
     0.32 * Math.cos(s * 0.59 - d * 2.3) +
-    0.20 * Math.sin(s * 1.43 + d * 0.9)
+    0.2 * Math.sin(s * 1.43 + d * 0.9)
 
   const outer = (s: number, d: number) => {
-    if (district(s) !== 'town' || (d > 0 && sites.some((o) => Math.abs(o.s - s) < 14))) return 6.50
+    if (district(s) !== 'town' || (d > 0 && sites.some((o) => Math.abs(o.s - s) < 14))) return 6.5
     const gap = (line(s, 1 - b) - line(s, b)) * d
-    return Math.max(6.50, Math.min(14.6, gap > 0.1 ? gap / 2 : 14.6))
+    return Math.max(6.5, Math.min(14.6, gap > 0.1 ? gap / 2 : 14.6))
   }
 
   type ProfilePt = [number, number, T.Color, number?, number?]
@@ -968,10 +997,10 @@ function kerbs(start: number, b: number, solid: Box[]) {
       const outX = outer(s, d)
       return [
         [curb + 0.18, 0.194 + heave, slabClean],
-        [curb + 1.15, 0.190 + heave * 0.6, slabClean],
+        [curb + 1.15, 0.19 + heave * 0.6, slabClean],
         [curb + 2.25, 0.188 + heave * 0.4, slabClean],
-        [6.50, 0.192 + heave * 0.8, slabFrost],
-        [outX, outX > 6.6 ? 0.180 : 0.04, slabFrost],
+        [6.5, 0.192 + heave * 0.8, slabFrost],
+        [outX, outX > 6.6 ? 0.18 : 0.04, slabFrost],
         [outX, -0.06, driftShadow],
       ]
     })
@@ -1028,12 +1057,13 @@ function kerbs(start: number, b: number, solid: Box[]) {
         const distPath = Math.abs(dx - pathCenter)
         const lump = 0.5 + 0.5 * fbm(s * 1.1 + idx * 1.3, d + idx)
         const edgePile = idx === 0 ? 0.0 : idx === 1 ? 0.22 * curbPileMask * (0.6 + 0.5 * lump) : 0
-        const outerPile = idx >= 7 ? (0.08 + 0.20 * (0.55 + 0.5 * lump)) * endFade : 0
+        const outerPile = idx >= 7 ? (0.08 + 0.2 * (0.55 + 0.5 * lump)) * endFade : 0
         // Subtle 3D compacted walking trough down pathCenter flanked by thicker unshoveled snow!
         const walkTrough = (1 - T.MathUtils.smoothstep(distPath, 0.18, 0.62)) * 0.022
-        const uncleanedBlanket = Math.max(0, (1 - clean) * (0.068 + 0.105 * lump) - walkTrough) * endFade
+        const uncleanedBlanket =
+          Math.max(0, (1 - clean) * (0.068 + 0.105 * lump) - walkTrough) * endFade
         const shovelBank =
-          T.MathUtils.smoothstep(distPath, 0.54 + clean * 0.44, 1.28) * (0.065 + 0.10 * lump) * endFade
+          T.MathUtils.smoothstep(distPath, 0.54 + clean * 0.44, 1.28) * (0.065 + 0.1 * lump) * endFade
         const totalSnow = Math.max(edgePile, outerPile, uncleanedBlanket + shovelBank * 0.72) * carClear
 
         // Continuous smooth ramp through concrete slab plane (y=0.192) — ZERO hard zig-zag step edges!
@@ -1116,8 +1146,7 @@ function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
   const stepS = 1.6
   const nS = 40
   const dxCols = [
-    5.85, 6.45, 7.15, 8.0, 9.0, 10.2, 11.6, 13.2, 15.0, 17.2, 19.6, 22.4, 25.5, 29.0, 33.0, 38.0,
-    46.0,
+    5.85, 6.45, 7.15, 8.0, 9.0, 10.2, 11.6, 13.2, 15.0, 17.2, 19.6, 22.4, 25.5, 29.0, 33.0, 38.0, 46.0,
   ]
   const nX = dxCols.length
 
@@ -1223,7 +1252,10 @@ function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
             [-14.8, -22.2, 4.0, 6.6],
             [17.0, -22.5, 4.0, 6.6],
           ]) {
-            const pDist = Math.hypot(Math.max(0, Math.abs(wx - px) - pw), Math.max(0, Math.abs(wz - pz) - pd))
+            const pDist = Math.hypot(
+              Math.max(0, Math.abs(wx - px) - pw),
+              Math.max(0, Math.abs(wz - pz) - pd),
+            )
             if (pDist < 1.6) padMask = Math.min(padMask, T.MathUtils.smoothstep(pDist, 0.15, 1.6))
           }
         }
@@ -1243,10 +1275,7 @@ function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
 
         // Real rolling courtyard snow hills (broad hills + wind-carved sastrugi drifts — NEVER flat!)
         const hillBroad =
-          0.5 +
-          0.5 *
-            Math.sin(wx * 0.13 + wz * 0.11 + d * 0.8) *
-            Math.cos(wx * 0.09 - wz * 0.14 - 0.5)
+          0.5 + 0.5 * Math.sin(wx * 0.13 + wz * 0.11 + d * 0.8) * Math.cos(wx * 0.09 - wz * 0.14 - 0.5)
         const w1 = Math.sin(wx * 0.23 + wz * 0.18) * Math.cos(wx * 0.15 - wz * 0.25)
         const w2 = Math.sin(wx * 0.54 - wz * 0.46 + 1.3) * 0.45
         const w3 = Math.cos(wx * 1.12 + wz * 0.94 - 0.7) * 0.22
@@ -1258,7 +1287,7 @@ function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
           (1 - T.MathUtils.smoothstep(dx, 24.0, 34.0)) *
           Math.pow(hillBroad, 1.35) *
           0.92
-        const vergeRim = Math.exp(-((dx - 8.2) ** 2) / 3.8) * (0.24 + 0.20 * fbm)
+        const vergeRim = Math.exp(-((dx - 8.2) ** 2) / 3.8) * (0.24 + 0.2 * fbm)
 
         const mask = depotFade * crossFade * stopFade * otherGap * innerFade * outerFade * padMask
         const h = (0.06 + fbm * 0.46 + vergeRim + courtyardHill + anchorDrift) * mask
@@ -1366,8 +1395,7 @@ function terrain() {
     [river[1] - 3, 0],
   ]
   const rows: [number, number][] = [...bed]
-  for (let s = -450; s <= 2650; s += 20)
-    if (s < bed[0][0] - 1 || s > bed[3][0] + 1) rows.push([s, 0])
+  for (let s = -450; s <= 2650; s += 20) if (s < bed[0][0] - 1 || s > bed[3][0] + 1) rows.push([s, 0])
   rows.sort((a, b) => a[0] - b[0])
   const across = 38
   rows.forEach(([s, baseY], i) => {
@@ -1383,9 +1411,7 @@ function terrain() {
         const mask = T.MathUtils.smoothstep(dRoad, 38, 68)
         if (mask > 0.001) {
           const wave =
-            0.55 * Math.sin(wx * 0.045 + s * 0.031) +
-            0.35 * Math.cos(wx * 0.09 - s * 0.055) +
-            0.25
+            0.55 * Math.sin(wx * 0.045 + s * 0.031) + 0.35 * Math.cos(wx * 0.09 - s * 0.055) + 0.25
           y = wave * mask
         }
       }
@@ -1472,9 +1498,19 @@ function chunk(j: number, b: number, assets: WorldAssets) {
       // Bus-stop bench or ornate courtyard bench with snow pillows
       const scaleZ = o.d > 2.6 ? 1.8 : 1.0
       const by = Math.abs(o.x - line(-o.z)) < 7.8 ? 0.14 : 0.04
-      fine.asset(assets, 'CourtyardBenchDeluxe', o.x, by, o.z, o.yaw + (o.side < 0 ? Math.PI : 0), 1, 1, scaleZ)
+      fine.asset(
+        assets,
+        'CourtyardBenchDeluxe',
+        o.x,
+        by,
+        o.z,
+        o.yaw + (o.side < 0 ? Math.PI : 0),
+        1,
+        1,
+        scaleZ,
+      )
       const binPt = world({ x: o.x, z: o.z, yaw: o.yaw }, 0, o.d * 0.5 + 0.55)
-      fine.asset(assets, 'TrashBin', binPt.x, by, binPt.z, o.yaw)
+      if (o.d < 2.6) fine.asset(assets, 'TrashBin', binPt.x, by, binPt.z, o.yaw)
     } else if (o.style === 'swing') {
       fine.asset(assets, 'CourtyardSwing', o.x, 0.0, o.z, o.yaw + (o.side < 0 ? Math.PI : 0))
     } else if (o.style === 'climber') {
@@ -1519,9 +1555,9 @@ function chunk(j: number, b: number, assets: WorldAssets) {
     }
   }
 
-  if (!j) depot(B)
+  if (!j) depot(B, lightSpots)
   for (let i = 0; i < sites.length; i++)
-    if (sites[i].s === start || sites[i].s === start + 32) hut(B, i, b)
+    if (sites[i].s === start || sites[i].s === start + 32) station(B, assets, lightSpots, i, b)
 
   // Contact wires, streetlamps, 3D sculpted roadside snowbanks, bushes & overhead cables
   for (let s = start; s < start + 64; s += 4) {
@@ -1556,7 +1592,7 @@ function chunk(j: number, b: number, assets: WorldAssets) {
                     Math.hypot(o.x - pt.x, o.z - pt.z) < 4.5,
                 )
                 if (!busy) {
-                  const kind = r() < 0.56 ? 'SnowBush' : r() < 0.80 ? 'SnowHedge' : 'SnowDriftMound'
+                  const kind = r() < 0.56 ? 'SnowBush' : r() < 0.8 ? 'SnowHedge' : 'SnowDriftMound'
                   const sc = 0.82 + r() * 0.45
                   fine.asset(
                     assets,
@@ -1609,8 +1645,9 @@ function chunk(j: number, b: number, assets: WorldAssets) {
           B.asset(assets, 'StreetlampMain', px, 0, pz, lampYaw)
           const lx = px - d * 2.96
           const ly = 8.65
+          B.add(veil, air, 0xffac5c, lx, 4.35, pz, 10, 8.68, 1)
           // Layered volumetric sodium-vapor glow halo (silky atmospheric falloff, zero hard ring!)
-          glow(B.group, lx, ly, pz, 8.2, 0xff9a3c, 0.50)
+          glow(B.group, lx, ly, pz, 8.2, 0xffad5c, 0.41)
           glow(B.group, lx, ly, pz, 2.0, 0xffdfa8, 0.88)
           // Additive warm ground pool for distant lamps beyond the active PointLight pool
           B.add(flat, pool, 0xe88032, lx, 0.155, pz, 23, 1, 27)
@@ -1618,8 +1655,8 @@ function chunk(j: number, b: number, assets: WorldAssets) {
             x: lx,
             y: 7.85,
             z: pz,
-            color: 0xff9a3c,
-            intensity: 225,
+            color: 0xffb565,
+            intensity: 248,
             distance: 28,
             priority: 2,
           })
@@ -1677,10 +1714,7 @@ function skyline() {
     for (let x = 0; x <= 4096; x += 32) {
       const th = (x / 4096) * Math.PI * 2
       const hill =
-        28 +
-        14 * Math.sin(th * 3 + 0.6) +
-        9 * Math.cos(th * 7 - 1.2) +
-        5 * Math.sin(th * 13 + 2.1)
+        28 + 14 * Math.sin(th * 3 + 0.6) + 9 * Math.cos(th * 7 - 1.2) + 5 * Math.sin(th * 13 + 2.1)
       g.lineTo(x, floor - hill)
     }
     g.lineTo(4096, floor)
@@ -1693,7 +1727,7 @@ function skyline() {
       ['rgba(22, 33, 49, 0.62)', 12, 46],
     ] as const) {
       g.fillStyle = tone
-      for (let x = 0; x < 4096; ) {
+      for (let x = 0; x < 4096;) {
         const w = 30 + r() * 78,
           h = low + r() ** 1.8 * (high - low)
         g.fillRect(x, floor - h, w, h)
@@ -1786,11 +1820,12 @@ export class City {
   far = skyline()
   sky = sky()
   chunks = new Map<string, T.Group>()
-  // Priority-sorted pool of 10 real dynamic PointLights (illuminating nearby streetlamps, BOTH kiosks,
-  // apartment entrance canopies & courtyard parking lamps simultaneously, with real shadows on closest hero lamps!)
-  lamps = Array.from({ length: 10 }, (_, idx) => {
+  // The closest two slots can cast shadows. Other windows use the shared glow and spill maps.
+  lamps = Array.from({ length: 7 }, (_, idx) => {
     const l = new T.PointLight(0xff9a3c, 0, 28, 2)
     if (idx < 2) {
+      l.shadow.autoUpdate = false
+      l.shadow.needsUpdate = true
       l.castShadow = true
       l.shadow.mapSize.set(512, 512)
       l.shadow.camera.near = 0.6
@@ -1800,7 +1835,7 @@ export class City {
     return l
   })
   ground = new T.Mesh(terrain(), snowfield)
-  water = new T.Mesh(new T.PlaneGeometry(660, 84), new T.MeshLambertMaterial({ map: ice }))
+  water = riverSurface()
 
   reflect(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, time = -1) {
     asphalt.reflect(renderer, this.scene, camera, this.ground, time)
@@ -1812,19 +1847,19 @@ export class City {
   ) {
     this.ground.receiveShadow = true
     this.ground.renderOrder = 2
-    this.water.rotation.x = -Math.PI / 2
-    this.water.position.set(0, -4.3, -(river[0] + river[1]) / 2)
     scene.add(this.ground, this.water, this.far, this.sky, ...this.lamps)
   }
 
   update(s: number, b: number, range: number, t = 0, storm = 0.38) {
     const px = line(s, b)
     const pz = -s
+    current.value = t
+    air.uniforms.time.value = t
+    air.uniforms.wind.value = storm
     this.far.position.x = px
     this.far.position.z = pz
     const su = this.sky.userData.skyUniforms as
-      | { uTime: { value: number }; uStorm: { value: number }; uFogColor: { value: T.Color } }
-      | undefined
+      { uTime: { value: number }; uStorm: { value: number }; uFogColor: { value: T.Color } } | undefined
     if (su) {
       su.uTime.value = t
       su.uStorm.value = storm
@@ -1853,7 +1888,7 @@ export class City {
         y: 5.1,
         z: -10,
         color: 0xb9dbff,
-        intensity: 130,
+        intensity: 115,
         distance: 22,
         priority: 3,
         dist: dDepot,
@@ -1865,7 +1900,21 @@ export class City {
       g.visible = active.has(key)
       if (!g.visible) continue
       const distChunk = Math.abs(Number(key.split(':')[0]) * 64 + 32 - s)
-      g.getObjectByName('near')!.visible = distChunk < (range === 1 ? 82 : 134)
+      // Stop drawing distant geometry once it has disappeared into the fog.
+      const reach = 2.28 / ((this.scene.fog as T.FogExp2)?.density || 0.02)
+      g.visible = distChunk < reach + 53
+      if (!g.visible) continue
+      const near = g.getObjectByName('near')!
+      near.visible = distChunk < Math.min(reach + 35, range === 1 ? 82 : 134)
+      for (const layer of [g, near]) {
+        for (const o of layer.children) {
+          if (!(o instanceof T.Sprite) || o.userData.halo === undefined) continue
+          const d = Math.hypot(o.position.x - px, o.position.z - pz)
+          o.material.opacity =
+            o.userData.halo * (1 - T.MathUtils.smoothstep(d, reach * 0.24, reach * 0.96))
+          o.visible = o.material.opacity > 0.003
+        }
+      }
       if (distChunk < 110) {
         const spots = (g.userData.lightSpots as LightSpot[] | undefined) || []
         for (const sp of spots) {
@@ -1885,6 +1934,9 @@ export class City {
       if (!sp) {
         l.intensity = 0
         return
+      }
+      if (i < 2 && (l.position.x !== sp.x || l.position.z !== sp.z || l.position.y !== sp.y)) {
+        l.shadow.needsUpdate = true
       }
       l.position.set(sp.x, sp.y, sp.z)
       l.color.setHex(sp.color)

@@ -21,5 +21,8 @@ echo "=== 5. Building winter foliage, snowbanks & urban props (foliage.glb, urba
 echo "=== 6. Building concrete curbs & courtyard props (curbs_courtyard.glb) ==="
 "$BLENDER_BIN" -b --python-exit-code 1 -P "$DIR/build_curbs_courtyard.py"
 
+echo "=== 7. Building the winter transit shelter (winter_stop.glb) ==="
+"$BLENDER_BIN" -b --python-exit-code 1 -P "$DIR/build_stop.py"
+
 echo "=== World asset build complete ==="
 ls -lh "$DIR/../public/assets/"*.glb

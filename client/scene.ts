@@ -6,6 +6,7 @@ import { Winter } from './winter.ts'
 import { City, glow } from './city.ts'
 import { V, canvas } from './art.ts'
 import { line } from '../shared/route.ts'
+import { pref } from './text.ts'
 
 // Procedural winter overcast night sky + veiled moon + Vilnius sodium horizon IBL environment map
 function makeWinterEnvironment(renderer: T.WebGLRenderer) {
@@ -14,7 +15,7 @@ function makeWinterEnvironment(renderer: T.WebGLRenderer) {
     grad.addColorStop(0.0, '#101c2e')
     grad.addColorStop(0.32, '#22354f')
     grad.addColorStop(0.46, '#394658')
-    grad.addColorStop(0.50, '#5a4e49') // soft muted Vilnius urban sodium skyglow on low winter cloud deck
+    grad.addColorStop(0.5, '#5a4e49') // soft muted Vilnius urban sodium skyglow on low winter cloud deck
     grad.addColorStop(0.55, '#333d4b')
     grad.addColorStop(1.0, '#18212d')
     g.fillStyle = grad
@@ -62,23 +63,18 @@ export async function makeScene() {
   document.body.prepend(renderer.domElement)
   const draw = finish(renderer, scene, camera)
   const [bus, worldAssets] = await Promise.all([vehicle(), loadWorldAssets()])
-  bus.root.traverse((o) => {
-    if (o instanceof T.Mesh) {
-      o.castShadow = true
-      o.receiveShadow = true
-    }
-  })
   const city = new City(scene, worldAssets),
     winter = new Winter(scene)
 
   // Cold blue-grey overcast winter night fill + veiled moonlight matching the sky shader's moon direction
-  scene.add(bus.root, bus.shadow, new T.HemisphereLight(0x84b0e4, 0x3b4d66, 0.62))
-  const moon = new T.DirectionalLight(0x90bcf2, 0.82)
+  scene.add(bus.root, bus.shadow, new T.HemisphereLight(0xabc4de, 0x667086, 0.58))
+  const moon = new T.DirectionalLight(0xa1c2e6, 0.64)
   moon.position.set(-14, 28, -32)
   moon.castShadow = true
+  moon.shadow.autoUpdate = false
   moon.shadow.mapSize.set(2048, 2048)
   moon.shadow.camera.near = 2
-  moon.shadow.camera.far = 145
+  moon.shadow.camera.far = 165
   moon.shadow.camera.left = -56
   moon.shadow.camera.right = 56
   moon.shadow.camera.top = 56
@@ -87,15 +83,46 @@ export async function makeScene() {
   moon.shadow.normalBias = 0.045
   scene.add(moon, moon.target)
 
-  // Keep directional twilight shadow frustum centered around the active player/camera segment
-  const origUpdate = city.update.bind(city)
-  city.update = (s: number, b: number, range: number, t = 0, storm = 0.38) => {
-    origUpdate(s, b, range, t, storm)
-    const px = line(s, b)
-    const pz = -s
-    moon.target.position.set(px, 0, pz)
-    moon.position.set(px - 14, 28, pz - 32)
-    moon.target.updateMatrixWorld()
+  // Static lamps and the moon can reuse their depth maps across the main view,
+  // both mirrors and the wet pavement. Invalidate once per movement, before
+  // any camera renders. A small dead band ignores the suspension vibration.
+  const lastBus = new V(Infinity, 0, 0)
+  let lastYaw = Infinity,
+    lastDoor = Infinity,
+    lastQuality = -1
+  const door = bus.root.getObjectByName('Door0_1')!
+  const updateShadows = (s: number, b: number) => {
+    const pos = bus.root.position
+    const moving =
+      pos.distanceToSquared(lastBus) > 0.0025 ||
+      Math.abs(bus.root.rotation.y - lastYaw) > 0.005 ||
+      Math.abs(door.rotation.y - lastDoor) > 0.03
+    const changed = lastQuality !== pref.quality
+    if (moving) {
+      lastBus.copy(pos)
+      lastYaw = bus.root.rotation.y
+      lastDoor = door.rotation.y
+    }
+    lastQuality = pref.quality
+    // Move the shadow box in steps to keep stationary details from swimming.
+    const px = 8 * Math.round(line(s, b) / 8),
+      pz = -8 * Math.round(s / 8)
+    if (moving || changed || moon.target.position.x !== px || moon.target.position.z !== pz) {
+      moon.target.position.set(px, 0, pz)
+      moon.position.set(px - 28, 56, pz - 64)
+      moon.target.updateMatrixWorld()
+      moon.shadow.needsUpdate = true
+    }
+    for (let i = 0; i < 2; i++) {
+      const l = city.lamps[i]
+      // Keep the shader's shadow sampler count stable across presets. Each
+      // disabled slot needs a valid texture once, then skips its six views.
+      const enabled = i < pref.quality
+      l.shadow.intensity = enabled ? 1 : 0
+      if (!enabled) l.shadow.needsUpdate = l.shadow.map === null
+      else if (changed || (moving && l.position.distanceToSquared(pos) < (l.distance + 8) ** 2))
+        l.shadow.needsUpdate = true
+    }
   }
 
   const lights = vehicleLights(bus.root)
@@ -120,6 +147,7 @@ export async function makeScene() {
       const sAt = Math.max(0, -tz)
       city.update(sAt, 0, 3, t, 0.38)
       winter.update(t, 0.38, sAt, 0, bus.root, true, renderer.domElement.height, 2, city.lamps)
+      updateShadows(sAt, 0)
       city.reflect(renderer, camera, cy < 3 ? t : -1)
       draw(true)
       return
@@ -130,10 +158,11 @@ export async function makeScene() {
     camera.updateProjectionMatrix()
     city.update(0, 0, 2, t, 0.5)
     winter.update(t, 0.5, 0, 0, bus.root, true, renderer.domElement.height, 2, city.lamps)
+    updateShadows(0, 0)
     city.reflect(renderer, camera, t)
     draw(true)
   }
-  return { draw, menu, lights, size, scene, camera, renderer, bus, winter, city }
+  return { draw, menu, lights, size, updateShadows, scene, camera, renderer, bus, winter, city }
 }
 
 export function vehicleLights(root: T.Object3D) {

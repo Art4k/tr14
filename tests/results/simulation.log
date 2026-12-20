@@ -1,18 +1,30 @@
 npm notice run test
 npm notice run tsx --test tests/*.test.ts
-✔ inertia and manual pole reset, speed restriction, lamp counterplay and defeat (120.157935ms)
-✔ full solo trip with steering assist on branch 0 (91.081234ms)
-✔ full solo trip with steering assist on branch 1 (54.837555ms)
-✔ concurrent seat, moving aisle, distinct contact points and revival (3.035532ms)
-✔ walking diagonally into the left flank slides along a rotated body (4.183779ms)
-✔ unpowered line, overspeed and cold dynamics are authoritative (11.924115ms)
-✔ wrong pulse resets puzzle, duplicate inventory transfer cannot mint tools (0.650919ms)
-✔ packed 1615 retains metre-scale pivots, paint coordinates and the contact atlas (101.008101ms)
-ℹ tests 8
+✔ the departure clip plays once per shift and never for a late joiner (2.890925ms)
+✔ driver and passenger see a steady bus through jitter and stalls (2371.530323ms)
+✔ own walking responds at once and settles exactly where the server puts it (1531.811347ms)
+✔ command queue ignores replays, drains bursts and bounds speed (12.066703ms)
+✔ the lane is free along both lines and every stop can be reached on foot (289.677282ms)
+✔ the way from the road into every stop building is open (1104.766822ms)
+✔ nobody walks through a building, car, wall or tree, from any side (70022.914779ms)
+✔ a parked car stops and damages the bus, which can back away (42.253695ms)
+✔ the bus gathers speed gently and tops out at 50 km/h (260.871541ms)
+✔ several people fit beside the driver and work the switches, the partition stays shut (108.482813ms)
+✔ side streets stay open and nobody can step down to the river (9534.178671ms)
+✔ inertia and manual pole reset, speed restriction, lamp counterplay and defeat (1162.498304ms)
+✔ full solo trip with steering assist on branch 0 (1167.775063ms)
+✔ full solo trip with steering assist on branch 1 (800.754715ms)
+✔ concurrent seat, moving aisle, distinct contact points and revival (2.327013ms)
+✔ walking diagonally into the left flank slides along a rotated body (25.165395ms)
+✔ unpowered line, overspeed and cold dynamics are authoritative (110.409823ms)
+✔ wrong pulse resets puzzle, duplicate inventory transfer cannot mint tools (1.090261ms)
+✔ windscreen ices and snows over until cleared, horn and cabin light are separate controls (215.713466ms)
+✔ packed 1615 retains metre-scale pivots, paint coordinates and the contact atlas (161.242146ms)
+ℹ tests 20
 ℹ suites 0
-ℹ pass 8
+ℹ pass 20
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 762.680267
+ℹ duration_ms 81731.851895

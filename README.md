@@ -46,6 +46,12 @@ Esc or Tab, F3 | Menu or cancel, performance overlay
 
 Look down and center a cab switch to click it. Stand by the green locker near the middle exit and use E or open inventory to stow and retrieve supplies. A torch and company deter the figure outside. Thermal clothing, a hot drink and heating help with exposure. A standard gamepad maps both sticks, primary action, exit, doors and view. Keyboard access is needed for additional systems.
 
+## Along the line
+
+[Žirmūnai](screenshots/zirmunai.jpg) · [Kalvarijų g.](screenshots/kalvariju.jpg) · [The pharmacy](screenshots/vaistine.jpg) · [Šnipiškės](screenshots/snipiskes.jpg) · [Žaliasis tiltas](screenshots/tiltas.jpg) · [Saulėtekis](screenshots/sauletekis.jpg)
+
+![The Neris crossing](screenshots/neris.jpg)
+
 ## Production and multiplayer hosting
 
 ```sh
@@ -70,12 +76,15 @@ sh tests/server-run.sh node tests/network.mjs
 VOICE=1 sh tests/server-run.sh node tests/browser.mjs
 TRIP=1 sh tests/server-run.sh node tests/browser.mjs
 DEPOT=1 sh tests/server-run.sh node tests/view.mjs
+sh tests/server-run.sh node tests/world.mjs
 sh tests/server-run.sh node tests/perf.mjs
 ```
 
 The test wrapper starts a private production instance with disposable saves on 1616. Override PORT for a different free port. It needs curl. Browser tests select the local Brave executable on this Arch machine or use Playwright Chromium. Set SOFTWARE=1 for the fallback. The full solo trip takes several minutes in real time. VOICE=1 uses a synthetic audio source, without a physical microphone.
 
 Open [the inspection scene](http://127.0.0.1:1615/?inspect) to orbit 1615, or jump to [the cab](http://127.0.0.1:1615/?inspect=cab) and [the aisle](http://127.0.0.1:1615/?inspect=saloon). Run `BLENDER=/path/to/blender sh assets/build.sh` to regenerate the model. The current assets were built with Blender 5.3.1. The contact shadow bake takes several minutes on the test desktop. With the local game running, `node tests/inspect.mjs reference front rear left right roof saloon cab night` captures the views. Run `sh tests/comparison.sh` with FFmpeg to assemble the local-only photo comparisons.
+
+The street inspection script visits ten fixed cameras in the running game. Pass individual names such as `zirmunai vaistine neris` to capture a subset. Run `blender -b --python-exit-code 1 -P blender_scripts/build_stop.py` to rebuild the transit shelter alone. It is also included in `blender_scripts/build_world.sh`.
 
 Read [vehicle notes](VEHICLE_REFERENCE.md), [architecture](ARCHITECTURE.md), [asset terms](ASSET_LICENSES.md), [measurements](PERFORMANCE.md), [test history](PROGRESS.md) and [known limitations](KNOWN_ISSUES.md).
 

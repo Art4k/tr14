@@ -1,5 +1,22 @@
 # Performance
 
+## 2026-12-20 · Stop lighting and the Neris
+
+Measured the [starting build](tests/results/winter-baseline.log) at revision `42d0a3b` and the [updated build](tests/results/winter-depot.log) on the same Intel HD 630 in Brave. Each production run used `tests/perf.mjs`, a 1920 × 1080 viewport, adaptive resolution off and the player standing still by the kit. The overlay records a single frame, and the FPS column averages about six seconds per preset.
+
+Preset | Internal pixels | Original FPS | Updated FPS | Updated 95th percentile | Draws before / after | Triangles before / after
+---|---|---:|---:|---:|---:|---:
+Low | 1075 × 604 | 19.9 | 25.1 | 50.1 ms | 2,033 / 330 | 2,505,627 / 263,902
+Medium | 1440 × 810 | 11.3 | 16.7 | 83.3 ms | 2,190 / 370 | 2,725,612 / 321,158
+High | 1920 × 1080 | 6.4 | 10.2 | 116.7 ms | 2,225 / 370 | 2,770,500 / 321,158
+Ultra | 2342 × 1317 | 4.1 | 7.1 | 166.6 ms | 2,225 / 370 | 2,770,500 / 321,158
+
+The parked trolleybus reuses its directional and local shadow maps. Seven local lights remain active, with up to two casting shadows on High and Ultra, one on Medium and none on Low. Low retains directional shadows. Medium uses bloom without multisampling while playing. High uses two samples, Ultra four. The stop shelter adds 23 KiB of compressed geometry. The city culls distant sections in dense fog.
+
+A first switch from Medium to Low caused the initial revision of this update to exceed the browser test’s 7.5 s timeout. All presets now share the same shadow sampler count and final colour pass. Each inactive local shadow has zero intensity and stops refreshing after its first render. Low skips both blur passes. In a separate 1280 × 720 Brave check, the time from choosing Low to completing the volume change and Back click fell from about 8 s to 0.25 s. A cold start still took about 12 s on this machine.
+
+These short runs exclude driving, where the moving bus invalidates shadows and the mirrors add extra work. Desktop load varies between samples. Low with adaptive resolution is the best starting point on this machine. Higher presets are primarily useful here for inspection and screenshots.
+
 ## 2026-12-19 · Winter depot
 
 Playwright ran the production build on an Intel Core i3-7100, Intel HD Graphics 630 (KBL GT2), 16 GB of RAM and Arch Linux. Headless Brave reported hardware ANGLE over Mesa OpenGL ES 3.2. The player stood at the depot facing 1615 at a 1920 × 1080 viewport, with the performance overlay on and adaptive resolution off. The test samples animation frame timestamps for about six seconds per preset following a 2.1 s settling period.
@@ -60,7 +77,7 @@ Medium | 1440 × 810 | 25.9 | 50.1 ms | 353 | 283,419 | 72
 High | 1920 × 1080 | 15.0 | 83.4 ms | 394 | 324,008 | 76
 Ultra | 2342 × 1317 | 10.6 | 116.7 ms | 394 | 324,008 | 76
 
-Low p95 frame time (33.4 ms) matches the pre-overhaul baseline on HD 630 despite dense 3D panel blocks, kiosks, courtyard parking, snowbanks, and winter foliage. Modern discrete/integrated GPUs maintain 60 FPS with adaptive resolution enabled.
+Low p95 frame time (33.4 ms) matches the pre-overhaul baseline on HD 630 despite dense 3D panel blocks, kiosks, courtyard parking, snowbanks, and winter foliage. This run covered the HD 630 only.
 
 ## Snowfall, road wear and sculpted snow verges polish, 2026-12-20
 

@@ -6,7 +6,7 @@ import { site, sites } from '../shared/route.ts'
 // with organic swirling gusts, depth-layered flake sizes, soft bokeh discs, and real dynamic
 // warm golden-amber illumination inside streetlamp, kiosk, and bus headlight cones!
 export class Winter {
-  fog = new T.FogExp2(0x233348, 0.0205)
+  fog = new T.FogExp2(0x334155, 0.0205)
   snow: T.Points<T.BufferGeometry, T.ShaderMaterial>
   mist: T.Sprite[] = []
   private lampVecs = Array.from({ length: 8 }, () => new T.Vector4(0, -100, 0, 0))
@@ -179,6 +179,7 @@ export class Winter {
     lamps?: T.PointLight[],
   ) {
     this.fog.density = 0.0195 + storm * 0.0205
+    this.fog.color.setHex(0x334155).lerp(new T.Color(0x53606c), storm * 0.66)
     const u = this.snow.material.uniforms
     root.updateMatrixWorld()
     u.bus.value.copy(root.matrixWorld).invert()
@@ -194,7 +195,12 @@ export class Winter {
       for (let k = 0; k < 8; k++) {
         const l = lamps[k]
         if (l && l.intensity > 1) {
-          this.lampVecs[k].set(l.position.x, l.position.y, l.position.z, Math.min(1.8, l.intensity / 160))
+          this.lampVecs[k].set(
+            l.position.x,
+            l.position.y,
+            l.position.z,
+            Math.min(1.8, l.intensity / 160),
+          )
           this.lampCols[k].copy(l.color)
         } else {
           this.lampVecs[k].set(0, -100, 0, 0)

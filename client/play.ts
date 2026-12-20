@@ -258,7 +258,10 @@ export class Playing {
       this.lastDistance = p.walk
       const m = this.trails[this.cursor++ % this.trails.length],
         pt = world({ ...loc, yaw }, this.cursor % 2 ? 0.103 : -0.103, 0)
-      const onSidewalk = -pt.z > 14 && Math.abs(pt.x - line(-pt.z, route)) > curb + 0.15 && Math.abs(pt.x - line(-pt.z, route)) < 6.6
+      const onSidewalk =
+        -pt.z > 14 &&
+        Math.abs(pt.x - line(-pt.z, route)) > curb + 0.15 &&
+        Math.abs(pt.x - line(-pt.z, route)) < 6.6
       m.visible = true
       m.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ')
       m.position.set(pt.x, onSidewalk ? 0.215 : 0.032, pt.z)
@@ -274,6 +277,7 @@ export class Playing {
       pref.quality,
       city.lamps,
     )
+    this.view.updateShadows(s, route)
     if (driving(g, p) && !this.external) {
       // Stagger the two mirrors so a driving frame adds at most one view.
       const tick = this.frames++ % (pref.quality > 1 ? 6 : 12)
