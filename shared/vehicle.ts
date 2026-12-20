@@ -1,5 +1,6 @@
 import { elevation, grade, clamp, line, heading, sites, world, wireY } from './route.ts'
 import { near, touches } from './obstacles.ts'
+import { noUpgrades, type Upgrades } from './career.ts'
 export const newBus = () => ({
   x: 0,
   z: 0,
@@ -94,7 +95,14 @@ export function contact(b: Bus, i: number) {
   const pt = sample((far + near) / 2)
   return { ...pt, reach: Math.abs(foot.x - pt.x) }
 }
-export function vehicleStep(b: Bus, h: Input, grid: boolean[], dt: number, storm: number) {
+export function vehicleStep(
+  b: Bus,
+  h: Input,
+  grid: boolean[],
+  dt: number,
+  storm: number,
+  up: Upgrades = noUpgrades(),
+) {
   const s = -b.z,
     route = Math.max(0, b.branch)
   const error = b.x - line(s, route),
@@ -103,7 +111,9 @@ export function vehicleStep(b: Bus, h: Input, grid: boolean[], dt: number, storm
   b.trip = Math.max(0, b.trip - dt)
   b.open = clamp(b.open + dt * (b.doors ? 1.57 : -1.57), 0, 1)
   const ice = (s > 1090 && s < 1190) || (s > 1740 && s < 1810)
-  const grip = (ice ? 0.5 : 0.91) - storm * 0.21
+  // Winter tyres bite on ice and lose less in a storm.
+  const grip =
+    (ice ? 0.5 + 0.1 * up.tyres : 0.91 + 0.02 * up.tyres) - storm * 0.21 * (1 - 0.2 * up.tyres)
   const active = live(b, grid)
   const throttle =
     active && b.open === 0 && !b.doors && b.branch >= 0 && b.driver ? Math.max(0, h.forward) : 0
@@ -117,7 +127,9 @@ export function vehicleStep(b: Bus, h: Input, grid: boolean[], dt: number, storm
   b.steer += (steerTarget - b.steer) * dt * 3.1
   const prev = b.v,
     from = { x: b.x, z: b.z, yaw: b.yaw }
-  const traction = throttle * Math.min(0.85, 6 / Math.max(1, Math.abs(b.v))) * (reverse ? -1 : 1)
+  const motor = 1 + 0.12 * up.motor
+  const traction =
+    throttle * Math.min(0.85 * motor, (6 * motor) / Math.max(1, Math.abs(b.v))) * (reverse ? -1 : 1)
   const friction = stop ? (h.brake ? 5.25 : 3.71) * grip : throttle ? 0.089 : active ? 0.57 : 0.21
   // Gradient resistance while moving. The automatic hold prevents rolling at rest.
   const incline = grade(s) * Math.cos(b.yaw) * 2.1 * Math.min(1, Math.abs(b.v) / 4)
@@ -132,15 +144,20 @@ export function vehicleStep(b: Bus, h: Input, grid: boolean[], dt: number, storm
   const ns = -b.z,
     lat = b.x - line(ns, route)
   if (Math.abs(lat) > 4.47) {
-    b.body = Math.max(0, b.body - Math.abs(b.v) * 1.6)
+    b.body = Math.max(0, b.body - Math.abs(b.v) * 1.6 * (1 - 0.2 * up.body))
     b.v = 0
     b.x = line(ns, route) + Math.sign(lat) * 4.36
     b.yaw = heading(ns, route)
   }
-  if (b.grace <= 0 && Math.abs(lat) > 2.57 && b.poles.every(Boolean) && Math.abs(b.v) > 1)
+  if (
+    b.grace <= 0 &&
+    Math.abs(lat) > 2.57 + 0.35 * up.poles &&
+    b.poles.every(Boolean) &&
+    Math.abs(b.v) > 1
+  )
     b.poles[lat > 0 ? 0 : 1] = false
   for (const gate of [640, 1280]) {
-    if (s < gate && ns >= gate && b.v > 11.1) {
+    if (s < gate && ns >= gate && b.v > 11.1 + 0.9 * up.poles) {
       b.poles[1] = false
       b.trip = 3
       b.electric = Math.max(0, b.electric - 13)
@@ -166,14 +183,13 @@ export function vehicleStep(b: Bus, h: Input, grid: boolean[], dt: number, storm
     b.battery +
       dt *
         (active
-          ? 0.51
-          : -(
-              (b.lights ? 0.09 : 0) +
+          ? 0.51 * (1 + 0.3 * up.battery)
+          : -(1 - 0.22 * up.battery) *
+            ((b.lights ? 0.09 : 0) +
               (b.cabin ? 0.03 : 0) +
               (b.heat ? 0.27 : 0) +
               (b.glass ? 0.18 : 0) +
-              (b.wipers ? 0.03 : 0)
-            )),
+              (b.wipers ? 0.03 : 0))),
     0,
     100,
   )
@@ -181,7 +197,7 @@ export function vehicleStep(b: Bus, h: Input, grid: boolean[], dt: number, storm
   const solid = near(-b.z)
   const hit = (at: typeof from) => solid.some((o) => touches({ ...at, w: 2.5, d: 11.3 }, o))
   if (hit(b) && !hit(from)) {
-    if (Math.abs(prev) > 0.8) b.body = Math.max(0, b.body - Math.abs(prev) * 1.6)
+    if (Math.abs(prev) > 0.8) b.body = Math.max(0, b.body - Math.abs(prev) * 1.6 * (1 - 0.2 * up.body))
     Object.assign(b, from)
     b.v = 0
   }
@@ -194,5 +210,7 @@ export function vehicleStep(b: Bus, h: Input, grid: boolean[], dt: number, storm
     1,
   )
   b.warm +=
-    ((b.heat ? (b.doors ? 2 : 23) : b.doors ? -23 : -7) - b.warm) * dt * (b.doors ? 0.041 : 0.022)
+    ((b.heat ? (b.doors ? 2 : 23 + 4 * up.heat) : b.doors ? -23 : -7) - b.warm) *
+    dt *
+    (b.doors ? 0.041 : 0.022 * (b.heat ? 1 + 0.4 * up.heat : 1))
 }

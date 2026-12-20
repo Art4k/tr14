@@ -3,7 +3,7 @@ import { line, sites, elevation } from '../shared/route.ts'
 import { obstacles, crossing, river } from '../shared/obstacles.ts'
 import {
   mail,
-  quota,
+  mailQuota,
   marked,
   destination,
   delivered,
@@ -219,7 +219,7 @@ export function atlas(g: Game, p: Player) {
     '<span>✉ ' +
     delivered(g) +
     '/' +
-    quota +
+    mailQuota(g) +
     ' · ' +
     tr('Saved', 'Išgelbėta') +
     ' ' +

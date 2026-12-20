@@ -1,4 +1,4 @@
-import { destination, coord, mail, delivered, quota, readyToLeave } from '../shared/expedition.ts'
+import { destination, coord, mail, delivered, mailQuota, readyToLeave } from '../shared/expedition.ts'
 import { sites } from '../shared/route.ts'
 import { type Game, type Player, context, goal, driving } from '../shared/game.ts'
 export const pref = Object.assign(
@@ -24,6 +24,8 @@ export const tr = (en: string, lt: string): string => (pref.lt ? lt : en)
 const terms: Record<string, string[]> = {
   occupied: ['Cab occupied', 'Kabina užimta'],
   kit: ['Take dispatch kit', 'Paimti siuntų rinkinį'],
+  call: ['Make a call', 'Skambinti'],
+  hangup: ['Hang up', 'Padėti ragelį'],
   collect: ['Collect the mailbag', 'Paimti pašto krepšį'],
   carrying: ['Return your bag to 1615 first', 'Pirma grąžinkite krepšį į 1615'],
   warning: ['Whiteout soon · find shelter', 'Artėja pūga · raskite pastogę'],
@@ -110,7 +112,10 @@ export function objective(g: Game, p: Player) {
     return driving(g, p)
       ? tr('Driver cab · switch on line power [P]', 'Kabinoje įjunkite tinklą [P]')
       : p.inside
-        ? tr('Take the wheel [E] · switch on line power [P]', 'Sėskite prie vairo [E] · įjunkite tinklą [P]')
+        ? tr(
+            'Take the wheel [E] · switch on line power [P]',
+            'Sėskite prie vairo [E] · įjunkite tinklą [P]',
+          )
         : tr('Board at the front door [E]', 'Įlipkite pro priekines duris [E]')
   if (k === 'poles')
     return p.inside
@@ -139,7 +144,10 @@ export function objective(g: Game, p: Player) {
     if (distance < 68 && distance > 0 && b.v > 6)
       return tr('Brake [S] · stop in ', 'Stabdykite [S] · už ') + Math.round(distance) + ' m'
     if (Math.abs(distance) < 29 && Math.abs(b.v) < 0.1)
-      return tr('Open doors [O] · stand [E] · leave [Q]', 'Atverkite duris [O] · atsistokite [E] · išlipkite [Q]')
+      return tr(
+        'Open doors [O] · stand [E] · leave [Q]',
+        'Atverkite duris [O] · atsistokite [E] · išlipkite [Q]',
+      )
     if (b.frost > 0.45 && !b.glass)
       return tr('Windscreen iced over · heat it [J]', 'Stiklas apšalo · įjunkite jo šildymą [J]')
     if (b.snow > 0.45 && !b.wipers)
@@ -158,8 +166,11 @@ export function objective(g: Game, p: Player) {
       ? tr('Kalvarijų g. · find Ona in the pharmacy', 'Kalvarijų g. · raskite Oną vaistinėje')
       : tr('Šnipiškės · find Jonas in the shop', 'Šnipiškės · raskite Joną parduotuvėje')
   if (!readyToLeave(g))
-    return delivered(g) < quota
-      ? tr('Return three mailbags to 1615 [M]', 'Atneškite tris pašto krepšius į 1615 [M]')
+    return delivered(g) < mailQuota(g)
+      ? tr(
+          'Return ' + mailQuota(g) + ' mailbags to 1615 [M]',
+          'Atneškite ' + mailQuota(g) + ' pašto krepšius į 1615 [M]',
+        )
       : tr('Find a survivor [M]', 'Raskite žmogų [M]')
   return tr('Saulėtekis · gather and enter the shelter', 'Saulėtekis · susirinkite prie slėptuvės')
 }

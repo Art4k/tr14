@@ -1,13 +1,14 @@
 import {
   delivered,
-  quota,
   capacity,
   mail,
   recipient,
   stocked,
   readyToLeave,
   departure,
+  mailQuota,
 } from '../shared/expedition.ts'
+import { maxLevel, price, rank, shopOpen, upgradeKeys, type UpgradeKey } from '../shared/career.ts'
 import { pack, usable } from './pack.ts'
 import { atlas } from './atlas.ts'
 import './expedition.css'
@@ -64,6 +65,134 @@ const title = (t: string) =>
   '<div class="micro accent">02 &nbsp; / &nbsp; PASKUTINIS REISAS</div><h2>' + t + '</h2>'
 const actions = (html: string) => '<div class="actions">' + html + '</div>'
 const back = () => button('back', tr('Back', 'Grįžti'))
+// A random secret that names this browser's crew career on the server.
+function careerKey() {
+  if (!/^[0-9a-f]{48}$/.test(localStorage.career || ''))
+    localStorage.career = [...crypto.getRandomValues(new Uint8Array(24))]
+      .map((v) => v.toString(16).padStart(2, '0'))
+      .join('')
+  return localStorage.career as string
+}
+const upgradeText: Record<UpgradeKey, [string, string, string, string]> = {
+  heat: [
+    'Heating',
+    'Šildymas',
+    'The saloon warms faster and 4 °C higher per level',
+    'Salonas šyla greičiau ir kiekvienu lygiu 4 °C daugiau',
+  ],
+  battery: [
+    'Battery',
+    'Akumuliatorius',
+    'Drains 22 % slower and charges faster per level',
+    'Kiekvienu lygiu senka 22 % lėčiau ir kraunasi greičiau',
+  ],
+  poles: [
+    'Pole catchers',
+    'Ūsų gaudyklės',
+    'Collectors hold on wider swings and faster switches',
+    'Ūsai laikosi didesniuose nuokrypiuose ir greičiau pervažiuojant iešmus',
+  ],
+  tyres: [
+    'Winter tyres',
+    'Žieminės padangos',
+    'Better grip on ice and in storms',
+    'Geresnis sukibimas ant ledo ir per pūgą',
+  ],
+  body: [
+    'Reinforced body',
+    'Sustiprintas korpusas',
+    '20 % less damage per level',
+    'Kiekvienu lygiu 20 % mažiau žalos',
+  ],
+  motor: [
+    'Traction motor',
+    'Variklis',
+    '12 % stronger pull per level',
+    'Kiekvienu lygiu 12 % greičiau įsibėgėja',
+  ],
+  kit: [
+    'Depot stores',
+    'Depo atsargos',
+    'Extra tea, bread, first aid, coats and parts in the locker',
+    'Spintelėje papildomai arbatos, duonos, vaistų, striukių ir dalių',
+  ],
+  coats: [
+    'Uniforms',
+    'Uniformos',
+    'The crew lose heat outside 10 % slower per level',
+    'Kiekvienu lygiu lauke šąlama 10 % lėčiau',
+  ],
+}
+const rankNames = [
+  ['Trainee', 'Stažuotojas'],
+  ['Driver', 'Vairuotojas'],
+  ['Experienced driver', 'Patyręs vairuotojas'],
+  ['Senior driver', 'Vyresnysis vairuotojas'],
+  ['Instructor', 'Instruktorius'],
+  ['Depot legend', 'Depo legenda'],
+]
+const slipText: Record<string, [string, string]> = {
+  mail: ['Mailbags', 'Pašto krepšiai'],
+  rescue: ['Survivors', 'Išgelbėti žmonės'],
+  fares: ['Passenger fares', 'Keleivių bilietai'],
+  finish: ['Shift completed', 'Pamaina įvykdyta'],
+  time: ['Time to spare', 'Sutaupytas laikas'],
+  body: ['Bus condition', 'Troleibuso būklė'],
+  safe: ['Nobody fell', 'Niekas nenukrito'],
+}
+const tickets = (n: number) => n + ' ' + tr('tickets', 'talonų')
+function standing(g: Game) {
+  const c = g.career,
+    r = rank(c.earned)
+  return (
+    row(tr('Night', 'Naktis'), '<b class="accent">' + c.night + '</b>') +
+    row(
+      tr('Rank', 'Rangas'),
+      tr(rankNames[r][0], rankNames[r][1]),
+    ) +
+    row(tr('Tickets', 'Talonai'), '<b class="accent">' + c.cash + '</b>')
+  )
+}
+function depot(g: Game) {
+  const c = g.career,
+    open = shopOpen(g)
+  return (
+    title(tr('Depot workshop', 'Depo dirbtuvės')) +
+    standing(g) +
+    '<p>' +
+    (open
+      ? tr(
+          'Tickets from every shift pay for upgrades. They stay with the crew.',
+          'Talonai už kiekvieną pamainą moka už patobulinimus. Jie lieka įgulai.',
+        )
+      : tr(
+          'Upgrades are fitted at the depot before the kit is taken, or between shifts.',
+          'Patobulinimai montuojami depe prieš paimant dėžę arba tarp pamainų.',
+        )) +
+    '</p>' +
+    upgradeKeys
+      .map((k) => {
+        const level = c.up[k],
+          cost = price(k, level),
+          [en, lt, enText, ltText] = upgradeText[k]
+        const dots = '●'.repeat(level) + '○'.repeat(maxLevel - level)
+        return row(
+          '<b>' +
+            tr(en, lt) +
+            '</b> <span class="accent">' +
+            dots +
+            '</span><br><small class="dim">' +
+            tr(enText, ltText) +
+            '</small>',
+          level >= maxLevel
+            ? '<span class="dim">' + tr('Complete', 'Baigta') + '</span>'
+            : button('buy:' + k, tickets(cost), !open || c.cash < cost),
+        )
+      })
+      .join('') +
+    actions(back())
+  )
+}
 const nameInput = () =>
   row(
     tr('Nickname', 'Vardas'),
@@ -156,6 +285,7 @@ export class UI {
         : '',
       this.panel === 'map' ? [Math.floor(g.time), g.bus.branch, Math.abs(g.bus.v) > 0.08].join() : '',
       g.phase,
+      JSON.stringify(g.career.up) + g.career.cash + shopOpen(g),
       p.puzzle,
       p.cursor,
       p.inv.join(),
@@ -176,14 +306,22 @@ export class UI {
     }
     if (this.last === sig) return
     this.last = sig
-    if (g.phase !== 'play') this.show(g.phase)
+    if (g.phase !== 'play') this.show(this.panel === 'depot' ? 'depot' : g.phase)
     else if (p.puzzle) this.show('puzzle')
     else if (
-      ['inventory', 'store', 'chat', 'map', 'pause', 'settings', 'controls', 'restart'].includes(
-        this.panel,
-      )
+      [
+        'inventory',
+        'store',
+        'chat',
+        'map',
+        'pause',
+        'settings',
+        'controls',
+        'restart',
+        'depot',
+      ].includes(this.panel)
     ) {
-      if (['inventory', 'store', 'map'].includes(this.panel)) this.show(this.panel)
+      if (['inventory', 'store', 'map', 'depot'].includes(this.panel)) this.show(this.panel)
     } else this.show('')
   }
   selected = 0
@@ -242,7 +380,10 @@ export class UI {
       this.notify(
         readyToLeave(g)
           ? tr('Stop and gather the crew near 1615', 'Sustokite ir surinkite įgulą prie 1615')
-          : tr('Bring three mailbags and one survivor', 'Atvežkite tris pašto krepšius ir vieną žmogų'),
+          : tr(
+              'Bring ' + mailQuota(g) + ' mailbags and one survivor',
+              'Atvežkite ' + mailQuota(g) + ' pašto krepšius ir vieną žmogų',
+            ),
       )
     if (k === 'search' && p.inv.length >= capacity) this.notify(tr('Pack full', 'Kuprinė pilna'))
     if (driving(g, p) && Math.abs(g.bus.v) > 0.08) this.notify(tr('Stop first', 'Pirmiausia sustokite'))
@@ -278,6 +419,7 @@ export class UI {
             : {
                 type: mode === 'join' ? 'join' : 'create',
                 solo: op === 'solo',
+                career: mode === 'join' ? undefined : careerKey(),
                 name: pref.name || 'Vairuotojas',
                 code,
               },
@@ -288,6 +430,12 @@ export class UI {
       case 'start':
       case 'kick':
         n.send({ type: op, id: v })
+        break
+      case 'buy':
+        n.send({ type: 'buy', item: v })
+        break
+      case 'depot':
+        this.show('depot')
         break
       case 'again':
         n.send({ type: 'restart' })
@@ -304,6 +452,10 @@ export class UI {
         break
       case 'back':
         if (this.panel === 'puzzle') n.act('cancel')
+        if (this.panel === 'depot' && g) {
+          this.show(g.phase === 'play' ? 'pause' : g.phase)
+          break
+        }
         this.show(
           g?.phase === 'play'
             ? ['settings', 'controls', 'restart'].includes(this.panel)
@@ -447,8 +599,10 @@ export class UI {
             ),
           )
           .join('') +
+        standing(g) +
         actions(
-          button('ready', p.ready ? tr('Unready', 'Atšaukti') : tr('Ready', 'Pasiruošti')) +
+          button('depot', tr('Depot', 'Depas')) +
+            button('ready', p.ready ? tr('Unready', 'Atšaukti') : tr('Ready', 'Pasiruošti')) +
             (host
               ? button('start', tr('Start', 'Pradėti'), !users.every((q) => q.online && q.ready))
               : '') +
@@ -509,6 +663,7 @@ export class UI {
           button('back', tr('Resume', 'Tęsti')) +
             button('controls', tr('Controls', 'Valdymas')) +
             button('settings', tr('Settings', 'Nustatymai')) +
+            button('depot', tr('Depot', 'Depas')) +
             button('voice', term(this.voice.status)) +
             (host ? button('restart', tr('Restart', 'Iš naujo')) : '') +
             button('quit', tr('Main menu', 'Meniu')),
@@ -564,6 +719,7 @@ export class UI {
           .join('') +
         '</div>' +
         actions(back())
+    if (k === 'depot') h = depot(g)
     if (k === 'restart')
       h =
         title(tr('Restart shift?', 'Pradėti iš naujo?')) +
@@ -574,11 +730,35 @@ export class UI {
         '<p>' +
         (k === 'won' ? tr('The convoy waited.', 'Kolona palaukė.') : term(g.reason)) +
         '</p>' +
-        row(tr('Mailbags', 'Pašto krepšiai'), delivered(g) + ' / ' + mail.length) +
+        row(tr('Night', 'Naktis'), String(g.night)) +
+        row(tr('Mailbags', 'Pašto krepšiai'), delivered(g) + ' / ' + mailQuota(g)) +
         row(tr('Rescued', 'Išgelbėta'), String(g.rescued.filter(Boolean).length) + ' / 2') +
+        row(tr('Passengers', 'Keleiviai'), String(g.carried)) +
         row('1615', Math.floor(g.bus.travel) + ' m') +
+        (g.settled
+          ? '<h3>' +
+            tr('Pay slip', 'Atlyginimo lapelis') +
+            '</h3>' +
+            g.career.last.map(([k, v]) => row(tr(...(slipText[k] ?? [k, k])), '+' + v)).join('') +
+            row(
+              '<b>' + tr('Total', 'Iš viso') + '</b>',
+              '<b class="accent">' + tickets(g.career.last.reduce((s, [, v]) => s + v, 0)) + '</b>',
+            ) +
+            (g.career.unlocked
+              ? '<p class="accent">' +
+                tr('Night ', 'Atrakinta ') +
+                g.career.night +
+                tr(
+                  ' unlocked: more mail, deeper cold, longer storms.',
+                  ' naktis: daugiau pašto, šalčiau, ilgesnės pūgos.',
+                ) +
+                '</p>'
+              : '') +
+            standing(g)
+          : '') +
         actions(
-          (host ? button('again', tr('New shift', 'Nauja pamaina')) : '') +
+          button('depot', tr('Depot', 'Depas')) +
+            (host ? button('again', tr('New shift', 'Nauja pamaina')) : '') +
             button('quit', tr('Main menu', 'Meniu')),
         )
     const scroll = previous === k ? panel.querySelector('.sheet')?.scrollTop : 0
@@ -586,7 +766,21 @@ export class UI {
       '<section class="layer secondary ' + k + '"><div class="sheet">' + h + '</div></section>'
     if (scroll) panel.querySelector('.sheet')!.scrollTop = scroll
   }
+  paid = -100
   hud(g: Game, p: Player, look: string) {
+    if (g.pay.time !== this.paid) {
+      if (this.paid !== -100 && g.time - g.pay.time < 3)
+        this.notify(
+          '+' +
+            tickets(g.pay.amount) +
+            (g.pay.mood > 0.6
+              ? tr(' · warm ride, good tip', ' · šilta kelionė, arbatpinigiai')
+              : g.pay.mood < 0.25
+                ? tr(' · cold and shaken, half fare', ' · sušalęs ir išsigandęs, pusė kainos')
+                : ''),
+        )
+      this.paid = g.pay.time
+    }
     const b = g.bus,
       driver = driving(g, p),
       k = context(g, p),
@@ -600,10 +794,18 @@ export class UI {
     by('objective').innerHTML =
       '<div class="micro accent">02 &nbsp; / &nbsp; ' +
       tm +
+      ' &nbsp; · &nbsp; ' +
+      tr('Night ', 'Naktis ') +
+      g.night +
       ' &nbsp; · &nbsp; ✉ ' +
       delivered(g) +
       '/' +
-      quota +
+      mailQuota(g) +
+      ' · ' +
+      tr('Riders ', 'Keleiviai ') +
+      g.riders.length +
+      ' · ' +
+      tickets(g.fares) +
       ' · ' +
       tr('Saved ', 'Išgelbėta ') +
       g.rescued.filter(Boolean).length +

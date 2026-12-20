@@ -1,5 +1,5 @@
 import type { Game } from '../shared/game.ts'
-import { position, nearby } from '../shared/game.ts'
+import { position, nearby, phone } from '../shared/game.ts'
 import { live } from '../shared/vehicle.ts'
 import { elevation, dist, site, clamp } from '../shared/route.ts'
 
@@ -23,6 +23,10 @@ export class Sound {
   clip?: AudioBuffer
   playing?: AudioBufferSourceNode
   departed?: boolean
+  // The payphone recording, heard from the booth while someone holds the receiver.
+  call?: AudioBuffer
+  line?: AudioBufferSourceNode
+  booth?: PannerNode
   clock = 0
   volume = 0.64
 
@@ -49,6 +53,18 @@ export class Sound {
       .then((data) => c.decodeAudioData(data))
       .then((clip) => (this.clip = clip))
       .catch((e) => console.warn('departure.wav', e))
+    fetch('/payphone.mp3')
+      .then((r) => r.arrayBuffer())
+      .then((data) => c.decodeAudioData(data))
+      .then((clip) => (this.call = clip))
+      .catch((e) => console.warn('payphone.mp3', e))
+    this.booth = c.createPanner()
+    this.booth.refDistance = 1.5
+    this.booth.rolloffFactor = 1.6
+    this.booth.positionX.value = phone.x
+    this.booth.positionY.value = 1.5
+    this.booth.positionZ.value = phone.z
+    this.booth.connect(main)
 
     // Crisp noise buffer for short mechanical transients
     this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate)
@@ -353,6 +369,7 @@ export class Sound {
   update(g: Game, id: string, yaw: number, volume: number) {
     if (!this.c) return
     if (this.departs(g)) this.depart()
+    this.payphone(g)
     const c = this.c,
       t = c.currentTime,
       p = g.players[id],
@@ -466,11 +483,32 @@ export class Sound {
     this.master?.gain.setTargetAtTime(0, this.c!.currentTime, 0.05)
     this.silence()
     this.departed = undefined
+    this.line?.stop()
+    this.line = undefined
     this.clock = 0
     this.last = undefined
     this.stride = 0
     this.lastWalk = 0
     this.lastTickT = 0
     this.stillFor = 0
+  }
+  // Starts the recording when a receiver is lifted and stops it when the last one is put down.
+  payphone(g: Game) {
+    const c = this.c
+    if (!c || !this.call || !this.booth) return
+    const ringing = Object.values(g.players).some((p) => p.online && p.call)
+    if (ringing && !this.line) {
+      const src = (this.line = c.createBufferSource())
+      src.buffer = this.call
+      src.connect(this.booth)
+      src.onended = () => {
+        if (this.line === src) this.line = undefined
+      }
+      src.start()
+    } else if (!ringing && this.line) {
+      const src = this.line
+      this.line = undefined
+      src.stop()
+    }
   }
 }

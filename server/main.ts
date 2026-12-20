@@ -1,6 +1,6 @@
 import { gridBasis } from '../shared/expedition.ts'
 import http from 'node:http'
-import { randomBytes, randomInt } from 'node:crypto'
+import { createHash, randomBytes, randomInt } from 'node:crypto'
 import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync } from 'node:fs'
 import { WebSocketServer, WebSocket } from 'ws'
 import sirv from 'sirv'
@@ -8,6 +8,7 @@ import { action, fresh, newPlayer, step, type Game, type Player } from '../share
 import { idle, newBus, type Input } from '../shared/vehicle.ts'
 import { clamp } from '../shared/route.ts'
 import { Inbox, pack } from './inbox.ts'
+import { buy, newCareer, noUpgrades, prepare, settle, type Career } from '../shared/career.ts'
 
 const port = Number(process.env.PORT || 1615),
   host = process.env.HOST || '127.0.0.1'
@@ -74,6 +75,9 @@ type Room = {
   last: Record<string, number>
   left: Record<string, number>
   empty: number
+  // The crew's career and the file it lives in, named by a hash of the creator's secret key.
+  career: Career
+  careerFile: string
 }
 const rooms = new Map<string, Room>()
 const id = () => randomBytes(8).toString('hex')
@@ -85,10 +89,28 @@ const send = (s: WebSocket, data: unknown) => {
 const saveDir = process.env.SAVE_DIR || '.saves'
 mkdirSync(saveDir, { recursive: true })
 const file = (c: string) => saveDir + '/' + c + '.json'
+const careerPath = (f: string) => saveDir + '/career-' + f + '.json'
+function loadCareer(f: string): Career {
+  const c = newCareer()
+  if (!f || !existsSync(careerPath(f))) return c
+  try {
+    const data = JSON.parse(readFileSync(careerPath(f), 'utf-8'))
+    return { ...c, ...data, up: { ...noUpgrades(), ...data.up } }
+  } catch {
+    return c
+  }
+}
+function saveCareer(r: Room) {
+  if (!r.careerFile) return
+  writeFileSync(careerPath(r.careerFile) + '.tmp', JSON.stringify(r.career), { mode: 0o600 })
+  renameSync(careerPath(r.careerFile) + '.tmp', careerPath(r.careerFile))
+}
 function save(r: Room) {
   if (!r.solo || r.g.phase === 'lobby') return
-  const { g, host, code, tokens } = r
-  writeFileSync(file(code) + '.tmp', JSON.stringify({ g, host, code, tokens }), { mode: 0o600 })
+  const { g, host, code, tokens, careerFile } = r
+  writeFileSync(file(code) + '.tmp', JSON.stringify({ g, host, code, tokens, careerFile }), {
+    mode: 0o600,
+  })
   renameSync(file(code) + '.tmp', file(code))
 }
 function room(solo: boolean, c: string) {
@@ -105,6 +127,8 @@ function room(solo: boolean, c: string) {
     last: {},
     left: {},
     empty: Date.now(),
+    career: newCareer(),
+    careerFile: '',
   }
   rooms.set(c, r)
   return r
@@ -112,6 +136,9 @@ function room(solo: boolean, c: string) {
 function reset(r: Room) {
   const old = r.g.players
   r.g = fresh()
+  r.g.career = r.career
+  r.g.night = r.career.night
+  prepare(r.g)
   r.left = {}
   r.last = {}
   for (const box of Object.values(r.inbox)) box.clear()
@@ -175,6 +202,13 @@ sockets.on('connection', (ws) => {
         let key = code()
         while (rooms.has(key) || existsSync(file(key))) key = code()
         r = room(!!m.solo, key)
+        // Only a hash of the secret names the file, and the secret itself is never sent out.
+        if (typeof m.career === 'string' && /^[0-9a-f]{48}$/.test(m.career)) {
+          r.careerFile = createHash('sha256').update(m.career).digest('hex').slice(0, 32)
+          r.career = loadCareer(r.careerFile)
+        }
+        r.g.career = r.career
+        r.g.night = r.career.night
       } else {
         if (!/^[A-Z2-9]{5}$/.test(c)) return error('missing')
         r = rooms.get(c)
@@ -194,6 +228,12 @@ sockets.on('connection', (ws) => {
               data.g.players[player.id] = { ...newPlayer(player.id, player.name, 0), ...player }
             }
             r = Object.assign(room(true, c), data) as Room
+            if (typeof data.careerFile === 'string' && /^[0-9a-f]{32}$/.test(data.careerFile)) {
+              r.career = loadCareer(data.careerFile)
+              // The career on disk may be newer than the shift that was saved.
+              if (!r.careerFile) r.careerFile = data.careerFile
+            } else r.career = { ...newCareer(), ...data.g.career }
+            r.g.career = r.career
           } catch {
             return error('missing')
           }
@@ -239,6 +279,9 @@ sockets.on('connection', (ws) => {
         break
       case 'restart':
         if (host && g.phase !== 'lobby') reset(r)
+        break
+      case 'buy':
+        if (typeof m.item === 'string' && buy(r.career, g, m.item)) saveCareer(r)
         break
       case 'kick': {
         if (typeof m.id !== 'string') break
@@ -356,6 +399,12 @@ setInterval(() => {
         }
       }
       step(r.g, r.input, 1 / 30, moves)
+      if (r.g.phase !== 'play' && r.g.phase !== 'lobby' && !r.g.settled) {
+        r.g.settled = true
+        settle(r.career, r.g)
+        saveCareer(r)
+        save(r)
+      }
       if (frame % 300 === 0) save(r)
     }
   }

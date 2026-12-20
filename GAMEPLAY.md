@@ -154,6 +154,59 @@ Ekrane rodoma skaičių 1–4 seka, kurią reikia pakartoti. Suklydus pradedama 
 
 Po 36 s pasigirsta perspėjimas. Po 14 s prasideda 38 s pūga. Blogėja matomumas ir sukibimas, greičiau šąlate. Tarp pūgų galima išgirsti radiją ar signalizaciją, gali prigesti gatvės apšvietimas.
 
+## Keleiviai
+
+Stotelėse (6 stotys ir 6 pašto gatvės) laukia žmonės. Kai vis daugiau laiko praeina, jų atsiranda daugiau.
+
+- Sustokite ne toliau kaip 24 m nuo stotelės ir atidarykite duris. Kas ~1 s pirma išlipa tie, kuriems čia reikia, paskui įlipa po vieną laukiantį žmogų.
+- Keleiviai sėdasi į laisvas vietas ir neužima žaidėjų vietų.
+- Išlipdamas keleivis moka talonais: 8 plius 0,02 už kiekvieną nuvažiuotą metrą.
+- Kai salone šilta (>12 °C), nuotaika kyla ir keleivis duoda 1,5× (arbatpinigiai). Kai šalta (<3 °C), ji krenta. Kiekvienas smūgis atima 0,35 nuotaikos. Prastos nuotaikos keleivis moka tik pusę.
+- Pasiekus paskutinę stotį išlipa visi.
+
+## Karjera ir depas
+
+Karjera saugoma serveryje pagal atsitiktinį raktą, kurį naršyklė laiko `localStorage.career`. Pats raktas niekur nesiunčiamas kitiems žaidėjams. Kambario karjera yra jį sukūrusio žaidėjo.
+
+**Atlyginimas po pamainos (talonais):**
+
+| Eilutė | Laimėjus | Pralaimėjus |
+|---|---|---|
+| Pašto krepšys | 30 už vnt. | 15 |
+| Išgelbėtas žmogus | 60 | 30 |
+| Keleivių bilietai | visi | visi |
+| Pamaina įvykdyta | 100 + 25 už naktį | – |
+| Sutaupytas laikas | 1 už 6 s iki aušros | – |
+| Troleibuso būklė | pusė korpuso % | – |
+| Niekas nenukrito | 40 | – |
+
+**Naktys (1–12).** Laimėjus einamąją naktį atrakinama kita. Kuo vėlesnė naktis, tuo:
+
+- daugiau pašto reikia: 3 + 1 kas dvi naktis, daugiausia 6;
+- labiau šąlama lauke: +8 % už naktį, daugiausia +70 %;
+- ilgesnės ir dažnesnės pūgos;
+- mažiau atsargų stotyse (nuo 3 nakties –1, nuo 6 nakties –2);
+- daugiau keleivių.
+
+**Rangai** priklauso nuo visų uždirbtų talonų: Stažuotojas (0), Vairuotojas (300), Patyręs vairuotojas (900), Vyresnysis vairuotojas (2000), Instruktorius (4000), Depo legenda (8000).
+
+**Depo dirbtuvės.** Jas galima atidaryti iš laukimo kambario, pauzės meniu arba pabaigos ekrano. Pirkti galima tarp pamainų arba depe, kol dar nepaimtas rinkinys. Kiekvienas patobulinimas turi 3 lygius.
+
+| Patobulinimas | Kas keičiasi lygiui | Kaina |
+|---|---|---|
+| Šildymas | +4 °C tikslas, salonas šyla 40 % greičiau, žaidėjai viduje atšyla greičiau | 60 / 150 / 320 |
+| Akumuliatorius | senka 22 % lėčiau, kraunasi 30 % greičiau | 70 / 170 / 340 |
+| Ūsų gaudyklės | ūsai nenukrenta iki +0,35 m didesnio nuokrypio, iešmus galima pervažiuoti +0,9 m/s greičiau | 90 / 200 / 400 |
+| Žieminės padangos | +0,1 sukibimas ant ledo, pūga mažina sukibimą 20 % mažiau | 80 / 190 / 380 |
+| Sustiprintas korpusas | –20 % žalos | 80 / 180 / 360 |
+| Variklis | +12 % trauka | 110 / 240 / 460 |
+| Depo atsargos | į spintelę papildomai įdedama: 1 lygis – arbata ir duona, 2 lygis – dar vaistai ir striukė, 3 lygis – dar baterija, dalys ir saugiklis | 50 / 130 / 280 |
+| Uniformos | lauke šąlama 10 % lėčiau | 70 / 160 / 330 |
+
+## Taksofonas
+
+Depo kieme prie dispečerinės stovi taksofonas. Priėję spauskite **E** („Skambinti“) ir pasigirs įrašas. Jis groja, kol stovite prie taksofono. Kai nueinate toliau nei 1,9 m, įlipate į troleibusą arba spaudžiate „Padėti ragelį“, įrašas sustoja. Įrašą girdi visi šalia esantys žaidėjai.
+
 ## Žaidimas kartu
 
 - Kambarys iki 4 žmonių, jungiamasi 5 ženklų kodu. Pradeda šeimininkas, kai visi pasiruošę.

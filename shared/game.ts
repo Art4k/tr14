@@ -30,6 +30,7 @@ import {
   frontDoor,
 } from './expedition.ts'
 import { crossing, river } from './obstacles.ts'
+import { calm, chill, gustLength, kitBonus, newCareer, traffic, type Rider } from './career.ts'
 export const stock = [
   'cell',
   'tea',
@@ -67,6 +68,8 @@ export const newPlayer = (id: string, name: string, n: number) => ({
   walk: 0,
   signal: 0,
   puzzle: '',
+  // Holding the receiver of the depot payphone.
+  call: false,
   pattern: [] as number[],
   cursor: 0,
 })
@@ -74,6 +77,8 @@ export type Player = ReturnType<typeof newPlayer>
 export const seats = [-2.965, -2.191, -1.416, 0.718, 1.49, 2.275, 3.046, 3.825, 4.638]
   .map((z) => ({ x: -0.914, z }))
   .concat([-2.931, -2.147, -1.372, 0.93, 1.701, 2.468, 3.23].map((z) => ({ x: 0.898, z })))
+// A payphone on the depot yard, beside the crew's spawn. Its receiver faces the bus.
+export const phone = { x: 7.3, z: -2.7 }
 export const fresh = () => ({
   phase: 'lobby' as 'lobby' | 'play' | 'won' | 'lost',
   time: 0,
@@ -108,6 +113,19 @@ export const fresh = () => ({
   reason: '',
   ping: null as null | { x: number; z: number; name: string; until: number },
   messages: [] as { name: string; text: string }[],
+  // The night being played and the career it pays into. The server replaces this with the crew's.
+  night: 1,
+  career: newCareer(),
+  settled: false,
+  falls: 0,
+  // Passengers waiting at each halt, those aboard, and the fares they paid.
+  waiting: [] as number[],
+  riders: [] as Rider[],
+  fares: 0,
+  carried: 0,
+  crowd: 50,
+  boarded: 0,
+  pay: { amount: 0, mood: 0, time: -100 },
 })
 export type Game = ReturnType<typeof fresh>
 export const position = (g: Game, p: Player) => (p.inside ? world(g.bus, p.x, p.z) : p)
@@ -152,11 +170,11 @@ export function context(g: Game, p: Player) {
     if (p.seat >= 0) return 'stand'
     if (p.z < -3.09) return b.driver ? 'occupied' : 'drive'
     if (Math.abs(p.z) < 0.645 && p.x <= 0.12) return 'store'
-    if (doors.some((z) => Math.abs(p.z - z) < 0.721) && p.x > -0.15)
-      return b.doors ? 'exit' : 'closed'
+    if (doors.some((z) => Math.abs(p.z - z) < 0.721) && p.x > -0.15) return b.doors ? 'exit' : 'closed'
     return 'sit'
   }
   if (!g.picked && dist(p, { x: 2.86, z: -4.41 }) < 2.13) return 'kit'
+  if (dist(p, phone) < 1.5) return p.call ? 'hangup' : 'call'
   const box = streetBox(g, p)
   if (box >= 0 && !g.post[box] && !loaded(g, box)) return p.satchel >= 0 ? 'carrying' : 'collect'
   if (i >= 0) {
@@ -300,6 +318,10 @@ export function action(g: Game, p: Player, a: string, n = 0) {
       ? 'exit'
       : context(g, p)
   if (a === 'exit' && k !== 'exit') return
+  if (k === 'call' || k === 'hangup') {
+    p.call = k === 'call'
+    return
+  }
   if (k === 'collect') {
     const box = streetBox(g, p)
     if (box >= 0 && !loaded(g, box) && !g.post[box] && p.satchel < 0) {
@@ -314,6 +336,8 @@ export function action(g: Game, p: Player, a: string, n = 0) {
     b.branch = 0
     const kit: Item[] = ['key', 'tools', 'parts', 'fuse', 'fuse', 'radio', 'tea']
     for (const it of kit) (p.inv.length < capacity ? p.inv : g.store).push(it)
+    // Stores bought at the depot wait in the locker.
+    g.store.push(...kitBonus[g.career.up.kit])
     return
   }
   if (k === 'revive') {
@@ -336,7 +360,11 @@ export function action(g: Game, p: Player, a: string, n = 0) {
   if (k === 'sit') {
     const closest = seats
       .map((s, i) => ({ i, d: dist(s, p) }))
-      .filter((s) => !Object.values(g.players).some((q) => q.seat === s.i))
+      .filter(
+        (s) =>
+          !Object.values(g.players).some((q) => q.seat === s.i) &&
+          !g.riders.some((r) => r.seat === s.i),
+      )
       .sort((a, b) => a.d - b.d)[0]
     if (closest && closest.d < 1.53) {
       p.seat = closest.i
@@ -474,7 +502,16 @@ export function step(
   if (g.phase !== 'play' || !team.length) return
   g.time += dt
   const b = g.bus
-  vehicleStep(b, inputs[b.driver] ?? idle(), g.grid, dt, g.storm)
+  const body = b.body
+  vehicleStep(b, inputs[b.driver] ?? idle(), g.grid, dt, g.storm, g.career.up)
+  // A knock unsettles everyone aboard.
+  if (b.body < body) for (const r of g.riders) r.mood = Math.max(0, r.mood - 0.35)
+  traffic(
+    g,
+    dt,
+    team.map((p) => p.seat),
+    seats.length,
+  )
   director(g, team, dt)
   for (const p of team) {
     for (const h of moves ? (moves[p.id] ?? []) : [inputs[p.id] ?? idle()]) walk(g, p, h, dt)
@@ -491,19 +528,23 @@ export function step(
     }
     const loss = exposed
       ? (0.037 + g.storm * 0.135) *
+        chill(g.night) *
+        (1 - 0.1 * g.career.up.coats) *
         (p.coat ? 0.56 : 1) *
         (friend ? 0.63 : 1) *
         (p.satchel >= 0 ? 1.18 : 1)
       : warmRoom
         ? -0.22
         : p.inside && b.warm > 3
-          ? -0.095
+          ? -0.095 * (1 + 0.4 * g.career.up.heat)
           : p.inside && b.warm < 0
             ? 0.017
             : 0.0057
     p.temp = clamp(p.temp - loss * dt, 27, 37)
     if (p.temp < 33) p.health = Math.max(0, p.health - dt * (33 - p.temp) * 0.57)
+    if (p.call && (p.inside || p.down || dist(p, phone) > 1.9)) p.call = false
     if (p.health <= 0 && !p.down) {
+      g.falls++
       p.down = g.time
       p.puzzle = ''
       if (driving(g, p)) {
@@ -537,8 +578,8 @@ function director(g: Game, team: Player[], dt: number) {
         : g.event === 'warning'
           ? 'gust'
           : ['radio', 'dark', 'alarm'][Math.floor(Math.random() * 3)]
-    g.until = t + (g.event === 'gust' ? 38 : 14)
-    g.next = g.event === 'warning' ? g.until : t + 47 + Math.random() * 23
+    g.until = t + (g.event === 'gust' ? gustLength(g.night) : 14)
+    g.next = g.event === 'warning' ? g.until : t + calm(g.night) + Math.random() * 23
   }
   if (t >= g.until) g.event = ''
   g.storm += ((g.event === 'gust' ? 1 : 0.147 + 0.11 * Math.sin(t * 0.068)) - g.storm) * dt * 0.21

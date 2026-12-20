@@ -1,7 +1,8 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { fade } from './art.ts'
 
-const cloth = new T.MeshLambertMaterial({ vertexColors: true })
+export const cloth = new T.MeshLambertMaterial({ vertexColors: true })
 const shadow = new T.MeshBasicMaterial({
   map: fade(),
   transparent: true,
@@ -315,4 +316,16 @@ export function worker(coat: number, look = 0) {
       limbs.forEach((f) => f(walk * 4.55, sit, driver, gait))
     },
   }
+}
+// One merged mesh of a posed figure, for passengers drawn many at a time.
+export function figure(coat: number, look: number, sit: boolean) {
+  const a = worker(coat, look)
+  a.pose(0, sit)
+  a.group.updateMatrixWorld(true)
+  const parts: T.BufferGeometry[] = []
+  a.group.traverse((o) => {
+    if (o instanceof T.Mesh && o.material === cloth)
+      parts.push(o.geometry.clone().applyMatrix4(o.matrixWorld))
+  })
+  return mergeGeometries(parts)!
 }

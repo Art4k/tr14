@@ -80,7 +80,9 @@ export const outpost = (i: number, route: number) => {
 }
 export const delivered = (g: Game) => g.post.filter(Boolean).length
 export const loaded = (g: Game, i: number) => Object.values(g.players).some((p) => p.satchel === i)
-export const readyToLeave = (g: Game) => delivered(g) >= quota && g.rescued.some(Boolean)
+// Later nights ask for more mail.
+export const mailQuota = (g: Game) => Math.min(mail.length, quota + Math.floor((g.night - 1) / 2))
+export const readyToLeave = (g: Game) => delivered(g) >= mailQuota(g) && g.rescued.some(Boolean)
 export const streetBox = (g: Game, p: Player) =>
   p.inside ? -1 : mail.findIndex((_, i) => dist(p, outpost(i, g.bus.branch)) < 2.45)
 export const together = (g: Game, p: Player) =>
@@ -106,7 +108,9 @@ export const marked = (g: Game, id: number) =>
 export function destination(g: Game) {
   if (g.waypoint >= 0 && !marked(g, g.waypoint)) return g.waypoint
   const needed =
-    quota - delivered(g) - Object.values(g.players).filter((p) => p.online && p.satchel >= 0).length
+    mailQuota(g) -
+    delivered(g) -
+    Object.values(g.players).filter((p) => p.online && p.satchel >= 0).length
   const options = []
   if (needed > 0)
     for (let i = 0; i < mail.length; i++)

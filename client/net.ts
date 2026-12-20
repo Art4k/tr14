@@ -239,7 +239,7 @@ export class Link {
     const until = Math.min(now / 1000 - this.ahead, g.time + 0.6)
     for (let t = g.time; until - t > 1e-5; t += STEP / 1000) {
       const input = this.history.findLast((h) => h.t <= t + STEP / 1000)?.input
-      vehicleStep(b, input ?? idle(), g.grid, Math.min(STEP / 1000, until - t), g.storm)
+      vehicleStep(b, input ?? idle(), g.grid, Math.min(STEP / 1000, until - t), g.storm, g.career?.up)
     }
     return b
   }

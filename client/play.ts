@@ -1,14 +1,16 @@
 import * as T from 'three'
 import { makeScene } from './scene.ts'
 import { V, fade } from './art.ts'
-import { worker } from './worker.ts'
+import { cloth, figure, worker } from './worker.ts'
 import { depotKit } from './kit.ts'
+import { payphone } from './payphone.ts'
 import { attitude, contact, newBus } from '../shared/vehicle.ts'
 import {
   atControls,
   branch,
   driving,
   position,
+  seats,
   target,
   type Game,
   type Player,
@@ -17,6 +19,7 @@ import { elevation, grade, clamp, dist, line, site, sites, world, type Point } f
 import { curb } from '../shared/obstacles.ts'
 import { by } from './ui.ts'
 import { mail, outpost, loaded } from '../shared/expedition.ts'
+import { halts } from '../shared/career.ts'
 import { esc, pref, tr } from './text.ts'
 type Scene = Awaited<ReturnType<typeof makeScene>>
 export class Playing {
@@ -30,6 +33,7 @@ export class Playing {
   actors = new Map<string, ReturnType<typeof worker>>()
   torch = new T.SpotLight(0xffefd7, 0, 30, 0.373, 0.61, 1.65)
   kit = depotKit()
+  phone = payphone()
   arc = new T.PointLight(0x9acfff, 0, 4)
   flashes = 0
   ray = new T.Raycaster()
@@ -43,7 +47,7 @@ export class Playing {
   frames = 0
   constructor(public view: Scene) {
     const { scene, bus, camera } = view
-    scene.add(this.torch, this.torch.target, this.kit, this.arc)
+    scene.add(this.torch, this.torch.target, this.kit, this.phone.group, this.arc)
     this.mirrorPlane = new T.Mesh(
       new T.PlaneGeometry(0.324, 0.132),
       new T.MeshBasicMaterial({ map: this.mirror.texture }),
@@ -75,6 +79,47 @@ export class Playing {
       m.visible = false
       scene.add(m)
       this.trails.push(m)
+    }
+  }
+  // Passengers in six coats, seated or standing, one instanced draw per kind in use.
+  crowd = new Map<string, T.InstancedMesh>()
+  people(g: Game, route: number, at: Point) {
+    const coats = [0x3b4a5e, 0x6b2f2f, 0x4a4f3a, 0x2f2f36, 0x7a6a55, 0x5a3d5c]
+    const used = new Map<string, number>(),
+      m = new T.Matrix4(),
+      q = new T.Quaternion(),
+      up = new V(0, 1, 0)
+    const place = (kind: number, sit: boolean, x: number, y: number, z: number, yaw: number) => {
+      const key = (kind % coats.length) + (sit ? 's' : '')
+      let mesh = this.crowd.get(key)
+      if (!mesh) {
+        mesh = new T.InstancedMesh(figure(coats[kind % coats.length], kind, sit), cloth, 24)
+        mesh.frustumCulled = false
+        this.crowd.set(key, mesh)
+        this.view.scene.add(mesh)
+      }
+      const n = used.get(key) ?? 0
+      if (n >= 24) return
+      mesh.setMatrixAt(n, m.compose(new V(x, y, z), q.setFromAxisAngle(up, yaw), new V(1, 1, 1)))
+      used.set(key, n + 1)
+    }
+    const b = g.bus
+    for (const r of g.riders) {
+      const s = seats[r.seat],
+        pt = world(b, s.x, s.z)
+      place(r.from * 7 + r.seat, true, pt.x, elevation(-pt.z) + 0.404, pt.z, b.yaw)
+    }
+    halts.forEach((h, i) => {
+      if (Math.abs(h + at.z) > 120) return
+      for (let j = 0; j < Math.min(5, g.waiting[i] ?? 0); j++) {
+        const x = line(h, route) + curb + 1.1 + (j % 2) * 0.6,
+          z = -h + 9 + j * 0.9
+        place(i * 3 + j, false, x, elevation(h), z, Math.PI / 2 + 0.3 * Math.sin(i + j * 2))
+      }
+    })
+    for (const [key, mesh] of this.crowd) {
+      mesh.count = used.get(key) ?? 0
+      mesh.instanceMatrix.needsUpdate = true
     }
   }
   actor(id: string, c: number) {
@@ -167,6 +212,7 @@ export class Playing {
     this.flashes = +b.poles[0] + 2 * +b.poles[1]
     this.arc.intensity *= 0.73
     this.kit.visible = !g.picked
+    this.phone.lift(Object.values(g.players).some((q) => q.online && q.call))
     camera.fov = this.external ? 62 : pref.fov
     camera.updateProjectionMatrix()
     if (this.external && p.inside) {
@@ -260,6 +306,7 @@ export class Playing {
       a.pose(q.walk, sit, driving(g, q), t)
       if (!this.external || q.id !== id) label(pt, y + 2, q.name + (q.down ? ' ✚' : ''), q.down > 0)
     }
+    this.people(g, route, loc)
     for (let i = 0; i < 2; i++) {
       const a = this.actor('rescued' + i, i ? 0x383d44 : 0x844237),
         o = site(i + 2, route),

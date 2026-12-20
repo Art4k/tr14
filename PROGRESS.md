@@ -201,6 +201,22 @@ Parked cars are now rounded hulls with separate glass, pillars, trim, wheels and
 
 **Checks.** `npm run build` (`356ms`, 0 warnings), `npm test` (29/29 pass), `PORT=1617 check_flicker.mjs` (405/405 frames across `q0`–`q3`, 0 black frames, 0 WebGL errors), `PORT=1618 tests/network.mjs` (`2572 B`, `4.9 kB/s`), `PORT=1619 VOICE=1 tests/browser.mjs` (passed on clean rerun after a transient 7.5 s reconnect `page.goto` timeout under SwiftShader), `DEPOT=1 tests/view.mjs`, `tests/world.mjs antakalnis`, and visual inspection of `screenshots/driver.jpg`, `screenshots/apron.jpg`, and `screenshots/antakalnis.jpg`. Benchmarks skipped per user request.
 
+## 2026-12-20 · Passengers, career, depot upgrades and the payphone
+
+**Why.** Before this change a shift was a single 24-minute run that ended in a win or a loss. Nothing carried over, and the drive between stops had nothing to do.
+
+**Passengers.** `shared/career.ts` defines `traffic()`. People wait at 11 halts: the 5 stations after the depot and the 6 post streets. With the bus stopped and its doors open within 24 m of a halt, riders alight first, then one waiting person boards each ~0.9 s. Boarders take seats that no crew member or other rider holds. A rider pays when they alight: `8 + 0.02 × distance`. Mood scales the fare: ×1.5 when above 0.6, ×0.5 when below 0.25. Mood rises when the saloon is warm (>12 °C) and falls when it is cold (<3 °C). Each knock to the body costs 0.35 mood. Passengers are drawn by `Playing.people()` as one instanced, merged posed figure (`figure()` in `client/worker.ts`) per coat and pose, so a full bus adds at most about 12 draws.
+
+**Career.** The browser makes a random 48-hex key (`localStorage.career`) and sends it only in `create`. The server stores `SAVE_DIR/career-<sha256(key)[0..32]>.json`. The key never enters a snapshot. `tests/career-net.mjs` (scratch) asserts this. A solo save records the hash so Continue reloads the same career. `settle()` runs once per end of shift and pays a slip into `cash` and `earned`. A win on the current night unlocks the next, up to 12. Later nights raise `mailQuota`, cold (`chill`), gust length and frequency, and passengers, and thin out spare loot (`prepare`).
+
+**Upgrades.** Eight keys with three levels each. `buy` (server message `buy`) works between shifts or at the depot before the kit is taken. `vehicleStep` takes `up` from `g.career.up`, and client prediction passes the same value. Effects are listed in GAMEPLAY.md.
+
+**Payphone.** `client/payphone.ts` builds a merged hooded payphone at `phone = (7.3, −2.7)` beside the dispatch booth. The context `call` or `hangup` sets `p.call`. The server clears it when the caller walks more than 1.9 m away, boards or falls. The client plays `public/payphone.mp3` from a panner at the booth while any player holds the receiver.
+
+**UI.** The depot panel shows night, rank, tickets and upgrade rows, and it can be opened from the lobby, pause and end screens. The end screen shows the pay slip, its total and any unlocked night. The HUD shows the night, the mail quota, riders and fares. Each fare appears as a toast with its tip or penalty. English and Lithuanian strings were added together.
+
+**Checks.** `npm test` (37/37: 8 new in `tests/career.test.ts`), `npm run build`, `tests/browser.mjs`, the scratch career-over-network check, the depot panel and payphone screenshots, and the passenger renders inside and at stops.
+
 ## Visual evidence
 - [Collecting the first satchel](screenshots/mail-0.jpg) · [Market](screenshots/mail-2.jpg) · [Bakery](screenshots/mail-3.jpg) · [Evacuation](screenshots/evacuation.jpg)
 - [Uphill](screenshots/incline.jpg) · [Downhill](screenshots/descent.jpg) · [Side street](screenshots/street.jpg) · [Klinikos](screenshots/press.jpg) · [Cinema](screenshots/cinema.jpg) · [Market](screenshots/market.jpg) · [Bakery](screenshots/bakery.jpg) · [Flowers](screenshots/garden.jpg) · [Books](screenshots/books.jpg)
