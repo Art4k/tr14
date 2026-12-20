@@ -1,3 +1,16 @@
+import {
+  delivered,
+  quota,
+  capacity,
+  mail,
+  recipient,
+  stocked,
+  readyToLeave,
+  departure,
+} from '../shared/expedition.ts'
+import { pack, usable } from './pack.ts'
+import { atlas } from './atlas.ts'
+import './expedition.css'
 import { pref, save, tr, term, esc, objective } from './text.ts'
 import { Link, Voice } from './net.ts'
 import { icon, named } from './icons.ts'
@@ -82,7 +95,7 @@ export class UI {
     }
     net.onChange = () => this.sync()
     by('panel').onclick = (e) => {
-      const b = (e.target as HTMLElement).closest('button')
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-cmd]')
       if (b) this.cmd(b.dataset.cmd!)
     }
     by('panel').oninput = (e) => {
@@ -118,7 +131,30 @@ export class UI {
     if (!g) return
     const p = g.players[this.net.id]
     if (!p) return
+    const packOpen = this.panel === 'inventory' || this.panel === 'store'
     const sig = [
+      g.post.join(),
+      g.rescued.join(),
+      g.relays.join(),
+      g.waypoint,
+      p.satchel,
+      ...Object.values(g.players).map((q) => q.satchel),
+      packOpen
+        ? [
+            recipient(g, p)?.id,
+            canStore(g, p),
+            stocked(g, p),
+            p.coat,
+            Math.floor(p.temp * 10),
+            Math.round(p.health),
+            Math.round(p.energy),
+            Math.round(p.charge),
+            g.bus.battery >= 95,
+            g.bus.fault,
+            g.bus.body < 100,
+          ].join()
+        : '',
+      this.panel === 'map' ? [Math.floor(g.time), g.bus.branch, Math.abs(g.bus.v) > 0.08].join() : '',
       g.phase,
       p.puzzle,
       p.cursor,
@@ -147,8 +183,32 @@ export class UI {
         this.panel,
       )
     ) {
-      if (['inventory', 'store'].includes(this.panel)) this.show(this.panel)
+      if (['inventory', 'store', 'map'].includes(this.panel)) this.show(this.panel)
     } else this.show('')
+  }
+  selected = 0
+  packKey(key: string) {
+    const g = this.net.current,
+      p = g?.players[this.net.id]
+    if (!g || !p) return false
+    const store = this.panel === 'store',
+      list = store ? g.store : p.inv,
+      cols = store ? 6 : 4
+    const delta: Record<string, number> = {
+      ArrowLeft: -1,
+      ArrowRight: 1,
+      ArrowUp: -cols,
+      ArrowDown: cols,
+    }
+    if (key === 'Tab' || key === 'KeyI') this.cmd('back')
+    else if (key === 'Enter' && !(document.activeElement instanceof HTMLButtonElement)) {
+      if (list[this.selected] && (store || usable(g, p, list[this.selected])))
+        this.cmd((store ? 'take:' : 'use:') + this.selected)
+    } else if (key in delta || /^Digit[1-9]$/.test(key)) {
+      const next = key in delta ? this.selected + delta[key] : Number(key.at(-1)) - 1
+      if (list[next]) this.cmd('slot:' + next)
+    } else return false
+    return true
   }
   packed = ''
   notify(s: string) {
@@ -167,11 +227,15 @@ export class UI {
       this.notify(tr('Bring a fuse from the locker', 'Paimkite saugiklį iš spintelės'))
     if (k === 'repair' && !(p.inv.includes('tools') && p.inv.includes('parts')))
       this.notify(tr('Bring tools and parts from the locker', 'Paimkite įrankius ir dalis'))
-    if (k === 'rescue' && dist(g.bus, p) > 72)
+    if (k === 'rescue' && Math.abs(g.bus.z + sites[nearby(g, p)].s) >= 70)
       this.notify(tr('Bring 1615 closer', 'Privažiuokite arčiau'))
     if (k === 'evacuate')
-      this.notify(tr('Bring the entire crew and Ona here', 'Surinkite įgulą ir Oną'))
-    if (k === 'search' && p.inv.length >= 8) this.notify(tr('Pack full', 'Kuprinė pilna'))
+      this.notify(
+        readyToLeave(g)
+          ? tr('Stop and gather the crew near 1615', 'Sustokite ir surinkite įgulą prie 1615')
+          : tr('Bring three mailbags and one survivor', 'Atvežkite tris pašto krepšius ir vieną žmogų'),
+      )
+    if (k === 'search' && p.inv.length >= capacity) this.notify(tr('Pack full', 'Kuprinė pilna'))
     if (driving(g, p) && Math.abs(g.bus.v) > 0.08) this.notify(tr('Stop first', 'Pirmiausia sustokite'))
     this.net.act('interact')
   }
@@ -247,11 +311,21 @@ export class UI {
           if (this.panel === 'pause') this.show('pause')
         })
         break
+      case 'slot':
+        this.selected = +v
+        this.show(this.panel)
+        break
+      case 'mark':
+        n.act(op, +v)
+        break
+      case 'sort':
+      case 'cook':
+      case 'give':
       case 'digit':
       case 'use':
       case 'take':
       case 'put':
-        n.act(op, +v)
+        n.act(op, +(v || 0))
         break
       case 'route':
         n.act('map', +v)
@@ -262,6 +336,8 @@ export class UI {
     }
   }
   show(k: string) {
+    if (k !== this.panel) this.selected = 0
+    const previous = this.panel
     this.panel = k
     const n = this.net,
       g = n.current!,
@@ -439,92 +515,18 @@ export class UI {
           ['P O H', tr('Power · doors · heat', 'Tinklas · durys · šildymas')],
           ['L N C', tr('Headlights · cabin light · horn', 'Žibintai · salono šviesa · signalas')],
           ['K J V', tr('Wipers · heat glass · camera', 'Valytuvai · stiklo šildymas · kamera')],
-          ['F I M', tr('Torch · pack · map', 'Žibintas · kuprinė · žemėlapis')],
+          ['F Tab M', tr('Torch · pack · map', 'Žibintas · kuprinė · žemėlapis')],
           ['T G B', tr('Chat · signal · voice', 'Žinutės · žyma · balsas')],
           ['Esc F3', tr('Menu · performance', 'Meniu · našumas')],
         ]
           .map((v) => row(keys(v[0]), v[1]))
           .join('') +
         actions(back())
-    if (k === 'map')
-      h =
-        title(tr('Line 2', '2 maršrutas')) +
-        '<div class="route">' +
-        sites
-          .map(
-            (o, i) =>
-              '<div class="' +
-              ((i === 1 && g.grid[0]) || (i === 4 && g.grid[1]) || (i > 1 && i < 4 && g.rescued[i - 2])
-                ? 'accent'
-                : '') +
-              '">' +
-              o.label +
-              '<small>' +
-              o.s +
-              ' m</small></div>',
-          )
-          .join('') +
-        '</div><p>' +
-        tr(
-          'Take the direct line or the longer western loop to save one fuse. Switches at 640 and 1280 m require less than 40 km/h. Slow down before each stop.',
-          'Rinkitės tiesų kelią arba ilgesnį lanką ir sutaupykite saugiklį. Ties 640 ir 1280 m važiuokite lėčiau nei 40 km/h. Prieš stoteles sulėtinkite.',
-        ) +
-        '</p><p>' +
-        tr(
-          'Find Ona at the pharmacy. A second call comes from Šnipiškės.',
-          'Raskite Oną vaistinėje. Antrasis signalas iš Šnipiškių.',
-        ) +
-        '</p>' +
-        actions(
-          [0, 1]
-            .map((i) =>
-              button(
-                'route:' + i,
-                (g.bus.branch === i ? '✓ ' : '') +
-                  (i ? tr('Western loop', 'Vakarų lankas') : tr('Direct', 'Tiesiai')),
-                g.bus.z < -580 || Math.abs(g.bus.v) > 0.08 || (!p.inside && dist(p, g.bus) > 9),
-              ),
-            )
-            .join('') + back(),
-        )
-    if (k === 'store' || k === 'inventory') {
-      const store = k === 'store'
-      h =
-        title(store ? term('store') : tr('Pack', 'Kuprinė')) +
-        '<div class="micro">' +
-        tr('Pack', 'Kuprinė') +
-        ' ' +
-        p.inv.length +
-        '/8 · ' +
-        tr('Torch', 'Žibintas') +
-        ' ' +
-        Math.round(p.charge) +
-        '% · ' +
-        (p.coat ? icon('coat') + ' ' + term('coat') : '') +
-        '</div>' +
-        p.inv
-          .map((it, i) =>
-            row(
-              named(it, it === 'tools' ? ' ×' + p.durability : ''),
-              '<span>' +
-                (store
-                  ? button('put:' + i, tr('Stow', 'Padėti'))
-                  : ['key', 'tools', 'fuse'].includes(it)
-                    ? '—'
-                    : button('use:' + i, tr('Use', 'Naudoti'))) +
-                '</span>',
-            ),
-          )
-          .join('') +
-        (store
-          ? '<h3>1615</h3>' +
-            g.store
-              .map((it, i) =>
-                row(named(it), button('take:' + i, tr('Take', 'Imti'), p.inv.length >= 8)),
-              )
-              .join('')
-          : '') +
-        actions(back() + (canStore(g, p) && !store ? button('store', term('store')) : ''))
+    if (k === 'map') h = atlas(g, p)
+    if (k === 'inventory' || k === 'store') {
+      const locker = k === 'store'
+      this.selected = Math.max(0, Math.min(this.selected, (locker ? g.store : p.inv).length - 1))
+      h = pack(g, p, locker, this.selected)
     }
     if (k === 'puzzle')
       h =
@@ -557,14 +559,17 @@ export class UI {
         '<p>' +
         (k === 'won' ? tr('The convoy waited.', 'Kolona palaukė.') : term(g.reason)) +
         '</p>' +
+        row(tr('Mailbags', 'Pašto krepšiai'), delivered(g) + ' / ' + mail.length) +
         row(tr('Rescued', 'Išgelbėta'), String(g.rescued.filter(Boolean).length) + ' / 2') +
         row('1615', Math.floor(g.bus.travel) + ' m') +
         actions(
           (host ? button('again', tr('New shift', 'Nauja pamaina')) : '') +
             button('quit', tr('Main menu', 'Meniu')),
         )
+    const scroll = previous === k ? panel.querySelector('.sheet')?.scrollTop : 0
     panel.innerHTML =
       '<section class="layer secondary ' + k + '"><div class="sheet">' + h + '</div></section>'
+    if (scroll) panel.querySelector('.sheet')!.scrollTop = scroll
   }
   hud(g: Game, p: Player, look: string) {
     const b = g.bus,
@@ -574,13 +579,20 @@ export class UI {
     const node = by('hud')
     node.classList.add('play')
     node.classList.toggle('cold', p.temp < 34.5)
-    const dest = target(g),
+    const dest = target(g, p),
       d = Math.round(dist(position(g, p), dest))
     const tm = new Date((3 * 3600 + 17 * 60 + g.time) * 1000).toISOString().slice(11, 16)
     by('objective').innerHTML =
       '<div class="micro accent">02 &nbsp; / &nbsp; ' +
       tm +
-      ' &nbsp; · &nbsp; −28°C' +
+      ' &nbsp; · &nbsp; ✉ ' +
+      delivered(g) +
+      '/' +
+      quota +
+      ' · ' +
+      tr('Saved ', 'Išgelbėta ') +
+      g.rescued.filter(Boolean).length +
+      '/2' +
       (pref.nav ? ' &nbsp; / &nbsp; ' + d + ' m' : '') +
       '</div>' +
       objective(g, p)
@@ -658,6 +670,10 @@ export class UI {
       ' &nbsp; ' +
       Math.ceil(p.stamina) +
       '% ' +
+      ' · ' +
+      tr('Food ', 'Maistas ') +
+      Math.round(p.energy) +
+      '% ' +
       (p.lamp ? '☀ ' + Math.round(p.charge) + '%' : '') +
       sys +
       '</span></div><div class="stat">' +
@@ -667,14 +683,32 @@ export class UI {
             'P srovė · O durys · H šiluma · L žibintai · N salonas<br>K valytuvai · J stiklas · C signalas · V kamera',
           )
         : tr(
-            'F torch · I pack · M map · T chat · Esc help',
-            'F šviesa · I krepšys · M planas · T žinutė · Esc pagalba',
+            'F torch · Tab pack · M map · T chat · Esc help',
+            'F šviesa · Tab kuprinė · M planas · T žinutė · Esc pagalba',
           )) +
       '</div>'
     by('log').innerHTML =
+      (g.time < g.mailTime + 7 && g.lastMail >= 0
+        ? '<div class="accent">✉ ' +
+          mail[g.lastMail].label +
+          ' · +' +
+          term(mail[g.lastMail].reward) +
+          '</div>' +
+          mail[g.lastMail].note[+pref.lt] +
+          '<br>'
+        : '') +
+      (g.time < g.mealTime + 5
+        ? tr('Hot meal · crew fed<br>', 'Šiltas valgis · įgula pavalgiusi<br>')
+        : '') +
+      (departure - g.time < 120
+        ? tr('Convoy departs in ', 'Kolona išvyks po ') + Math.ceil(departure - g.time) + ' s<br>'
+        : '') +
       (p.signal > g.time ? tr('Radio · ', 'Radijas · ') + objective(g, p) + ' · ' + d + ' m<br>' : '') +
       (g.event
-        ? '<div class="accent">' + term(g.event === 'radio' ? 'radioEvent' : g.event) + '</div>'
+        ? '<div class="accent">' +
+          term(g.event === 'radio' ? 'radioEvent' : g.event) +
+          (g.event === 'warning' ? ' · ' + Math.ceil(g.until - g.time) + ' s' : '') +
+          '</div>'
         : '') +
       (t < this.chatUntil || this.panel === 'chat'
         ? g.messages

@@ -1,3 +1,5 @@
+import { destination, coord, mail, delivered, quota, readyToLeave } from '../shared/expedition.ts'
+import { sites } from '../shared/route.ts'
 import { type Game, type Player, context, goal, driving } from '../shared/game.ts'
 export const pref = Object.assign(
   {
@@ -21,7 +23,10 @@ export function save() {
 export const tr = (en: string, lt: string): string => (pref.lt ? lt : en)
 const terms: Record<string, string[]> = {
   occupied: ['Cab occupied', 'Kabina užimta'],
-  kit: ['Take depot kit', 'Paimti įrankius'],
+  kit: ['Take dispatch kit', 'Paimti siuntų rinkinį'],
+  collect: ['Collect the mailbag', 'Paimti pašto krepšį'],
+  carrying: ['Return your bag to 1615 first', 'Pirma grąžinkite krepšį į 1615'],
+  warning: ['Whiteout soon · find shelter', 'Artėja pūga · raskite pastogę'],
   poles: ['Align a collector', 'Sulygiuoti ūsą'],
   open: ['Open doors', 'Atverti duris'],
   enter: ['Board 1615', 'Įlipti į 1615'],
@@ -31,7 +36,7 @@ const terms: Record<string, string[]> = {
   sit: ['Sit', 'Atsisėsti'],
   revive: ['Revive', 'Atgaivinti'],
   repair: ['Repair contactor', 'Sutaisyti kontaktorių'],
-  grid: ['Restore relay', 'Atkurti ryšį'],
+  grid: ['Open a warm room', 'Įjungti šildymą'],
   rescue: ['Escort survivor', 'Palydėti žmogų'],
   search: ['Take supplies', 'Paimti atsargas'],
   store: ['Locker', 'Spintelė'],
@@ -55,7 +60,7 @@ const terms: Record<string, string[]> = {
   parts: ['Parts', 'Dalys'],
   key: ['Depot key', 'Depo raktas'],
   radioEvent: ['“1615, you passed us twice.”', '„1615, jūs jau dukart pravažiavote.“'],
-  gust: ['Whiteout incoming', 'Artėja pūga'],
+  gust: ['Whiteout · stay together', 'Pūga · laikykitės kartu'],
   knock: ['Three knocks at the back.', 'Kažkas beldžia gale.'],
   footsteps: ['There is a second set of steps.', 'Girdėti svetimi žingsniai.'],
   alarm: ['A distant car alarm.', 'Tolumoje kaukia signalizacija.'],
@@ -68,7 +73,7 @@ const terms: Record<string, string[]> = {
   missing: ['Room or save unavailable', 'Kambarys nepasiekiamas'],
   offline: ['Connection closed', 'Ryšys nutrūko'],
   locked: ['Room full or already started', 'Kambarys pilnas arba žaidimas prasidėjo'],
-  cold: ['The cold took the crew.', 'Įgula sušalo.'],
+  cold: ['The crew succumbed to exposure or hunger.', 'Įgula sušalo arba išseko.'],
   crash: ['The trolleybus can no longer run.', 'Troleibusas nebevažiuoja.'],
   dawn: ['The last convoy left without you.', 'Paskutinė kolona išvyko.'],
 }
@@ -79,13 +84,27 @@ export function objective(g: Game, p: Player) {
   const b = g.bus,
     k = goal(g)
   if (p.down) return tr('Down · call for a teammate', 'Parkritote · kvieskite pagalbą')
+  const stop = destination(g),
+    a = coord(stop, b.branch)
+  if (p.satchel >= 0)
+    return tr('Mail collected · board 1615 to stow it', 'Paštas paimtas · įlipkite į 1615')
+  if (p.energy < 18)
+    return tr('Running out of energy · eat bread [Tab]', 'Trūksta energijos · suvalgykite duonos [Tab]')
+  if (p.temp < 33.8)
+    return tr(
+      'Freezing · use tea [Tab] or find warmth',
+      'Šąlate · išgerkite arbatos [Tab] arba sušilkite',
+    )
   if (g.tension > 0.42)
     return tr(
       'Stay together or turn on your torch [F]',
       'Laikykitės kartu arba įjunkite žibintuvėlį [F]',
     )
   if (k === 'kit')
-    return tr('Collect the depot kit by the front door', 'Paimkite įrankius prie priekinių durų')
+    return tr(
+      'Take the front-door kit · 3 mailbags + 1 survivor [M]',
+      'Paimkite rinkinį · 3 krepšiai ir 1 žmogus [M]',
+    )
   if (k === 'power')
     return p.inside
       ? tr('Front cab · switch on line power [P]', 'Priekyje įjunkite tinklą [P]')
@@ -112,7 +131,7 @@ export function objective(g: Game, p: Player) {
     const to = [640, 1280].map((v) => v + b.z).find((v) => v > 0 && v < 105)
     if (to !== undefined)
       return tr('Wire switch · below 40 km/h in ', 'Iešmas · iki 40 km/h už ') + Math.round(to) + ' m'
-    const distance = (k === 'grid1' ? 416 : k === 'rescue' ? 960 : k === 'grid2' ? 1920 : 2240) + b.z
+    const distance = -a.z + b.z
     if (distance < -40) return tr('Stop missed · reverse [R + W]', 'Pravažiavote · atgal [R + W]')
     if (distance < 68 && distance > 0 && b.v > 6)
       return tr('Brake [S] · stop in ', 'Stabdykite [S] · už ') + Math.round(distance) + ' m'
@@ -123,13 +142,22 @@ export function objective(g: Game, p: Player) {
     if (b.snow > 0.45 && !b.wipers)
       return tr('Snow on the windscreen · wipers [K]', 'Stiklas užsnigtas · įjunkite valytuvus [K]')
   }
-  if (k === 'grid1' || k === 'grid2')
+  if (k === 'post') {
+    const m = mail[stop - sites.length]
     return (
-      (k === 'grid1' ? 'Žirmūnai' : 'Žaliasis tiltas') +
-      tr(' · restore power inside TP', ' · atkurkite tiekimą TP viduje')
+      m.label + ' · ' + (m.dx > 0 ? '→' : '←') + tr(' yellow post box [M]', ' geltona pašto dėžutė [M]')
     )
+  }
+  if (k === 'supplies')
+    return sites[stop].label + ' · ' + tr('Rest and resupply', 'Poilsis ir atsargos')
   if (k === 'rescue')
-    return tr('Kalvarijų g. · find Ona in the pharmacy', 'Kalvarijų g. · raskite Oną vaistinėje')
+    return stop === 2
+      ? tr('Kalvarijų g. · find Ona in the pharmacy', 'Kalvarijų g. · raskite Oną vaistinėje')
+      : tr('Šnipiškės · find Jonas in the shop', 'Šnipiškės · raskite Joną parduotuvėje')
+  if (!readyToLeave(g))
+    return delivered(g) < quota
+      ? tr('Return three mailbags to 1615 [M]', 'Atneškite tris pašto krepšius į 1615 [M]')
+      : tr('Find a survivor [M]', 'Raskite žmogų [M]')
   return tr('Saulėtekis · gather and enter the shelter', 'Saulėtekis · susirinkite prie slėptuvės')
 }
 export const esc = (s: string) =>

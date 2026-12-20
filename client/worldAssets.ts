@@ -208,7 +208,7 @@ export function loadWorldAssets(): Promise<WorldAssets> {
   if (cached) return cached
   cached = (async () => {
     const draco = new DRACOLoader()
-    draco.setDecoderPath('/draco/')
+    draco.setDecoderPath('/draco/').setWorkerLimit(2)
     const loader = new GLTFLoader()
     loader.setDRACOLoader(draco)
 

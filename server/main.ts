@@ -1,3 +1,4 @@
+import { gridBasis } from '../shared/expedition.ts'
 import http from 'node:http'
 import { randomBytes, randomInt } from 'node:crypto'
 import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync } from 'node:fs'
@@ -71,6 +72,7 @@ type Room = {
   inbox: Record<string, Inbox>
   sent: number
   last: Record<string, number>
+  left: Record<string, number>
   empty: number
 }
 const rooms = new Map<string, Room>()
@@ -101,6 +103,7 @@ function room(solo: boolean, c: string) {
     sent: 0,
     clients: new Map(),
     last: {},
+    left: {},
     empty: Date.now(),
   }
   rooms.set(c, r)
@@ -109,6 +112,8 @@ function room(solo: boolean, c: string) {
 function reset(r: Room) {
   const old = r.g.players
   r.g = fresh()
+  r.left = {}
+  r.last = {}
   for (const box of Object.values(r.inbox)) box.clear()
   for (const [i, p] of Object.values(old).entries()) {
     if (p.online) {
@@ -133,10 +138,7 @@ function disconnect(r: Room, p: Player) {
     p.z = -3.6
   }
   if (r.host === p.id && r.clients.size) r.host = r.clients.keys().next().value!
-  if (!r.solo) {
-    r.g.store.push(...p.inv)
-    p.inv = []
-  }
+  if (!r.solo) r.left[p.id] = r.g.time
   save(r)
 }
 let tickMs = 0
@@ -145,12 +147,12 @@ sockets.on('connection', (ws) => {
     uid = '',
     count = 0,
     start = 0,
-    lastAction = 0
+    actions = 0
   const error = (error: string) => send(ws, { error })
   ws.on('message', (raw) => {
     const now = Date.now()
     if (now - start >= 1000) {
-      count = 0
+      count = actions = 0
       start = now
     }
     if (++count > 90) return
@@ -181,7 +183,16 @@ sockets.on('connection', (ws) => {
             const data = JSON.parse(readFileSync(file(c), 'utf-8'))
             if (!data.g?.players || !data.tokens || data.code !== c) return error('missing')
             // Saves from before a control was added lack its field.
-            data.g.bus = { ...newBus(), ...data.g.bus }
+            const previous = data.g
+            const legacy = !previous.post
+            data.g = { ...fresh(), ...previous, bus: { ...newBus(), ...previous.bus } }
+            if (legacy) {
+              data.g.relays = previous.grid
+              data.g.grid = [true, true]
+            }
+            for (const player of Object.values(data.g.players) as Player[]) {
+              data.g.players[player.id] = { ...newPlayer(player.id, player.name, 0), ...player }
+            }
             r = Object.assign(room(true, c), data) as Room
           } catch {
             return error('missing')
@@ -203,6 +214,8 @@ sockets.on('connection', (ws) => {
         r.tokens[uid] = randomBytes(24).toString('hex')
       }
       if (!r.clients.size) r.host = uid
+      delete r.left[uid]
+      delete r.last[uid]
       r.clients.set(uid, ws)
       r.inbox[uid] = new Inbox()
       r.g.players[uid].online = true
@@ -240,8 +253,7 @@ sockets.on('connection', (ws) => {
       }
       case 'input':
         if ([m.forward, m.right, m.yaw].every(Number.isFinite)) {
-          r.last[uid] = now
-          r.input[uid] = {
+          const input = {
             forward: clamp(m.forward, -1, 1),
             right: clamp(m.right, -1, 1),
             yaw: clamp(m.yaw, -100, 100),
@@ -249,19 +261,30 @@ sockets.on('connection', (ws) => {
             brake: !!m.brake,
             reverse: !!m.reverse,
           }
-          r.inbox[uid]?.push(m.seq, r.input[uid])
+          // Validate sequence before updating held throttle as well as walking.
+          if (g.phase === 'play' && r.inbox[uid]?.push(m.seq, input)) {
+            r.input[uid] = input
+            r.last[uid] = now
+          }
         }
         break
       case 'act':
         if (
           typeof m.key === 'string' &&
-          now - lastAction >= 12 &&
+          ++actions <= 25 &&
           Number.isInteger(m.n) &&
           m.n >= 0 &&
           m.n <= 100
         ) {
-          lastAction = now
+          if (gridBasis(g, p, m.key) !== m.basis) break
+          const wasInside = p.inside,
+            wasDriver = g.bus.driver === uid,
+            seat = p.seat
           action(g, p, m.key, m.n)
+          if (wasInside !== p.inside || wasDriver !== (g.bus.driver === uid) || seat !== p.seat) {
+            r.inbox[uid].clear()
+            r.input[uid] = { ...idle(), yaw: p.yaw }
+          }
         }
         break
       case 'chat':
@@ -282,6 +305,21 @@ sockets.on('connection', (ws) => {
   })
   ws.on('error', () => ws.terminate())
 })
+// The transport responds to pings even when a background tab throttles JS.
+const alive = new WeakSet<WebSocket>()
+sockets.on('connection', (ws) => {
+  alive.add(ws)
+  ws.on('pong', () => alive.add(ws))
+})
+setInterval(() => {
+  for (const ws of sockets.clients) {
+    if (!alive.has(ws)) ws.terminate()
+    else if (ws.readyState === 1) {
+      alive.delete(ws)
+      ws.ping()
+    }
+  }
+}, 12000).unref()
 let frame = 0,
   previous = performance.now(),
   accumulator = 0
@@ -297,11 +335,23 @@ setInterval(() => {
         if (Date.now() - r.empty > 3600000) rooms.delete(code)
         continue
       }
+      // A brief outage preserves the crew member's loadout. If they do not
+      // return, recover equipment and release their mail for the remaining crew.
+      for (const [id, left] of Object.entries(r.left)) {
+        if (r.g.time - left < 45) continue
+        const p = r.g.players[id]
+        if (p && !p.online) {
+          r.g.store.push(...p.inv)
+          p.inv = []
+          p.satchel = -1
+        }
+        delete r.left[id]
+      }
       const moves: Record<string, Input[]> = {}
       for (const id of r.clients.keys()) {
         moves[id] = r.inbox[id].take()
-        if (Date.now() - r.last[id] > 500) {
-          r.input[id] = { ...idle(), yaw: r.g.players[id].yaw }
+        if (Date.now() - (r.last[id] ?? 0) > 500) {
+          r.input[id] = { ...idle(), brake: true, yaw: r.g.players[id].yaw }
           if (!moves[id].length) moves[id].push(r.input[id])
         }
       }

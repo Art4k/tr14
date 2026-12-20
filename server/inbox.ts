@@ -6,10 +6,17 @@ export class Inbox {
   private queue: { seq: number; input: Input }[] = []
   private credit = 4
   push(seq: unknown, input: Input) {
-    const n = Number.isSafeInteger(seq) ? (seq as number) : 0
-    if (n && n <= (this.queue.at(-1)?.seq || this.ack)) return
+    if (
+      typeof seq !== 'number' ||
+      !Number.isSafeInteger(seq) ||
+      seq < 1 ||
+      seq <= (this.queue.at(-1)?.seq ?? this.ack)
+    )
+      return false
+    const n = seq
     this.queue.push({ seq: n, input })
-    if (this.queue.length > 30) this.queue.shift()
+    if (this.queue.length > 12) this.queue.shift()
+    return true
   }
   // One command per tick, two while draining a burst that the network held back.
   take() {
@@ -25,6 +32,7 @@ export class Inbox {
     return out
   }
   clear() {
+    this.ack = this.queue.at(-1)?.seq ?? this.ack
     this.queue = []
   }
 }

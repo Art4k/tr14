@@ -1,7 +1,7 @@
 import type { Game } from '../shared/game.ts'
 import { position, nearby } from '../shared/game.ts'
 import { live } from '../shared/vehicle.ts'
-import { dist, site, clamp } from '../shared/route.ts'
+import { elevation, dist, site, clamp } from '../shared/route.ts'
 
 export class Sound {
   c?: AudioContext
@@ -146,11 +146,7 @@ export class Sound {
       }
       o.connect(g)
       g.connect(
-        name === 'wind' || name === 'frost'
-          ? f
-          : ['hum', 'breath'].includes(name)
-            ? main
-            : this.source,
+        name === 'wind' || name === 'frost' ? f : ['hum', 'breath'].includes(name) ? main : this.source,
       )
       this.tracks[name] = { g, o }
     }
@@ -301,7 +297,7 @@ export class Sound {
     foreBP.frequency.exponentialRampToValueAtTime(2480 * pitch, tFore + 0.115 * spd)
     const foreG = c.createGain()
     foreG.gain.setValueAtTime(0.0001, tFore)
-    foreG.gain.exponentialRampToValueAtTime(0.30 * amp, tFore + 0.024 * spd)
+    foreG.gain.exponentialRampToValueAtTime(0.3 * amp, tFore + 0.024 * spd)
     foreG.gain.exponentialRampToValueAtTime(0.0001, tFore + 0.12 * spd)
     foreSrc.connect(foreBP)
     foreBP.connect(foreG)
@@ -372,9 +368,9 @@ export class Sound {
     this.master.gain.setTargetAtTime(volume, t, 0.05)
     // Quiet insulated cabin or sheltered interior vs. crisp hushed snowy street
     this.outside.frequency.setTargetAtTime(p.inside ? 1150 : nearby(g, p) >= 0 ? 2200 : 10500, t, 0.12)
-    c.listener.setPosition(point.x, 1.6, point.z)
+    c.listener.setPosition(point.x, 1.6 + elevation(-point.z), point.z)
     c.listener.setOrientation(-Math.sin(yaw), 0, -Math.cos(yaw), 0, 1, 0)
-    this.source.setPosition(b.x, 1, b.z)
+    this.source.setPosition(b.x, 1 + elevation(-b.z), b.z)
 
     const speed = Math.abs(b.v),
       on = live(b, g.grid),
@@ -406,7 +402,7 @@ export class Sound {
       const moved = p.walk - this.lastWalk
       if (moved > 0.002) {
         const fast = !p.inside && dtReal > 0.005 && moved / dtReal > 4.2
-        const stepDist = p.inside ? 0.86 : fast ? 1.16 : 0.90
+        const stepDist = p.inside ? 0.86 : fast ? 1.16 : 0.9
         if (this.stillFor > 0.32 && p.walk - this.stride < stepDist * 0.55) {
           this.stride = p.walk - stepDist * 0.58
         }
@@ -447,7 +443,14 @@ export class Sound {
         this.fx(90, 0.04, 0.16)
         this.fx(1120, 0.042, 0.08, true)
       }
+      if (g.mailTime > before.mailTime || g.mealTime > before.mealTime) {
+        this.fx(619, 0.08, 0.23)
+        this.fx(829, 0.06, 0.36, false, 0.125)
+      }
+      if (p.satchel >= 0 && before.players[id]?.satchel === -1) this.fx(234, 0.125, 0.23, true)
       if (g.event && g.event !== before.event) {
+        if (g.event === 'warning')
+          for (let j = 0; j < 3; j++) this.fx(732, 0.055, 0.15, false, j * 0.4, true)
         if (g.event === 'radio') this.fx(1640, 0.13, 2.2, true, 0, true)
         if (g.event === 'knock' || g.event === 'footsteps')
           for (let j = 0; j < 3; j++) this.fx(108, 0.11, 0.24, false, j * 0.448)

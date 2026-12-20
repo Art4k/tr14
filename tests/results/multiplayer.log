@@ -1,11 +1,16 @@
-Paskutinis Reisas ready at http://127.0.0.1:1622
-Snapshot 2260 bytes as JSON, 3.9 kB/s on the wire
-Snapshots in four independent clients [ 128, 127, 127, 127 ] tick EWMA 0.3984
+Paskutinis Reisas ready at http://127.0.0.1:1635
+Snapshot 2576 bytes as JSON, 4.6 kB/s on the wire
+Snapshots in four independent clients [ 128, 127, 127, 127 ] tick EWMA 0.2221
+Replayed movement and stale grid actions rejected
 Capacity, private resume, validation, authority, shared kit, host succession and reconnect passed
-Paskutinis Reisas ready at http://127.0.0.1:1625
+After 45 seconds offline supplies moved to the locker exactly once, including on late resume
+Paskutinis Reisas ready at http://127.0.0.1:1635
 Room created
 Both in depot Rūta Matas
 Synthetic WebRTC track, peer connection and mute passed
+Tab pack grid, selection and nearby gift passed
+Co-op delivery at Klinikos passed, one player stayed aboard
+Shared hot meal passed
 Driver handover, moving aisle, kit, storage, map and poles passed
 Chat, ping, disconnection, reconnect, driver release and synchronized restart passed
 Solo, continue, inventory use, localization, settings and console passed

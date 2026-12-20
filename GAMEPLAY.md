@@ -1,51 +1,32 @@
-# Paskutinis Reisas: dabartinis gameplay
+# Paskutinis reisas · Naktinis paštas
 
-Aprašyta pagal kodą, 2026-12-19. Čia surašyta, kas žaidime veikia dabar. Sumanymas ir istorija yra [GAME_DESIGN.md](GAME_DESIGN.md).
+Žiemos naktį 1–4 žaidėjai išvyksta iš Antakalnio troleibusu 1615. Per 24 minutes, nuo 03:17 iki 03:41, į Saulėtekį reikia atvežti bent tris pašto krepšius ir išgelbėti bent vieną žmogų. Laikas eina ir atsidarius meniu.
 
-## Trumpai
+## Kelionė
 
-1–4 žaidėjai žiemos naktį (03:17, −28 °C) veda troleibusą 1615 nuo Antakalnio iki Saulėtekio. Pakeliui reikia atkurti srovę dviejose vietose, išgelbėti Oną, sutaisyti gedimą ir nesušalti. Visam reisui duotos 24 minutės (iki 03:41). Laikas eina ir atidarius meniu. Vienas žaidėjas gali atlikti viską.
+1. Prie priekinių durų paspauskite **E** ir paimkite geltoną dėžę. Abu ūsai jau prijungti, parinktas tiesus maršrutas. Dar kartą spauskite **E** ir įlipkite.
+2. Priekyje įjunkite srovę **P**, šildymą **H**, žibintus **L**. Paspaudę **M** matysite gatves, reljefą, troleibusą ir įgulą. Pažymėkite bendrą kelionės tikslą. Iki 580 m sustoję galite rinktis vakarų lanką.
+3. Paspauskite **E**, kad sėstumėte prie vairo. Uždarykite duris **O** ir važiuokite **W**. Ties 640 ir 1280 m sulėtinkite iki mažiau nei 40 km/h.
+4. Prie skersgatvio sustokite. Atsistokite **E**, atidarykite duris **O** ir išlipkite **Q**. Ieškokite geltono voko. Prie pašto dėžutės spauskite **E**. Galite nešti vieną krepšį, jis įskaitomas įlipus į troleibusą. Gaunate laišką ir daiktą.
+5. Sustokite ne toliau kaip 70 m nuo vaistinės arba parduotuvės. Viduje spauskite **E**, kad išgelbėtumėte žmogų.
+6. Sustabdykite 1615 paskutiniame 60 m ruože. Visi prisijungę turi būti sąmoningi ir ne toliau kaip 37 m nuo troleibuso. Vienas slėptuvėje spaudžia **E**.
 
-## Reiso eiga
-
-1. **Įrankiai.** Prie priekinių durų paimti geltoną dėžę [E]. Joje: raktas, įrankiai, dalys, 2 saugikliai, racija, arbata.
-2. **Srovė.** Įlipti ir kabinoje įjungti tinklą [P].
-3. **Ūsai.** Išlipti, nueiti už troleibuso ir sulygiuoti abu ūsus (po vieną galvosūkį kiekvienam).
-4. **Linija.** Žemėlapyje [M] pasirinkti kelią. Keisti galima stovint, maždaug iki 580 m.
-5. **Važiuoti.** Sėsti prie vairo [E], uždaryti duris [O], spausti W.
-6. **Stotelės.** Sustoti, išlipti, atlikti užduotį pastate, grįžti.
-7. **Pabaiga.** Saulėtekyje visi prisijungę žaidėjai turi būti gyvi ir ne toliau kaip 37 m nuo troleibuso. Vienas slėptuvėje spaudžia E.
-
-| Vieta | Atstumas | Kas ten |
+| Vieta | Atstumas | Užduotis |
 |---|---:|---|
-| Antakalnis | 0 m | Pradžia, dėžė, depas su atsargomis |
-| Žirmūnai | 416 m | Atkurti srovę (1 saugiklis, Vakarų lanke nereikia) |
-| Iešmas | 640 m | Važiuoti iki 40 km/h |
-| Kalvarijų g. | 960 m | Išgelbėti Oną vaistinėje (būtina) |
-| Ledas | 1090–1190 m | Prastesnis sukibimas |
-| Iešmas | 1280 m | Važiuoti iki 40 km/h |
-| Gedimas | 1408 m | Troleibusas praranda trauką, taisyti kairėje pusėje |
-| Šnipiškės | 1536 m | Antras išgelbėjimas (nebūtina) |
-| Ledas | 1740–1810 m | Prastesnis sukibimas |
-| Žaliasis tiltas | 1920 m | Atkurti srovę (1 saugiklis) |
-| Saulėtekis | 2240 m | Evakuacija |
+| Antakalnis | 0 m | Įranga ir atsargos |
+| Klinikos | 96 m | Spaudos kioskas dešinėje, striukė |
+| Žirmūnai | 416 m | Šildoma patalpa, vakarų lanke nereikia saugiklio |
+| Kino teatras | 576 m | Kasa kairėje, baterija |
+| Turgavietė | 896 m | Paštas dešinėje, vaistinėlė |
+| Kalvarijų g. | 960 m | Ona vaistinėje |
+| Giedraičių g. | 1376 m | Kepykla dešinėje, duona |
+| Šnipiškės | 1536 m | Jonas parduotuvėje |
+| Paupio sodai | 1696 m | Gėlės kairėje, arbata |
+| Žaliasis tiltas | 1920 m | Šildoma patalpa |
+| Studentų miestelis | 2016 m | Knygos dešinėje, dalys |
+| Saulėtekis | 2240 m | Slėptuvė |
 
-**Kelio pasirinkimas.** Tiesus kelias yra apie 2300 m, Vakarų lankas apie 2380 m. Lanke sutaupomas saugiklis Žirmūnuose.
-
-**Neatkūrus srovės** troleibusas sustoja maždaug 3 m už tos stotelės.
-
-**Gelbstint** troleibusas turi stovėti ne toliau kaip 70 m nuo pastato.
-
-### Pergalė ir pralaimėjimas
-
-Laimima, kai atkurtos abi srovės, išgelbėta Ona ir visa įgula susirinko Saulėtekyje. Antras išgelbėtasis matomas tik rezultate.
-
-Pralaimima, kai:
-
-- visi žaidėjai parkrito (žaidžiant vienam pakanka parkristi kartą);
-- bent vienas žaidėjas neatgaivintas per 90 s;
-- troleibuso korpusas nukrito iki 0 %;
-- baigėsi 24 minutės.
+Reisas baigiasi nesėkme, jei visi parkrito, bent vienas neatgaivintas per 90 s, sudužo troleibusas arba išvyko kolona.
 
 ## Valdymas
 
@@ -55,7 +36,8 @@ Pralaimima, kai:
 | Pelė arba rodyklės | Dairytis |
 | E | Veiksmas: įlipti, sėsti, atsistoti, paimti, taisyti, gaivinti |
 | Q | Išlipti pro artimiausias duris |
-| F / I / M | Žibintuvėlis / kuprinė / žemėlapis |
+| F / M | Žibintuvėlis / žemėlapis |
+| Tab arba I | Atidaryti arba uždaryti kuprinę. Rodyklės ir skaičiai pasirenka daiktą, Enter jį panaudoja arba paima iš spintelės |
 | 1–4 | Galvosūkio skaičiai |
 | W / S / A D | Vairuojant: greitis / stabdis / vairas |
 | Tarpas | Avarinis stabdis |
@@ -64,7 +46,7 @@ Pralaimima, kai:
 | N J C | Salono šviesa, stiklo šildymas, signalas |
 | V | Vaizdas iš išorės, kai esi viduje |
 | T arba Enter / G / B | Žinutės / žyma / balsas |
-| Esc arba Tab / F3 | Meniu / našumo rodikliai |
+| Esc / F3 | Meniu / našumo rodikliai |
 
 Veikia ir žaidimų pultas: lazdelės, veiksmas, išlipimas, durys ir kamera. Kitoms funkcijoms reikia klaviatūros.
 
@@ -113,7 +95,7 @@ Pirmą kartą per pamainą pajudėjus visa įgula išgirsta išvykimo garsą (`p
 - **Per didelis nuokrypis nuo laidų** (apie 2,6 m): nukrenta ūsas. Reikia sustoti ir sulygiuoti iš naujo.
 - **Kelio kraštas** (apie 4,5 m): troleibusas staiga sustoja, korpusas nukenčia pagal greitį. Iš 36 km/h netenkama apie 16 %.
 - **Stovinti mašina ar kita kliūtis:** troleibusas sustoja, korpusas nukenčia taip pat kaip nuo kelio krašto. Dažniausiai nukrenta ir ūsas.
-- **Gedimas ties 1408 m** įvyksta visada, vieną kartą. Reikia įrankių ir dalių.
+- **Gedimas** gali įvykti po dviejų per greitų važiavimų per iešmą arba kai korpuso būklė nukrinta žemiau 65 %. Naudokite įrankius ir dalis arba depo raktą.
 - **Korpusą** iki 100 % sutaiso dalys, panaudotos salone turint įrankius.
 
 ### Baterija ir šiluma
@@ -125,8 +107,9 @@ Pirmą kartą per pamainą pajudėjus visa įgula išgirsta išvykimo garsą (`p
 
 ## Žaidėjas
 
-- **Temperatūra.** Krinta lauke, pūgoje greičiau. Žemiau 33 °C krinta sveikata. Nuolat būnant lauke parkrintama maždaug po 3,5 min, su striuke po 5,5 min, per pūgą be striukės po 2 min.
-- **Pastatai** nuo šalčio apsaugo, bet nesušildo.
+- **Temperatūra.** Lauke šąlate, o pūgoje šaltis stipresnis. Laikykitės iki 2,7 m nuo draugo, kad šilumą prarastumėte lėčiau. Žemiau 33 °C prarandate sveikatą. Pašto krepšys padidina šilumos nuostolius.
+- **Energija.** Bėgant greičiau išalkstama. Energijai išsekus negalėsite bėgti ir silpsite. Šildomame salone virš +3 °C iš arbatos ir duonos paruoškite bendrą valgį. Visi sąmoningi viduje atgaus energiją, šilumą ir iki 25 sveikatos.
+- **Pastatai.** Žirmūnuose ir prie Žaliojo tilto galite įjungti šildymą ir įkrauti 1615. Kitur pastogė sulėtina vėsimą. Slėptuvėje šilta.
 - **Sveikata** pati neatsistato.
 - **Ištvermė** mažėja bėgant ir suklydus galvosūkyje.
 - **Žibintuvėlio** baterijos užtenka maždaug 7 minutėms.
@@ -138,7 +121,7 @@ Pro pastatus, garažus, sienas, mašinas, medžius, stulpus, tvoras, kioskus, sk
 
 ### Daiktai
 
-Kuprinėje telpa 8 daiktai, troleibuso spintelėje 28. Spintelė yra prie vidurinių durų. Joje iš pradžių yra baterija, arbata, vaistinėlė, saugiklis, dalys ir įrankiai.
+Kuprinėje yra 12 vietų. Pašto krepšį nešate atskirai. Visi turi duonos ir arbatos. Prie vidurinių durų rasite 30 vietų spintelę. Priėję prie draugo galite perduoti pasirinktą daiktą.
 
 Kiekvienas daiktas turi savo ikoną. Ji rodoma kuprinėje, spintelėje ir ekrano apačioje dešinėje, kur matosi viskas, ką neši. Ieškant atsargų iš anksto matosi, koks daiktas bus paimtas.
 
@@ -146,14 +129,14 @@ Kiekvienas daiktas turi savo ikoną. Ji rodoma kuprinėje, spintelėje ir ekrano
 |---|---|
 | Baterija | Žibintuvėlis iki 100 % |
 | Arbata | Kūno temperatūra iki 37 °C |
-| Duona | +22 sveikatos, pilna ištvermė |
+| Duona | +65 energijos, +22 sveikatos, pilna ištvermė |
 | Vaistinėlė | +60 sveikatos, pilna ištvermė, geresnis gaivinimas |
 | Striukė | Šaltis veikia maždaug 44 % silpniau |
-| Saugiklis | Srovei atkurti |
+| Saugiklis | Šildomai patalpai atverti |
 | Įrankiai | Taisyti gedimą (3 kartai) ir korpusą |
 | Dalys | Sunaudojamos taisant |
-| Racija | 18 s rodo tikslą ir atstumą, nesunaudojama |
-| Depo raktas | Kol kas neturi paskirties |
+| Racija | 18 s rodo paštą iki 120 m atstumu, nesunaudojama |
+| Depo raktas | Vieną kartą salone atstato bateriją ir pašalina gedimą |
 
 Pastatuose po pagrindinės užduoties dar galima paimti atsargų [E].
 
@@ -169,37 +152,15 @@ Ekrane rodoma skaičių 1–4 seka, kurią reikia pakartoti. Suklydus pradedama 
 
 ## Nakties įvykiai
 
-Pirmas įvykis būna po 36 s, kiti kas 53–84 s. Jie kartojasi ta pačia tvarka: radijas, pūga, beldimas, signalizacija, žingsniai, pūga, užtemusi gatvė.
-
-Žaidimą keičia tik pūga: ji trunka 41 s, greičiau šaldo ir mažina sukibimą. Kiti įvykiai yra garsas, užrašas arba šviesa.
-
-**Figūra sniege** pasirodo maždaug po 18 s, kai žaidėjas:
-
-- yra lauke ir toliau nei 7 m nuo kitų;
-- neįsijungęs žibintuvėlio;
-- toli nuo troleibuso (daugiau nei 9 m) arba troleibusas be srovės.
-
-Priartėjusi ji greičiau šaldo. Padeda žibintuvėlis, kitas žaidėjas, pastatas arba troleibusas.
+Po 36 s pasigirsta perspėjimas. Po 14 s prasideda 38 s pūga. Blogėja matomumas ir sukibimas, greičiau šąlate. Tarp pūgų galima išgirsti radiją ar signalizaciją, gali prigesti gatvės apšvietimas.
 
 ## Žaidimas kartu
 
 - Kambarys iki 4 žmonių, jungiamasi 5 ženklų kodu. Pradeda šeimininkas, kai visi pasiruošę.
 - Prasidėjus reisui nauji žaidėjai prisijungti negali. Atsijungę gali grįžti.
-- Atsijungusiojo daiktai patenka į spintelę.
+- Atsijungus daiktai saugomi 45 žaidimo sekundes. Po to jie perkeliami į spintelę, o paštą vėl galima paimti iš dėžutės.
 - Yra žinutės, žyma (10 s) ir balsas, kuris tolstant tyla (iki 33 m).
 - Vieno žaidėjo reisas išsaugomas kas 10 s. Kelių žaidėjų reisas dingsta perkrovus serverį.
-
-## Kas yra, bet beveik nieko nedaro
-
-Šias vietas galima išplėsti arba išimti:
-
-- **Garso signalas.** Girdisi visiems, bet nieko nekeičia.
-- **Elektros būklė (ϟ %).** Mažėja ir rodoma vairuotojui, bet važiavimo neveikia.
-- **Depo raktas.** Niekur nenaudojamas.
-- **Vaistinėlė Saulėtekio slėptuvėje.** Nepaimama, nes ten E visada reiškia evakuaciją.
-- **Antras išgelbėtasis.** Neduoda jokios naudos reiso metu.
-- **Išgelbėti žmonės.** Tik vaizdas.
-- **Gatvės automobiliai.** Niekur nevažiuoja. Jie stovi vietoje, bet į juos galima atsitrenkti.
 
 ## Kaip pridėti troleibuso mygtuką
 

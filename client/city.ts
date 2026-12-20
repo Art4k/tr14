@@ -1,3 +1,5 @@
+import { mail } from '../shared/expedition.ts'
+import { collection } from './post.ts'
 import * as T from 'three'
 import { V, canvas, plane, sign, rng, fade } from './art.ts'
 import { road, roadSnowProfile } from './road.ts'
@@ -21,7 +23,7 @@ import {
   trinkelesRoughMap,
   trodden,
 } from './nature.ts'
-import { line, heading, site, sites, wireY, world } from '../shared/route.ts'
+import { line, heading, site, sites, wireY, world, elevation, grade } from '../shared/route.ts'
 import { crossing, curb, district, obstacles, river, type Box } from '../shared/obstacles.ts'
 import { column, cottage, tower, town, type Prop } from './buildings.ts'
 import type { WorldAssets } from './worldAssets.ts'
@@ -96,6 +98,8 @@ const curbVariants = [
 
 export class Batch {
   group = new T.Group()
+  // Architectural groups are rigid. Pavement and wires follow the longitudinal grade.
+  foundation?: number
   batches = new Map<
     string,
     {
@@ -123,13 +127,17 @@ export class Batch {
     const k = g.uuid + ':' + m.uuid + ':' + (castsShadow ? '1' : '0')
     if (!this.batches.has(k)) this.batches.set(k, { geo: g, mat: m, matrix: [], tint: [], castsShadow })
     const b = this.batches.get(k)!
-    b.matrix.push(
-      new T.Matrix4().compose(
-        new V(x, y, z),
-        q ?? new T.Quaternion().setFromAxisAngle(new V(0, 1, 0), a),
-        new V(w, h, d),
-      ),
+    const matrix = new T.Matrix4().compose(
+      new V(x, y + (this.foundation ?? elevation(-z)), z),
+      q ?? new T.Quaternion().setFromAxisAngle(new V(0, 1, 0), a),
+      new V(w, h, d),
     )
+    if (this.foundation === undefined && !q && (g === flat || h < 0.24 || (g === cube && d > 1.5))) {
+      const m = matrix.elements,
+        slope = grade(-z)
+      for (const k of [0, 4, 8]) m[k + 1] -= m[k + 2] * slope
+    }
+    b.matrix.push(matrix)
     b.tint.push(new T.Color(c))
   }
   asset(
@@ -146,6 +154,12 @@ export class Batch {
   ) {
     const parts = assets[key]
     if (!parts) return
+    const tilt =
+      this.foundation === undefined && /^(Car|Curb|Snowbank)/.test(key)
+        ? new T.Quaternion()
+            .setFromAxisAngle(new V(1, 0, 0), Math.atan(grade(-z)))
+            .multiply(new T.Quaternion().setFromAxisAngle(new V(0, 1, 0), yaw))
+        : undefined
     for (const part of parts) {
       this.add(
         part.geo,
@@ -158,7 +172,7 @@ export class Batch {
         sy,
         sz,
         yaw,
-        undefined,
+        tilt,
         part.castsShadow,
       )
     }
@@ -190,7 +204,15 @@ export class Batch {
     )
   }
   rod(c: number, a: T.Vector3, b: T.Vector3, r: number) {
+    // Match both ends of each span even where the grade changes.
+    if (this.foundation === undefined) {
+      a = a.clone()
+      b = b.clone()
+      a.y += elevation(-a.z)
+      b.y += elevation(-b.z)
+    }
     const p = a.clone().lerp(b, 0.5)
+    if (this.foundation === undefined) p.y -= elevation(-p.z)
     this.add(
       cylinder,
       concrete,
@@ -1395,24 +1417,26 @@ function terrain() {
     [river[1] - 3, 0],
   ]
   const rows: [number, number][] = [...bed]
-  for (let s = -450; s <= 2650; s += 20) if (s < bed[0][0] - 1 || s > bed[3][0] + 1) rows.push([s, 0])
+  for (let s = -450; s <= 2650; s += 2) if (s < bed[0][0] - 1 || s > bed[3][0] + 1) rows.push([s, 0])
   rows.sort((a, b) => a[0] - b[0])
-  const across = 38
+  const across = 96
   rows.forEach(([s, baseY], i) => {
     const cx0 = line(s, 0)
     const cx1 = s > 640 && s < 1280 ? line(s, 1) : cx0
     for (let k = 0; k <= across; k++) {
       const wx = -330 + (660 * k) / across
-      let y = baseY
+      let y = baseY + elevation(s) - 0.025
       // Subtle winter snow embankment / sunken courtyard undulation well outside the flat road & building aprons
       if (baseY === 0 && s > 20 && (s < river[0] - 12 || s > river[1] + 12)) {
         const dRoad = Math.min(Math.abs(wx - cx0), Math.abs(wx - cx1))
         // Flat across road, sidewalks, stop huts & front courtyards (0..38m), gentle sculpted winter hills beyond
-        const mask = T.MathUtils.smoothstep(dRoad, 38, 68)
+        const mask =
+          T.MathUtils.smoothstep(dRoad, 34, 84) *
+          T.MathUtils.smoothstep(Math.abs(s - 96 - 160 * Math.round((s - 96) / 160)), 7, 33)
         if (mask > 0.001) {
           const wave =
             0.55 * Math.sin(wx * 0.045 + s * 0.031) + 0.35 * Math.cos(wx * 0.09 - s * 0.055) + 0.25
-          y = wave * mask
+          y += (4.8 + wave * 4.7) * mask
         }
       }
       at.push(wx, y, -s)
@@ -1426,9 +1450,8 @@ function terrain() {
   g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   g.setIndex(inds)
-  const flatGeo = g.toNonIndexed()
-  flatGeo.computeVertexNormals()
-  return flatGeo
+  g.computeVertexNormals()
+  return g
 }
 
 function chunk(j: number, b: number, assets: WorldAssets) {
@@ -1440,6 +1463,11 @@ function chunk(j: number, b: number, assets: WorldAssets) {
     solid = obstacles(j, b)
 
   for (const o of solid) {
+    if (o.kind === 'building' || o.kind === 'garage' || o.kind === 'kiosk') {
+      B.foundation = fine.foundation = elevation(-o.z)
+      const depth = Math.abs(grade(-o.z)) * Math.max(o.d, o.w) + 0.4
+      B.box(0x666762, o.x, -depth / 2, o.z, o.w, depth + 0.02, o.d, o.yaw)
+    } else B.foundation = fine.foundation = undefined
     const prop = props(fine, o.x, o.z, o.yaw)
     const spread = { car: 1.9, column: 1.5, tree: 1.8, garage: 2.2, building: 4.2 }[o.kind as string]
     if (spread && o.d < 35) {
@@ -1555,7 +1583,10 @@ function chunk(j: number, b: number, assets: WorldAssets) {
     }
   }
 
+  B.foundation = fine.foundation = undefined
   if (!j) depot(B, lightSpots)
+  for (const [i, m] of mail.entries())
+    if (m.s >= start && m.s < start + 64) collection(B, assets, i, b, lightSpots)
   for (let i = 0; i < sites.length; i++)
     if (sites[i].s === start || sites[i].s === start + 32) station(B, assets, lightSpots, i, b)
 
@@ -1697,6 +1728,19 @@ function chunk(j: number, b: number, assets: WorldAssets) {
   const extra = fine.finish()
   extra.name = 'near'
   section.add(extra)
+  // Deform only the unique world-space strips. Shared Blender geometry stays in local space.
+  section.traverse((obj) => {
+    if (obj instanceof T.InstancedMesh) return
+    if (obj instanceof T.Sprite || (obj instanceof T.Mesh && obj.geometry instanceof T.PlaneGeometry)) {
+      obj.position.y += elevation(-obj.position.z)
+    } else if (obj instanceof T.Mesh) {
+      const attr = obj.geometry.getAttribute('position')
+      for (let v = 0; v < attr.count; v++) attr.setY(v, attr.getY(v) + elevation(-attr.getZ(v)))
+      obj.geometry.computeVertexNormals()
+      obj.geometry.computeBoundingSphere()
+    }
+  })
+  for (const l of lightSpots) l.y += elevation(-l.z)
   section.userData.lightSpots = lightSpots
   return section
 }
@@ -1850,14 +1894,22 @@ export class City {
     scene.add(this.ground, this.water, this.far, this.sky, ...this.lamps)
   }
 
-  update(s: number, b: number, range: number, t = 0, storm = 0.38) {
+  update(s: number, b: number, range: number, t = 0, storm = 0.38, focusX = line(s, b)) {
     const px = line(s, b)
     const pz = -s
+    // Rows are spaced 2 m apart except for the river cut. Keep an extra
+    // 100 m of rows beyond it, including the few metres of camera offset.
+    const stride = 96 * 6
+    this.ground.geometry.setDrawRange(
+      Math.max(0, Math.floor((s + 450 - 310) / 2)) * stride,
+      305 * stride,
+    )
     current.value = t
     air.uniforms.time.value = t
     air.uniforms.wind.value = storm
     this.far.position.x = px
     this.far.position.z = pz
+    this.far.position.y = elevation(s)
     const su = this.sky.userData.skyUniforms as
       { uTime: { value: number }; uStorm: { value: number }; uFogColor: { value: T.Color } } | undefined
     if (su) {
@@ -1897,9 +1949,25 @@ export class City {
     }
 
     for (const [key, g] of this.chunks) {
+      // Keep two spare sections for reversing. The Blender geometry and
+      // materials are shared, only the instance buffers belong to this chunk.
+      const index = Number(key.split(':')[0])
+      if (Math.abs(index - j) > range + 2) {
+        this.scene.remove(g)
+        this.chunks.delete(key)
+        g.traverse((o) => {
+          if (o instanceof T.InstancedMesh) o.dispose()
+          else if (o instanceof T.Sprite) o.material.dispose()
+          else if (o instanceof T.Mesh) {
+            o.geometry.dispose()
+            if (o.geometry instanceof T.PlaneGeometry) o.material.dispose()
+          }
+        })
+        continue
+      }
       g.visible = active.has(key)
       if (!g.visible) continue
-      const distChunk = Math.abs(Number(key.split(':')[0]) * 64 + 32 - s)
+      const distChunk = Math.abs(index * 64 + 32 - s)
       // Stop drawing distant geometry once it has disappeared into the fog.
       const reach = 2.28 / ((this.scene.fog as T.FogExp2)?.density || 0.02)
       g.visible = distChunk < reach + 53
@@ -1918,7 +1986,7 @@ export class City {
       if (distChunk < 110) {
         const spots = (g.userData.lightSpots as LightSpot[] | undefined) || []
         for (const sp of spots) {
-          const d = Math.hypot(sp.x - px, sp.z - pz)
+          const d = Math.hypot(sp.x - focusX, sp.z - pz)
           if (d < 74) {
             // Bias slightly in front of travel direction and prioritize kiosks & streetlamps
             const aheadBonus = sp.z < pz ? 6 : 0

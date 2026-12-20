@@ -1,3 +1,4 @@
+import { mail } from './expedition.ts'
 import { clamp, dist, heading, line, local, site, sites, world, type Point } from './route.ts'
 // Everything solid beside the road. The city draws these same boxes, so what is seen is what is hit.
 export type Kind =
@@ -173,8 +174,7 @@ export function obstacles(j: number, b: number) {
           }
           if (s % 64 === 32 && s < 1770)
             beside('building', 48 * d, 4, 21, 21, r(1), 'tower', 44 + r(0) * 34)
-          else if (s < 1770)
-            beside('building', 50 * d, -4, 12.6, 30, r(31), 'panel', 26.8)
+          else if (s < 1770) beside('building', 50 * d, -4, 12.6, 30, r(31), 'panel', 26.8)
           tree(8.4 + r(2), 0.5 + r(3), r(24) < 0.5 ? 'birch' : '')
           tree(25 + r(17) * 5, -3, 'spruce')
           tree(24 + r(18) * 7, 13, 'spruce')
@@ -244,7 +244,17 @@ export function obstacles(j: number, b: number) {
             ]) {
               if (r(85 + k) < 0.72) {
                 const jyaw = (r(90 + k) - 0.5) * 0.15
-                beside('car', (17.8 + (r(95 + k) - 0.5) * 0.5) * d, dz, 1.88, 4.65, r(15 + k), '', 0, jyaw)
+                beside(
+                  'car',
+                  (17.8 + (r(95 + k) - 0.5) * 0.5) * d,
+                  dz,
+                  1.88,
+                  4.65,
+                  r(15 + k),
+                  '',
+                  0,
+                  jyaw,
+                )
               }
             }
             // Authentic post-Soviet courtyard playground & yard fixtures nestled among rolling snow hills
@@ -272,7 +282,7 @@ export function obstacles(j: number, b: number) {
             [9, 27.0],
             [10, 34.5],
           ])
-            if (r(n) < 0.74) {
+            if (r(n) < 0.74 && !mail.some((m) => m.s === s && Math.abs(m.dx - d * at) < 5)) {
               const jyaw = (r(n + 11) - 0.5) * 0.1
               put('car', x + at * d, z + 2.9 * d, Math.PI / 2 + jyaw, 1.88, 4.65, d, r(n + 3))
             }
@@ -296,7 +306,7 @@ export function obstacles(j: number, b: number) {
             put('bench', x - 10.6, z - 16.5, 0, 0.7, 2.0, -1, 0.3)
           } else {
             put('car', x + 16.8, z - 20.0, -0.46, 1.88, 4.65, 1, 0.84)
-            put('car', x + 17.2, z - 25.0, -0.40, 1.88, 4.65, 1, 0.41)
+            put('car', x + 17.2, z - 25.0, -0.4, 1.88, 4.65, 1, 0.41)
             put('fence', x + 12.2, z - 16.2, 0, 0.9, 2.8, 1, 0.5, 'carpet')
           }
         }

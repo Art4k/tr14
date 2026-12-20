@@ -41,7 +41,7 @@ async function boot() {
   ui.onDisplay = resize
   window.onresize = resize
   v.size(scale)
-  const focused = () => !ui.panel && net.current?.phase === 'play'
+  const focused = () => !net.retry && !ui.panel && net.current?.phase === 'play'
   const actions: Record<string, string> = {
     KeyP: 'power',
     KeyL: 'lights',
@@ -59,11 +59,11 @@ async function boot() {
     if (k === 'KeyE') ui.interact()
     if (actions[k]) net.act(actions[k])
     if (k === 'KeyV' && net.current?.players[net.id].inside) game.external = !game.external
-    if (k === 'KeyI') ui.show('inventory')
+    if (k === 'KeyI' || k === 'Tab') ui.show('inventory')
     if (k === 'KeyM') ui.show('map')
     if (k === 'KeyT' || k === 'Enter') ui.show('chat')
     if (k === 'KeyB') void voice.toggle()
-    if (k === 'Escape' || k === 'Tab') ui.show('pause')
+    if (k === 'Escape') ui.show('pause')
   }
   window.addEventListener('keydown', (e) => {
     const k = e.code
@@ -73,7 +73,23 @@ async function boot() {
       save()
       return
     }
+    if (
+      k === 'Tab' &&
+      net.current?.phase === 'play' &&
+      (!ui.panel || ['inventory', 'store', 'map'].includes(ui.panel))
+    )
+      e.preventDefault()
     if (e.repeat) return
+    if (ui.panel === 'inventory' || ui.panel === 'store') {
+      if (ui.packKey(k)) {
+        e.preventDefault()
+        return
+      }
+    }
+    if (ui.panel === 'map' && k === 'Tab') {
+      ui.show('inventory')
+      return
+    }
     if (ui.panel === 'chat') {
       if (k === 'Enter') {
         net.send({ type: 'chat', text: (by('chat') as HTMLInputElement).value })
@@ -103,8 +119,7 @@ async function boot() {
     }
     if (ui.panel) {
       if (
-        (['Escape', 'Tab'].includes(k) &&
-          !['home', 'lobby', 'won', 'lost', 'connecting'].includes(ui.panel)) ||
+        (k === 'Escape' && !['home', 'lobby', 'won', 'lost', 'connecting'].includes(ui.panel)) ||
         (ui.panel === 'inventory' && k === 'KeyI') ||
         (ui.panel === 'map' && k === 'KeyM')
       ) {

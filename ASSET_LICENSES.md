@@ -6,4 +6,6 @@ The original vehicle mesh, procedural paint masks, upholstery, equipment, collec
 
 The curved winter shelter is authored in `blender_scripts/build_stop.py`. The Vilnius winter poster, line diagram, stop flag and workshop glass are original procedural drawings in `client/transit.ts`. The river, fog and steam effects use generated textures.
 
+The six collection kiosks, enamel mailboxes, posters and letters are original work in `client/post.ts` and `shared/expedition.ts`. The paper plan draws the game’s own coordinates. The pack and locker use the in-project SVGs from `client/icons.ts`. [The street studies](GAME_DESIGN.md#geography) guided the layout and winter treatment. No research photos or external map tiles are bundled.
+
 The three type families come from the corresponding Fontsource packages under SIL Open Font License terms. Three.js and the meshoptimizer decoder are MIT licensed. The Draco glTF WebAssembly decoder bundled in public/draco/ is Apache 2.0 licensed. Notices for shipped code and fonts are included in public/licenses and copied into the browser build. Server and build dependencies retain their package licenses. The dependency versions are locked by package-lock.json. Blender is a separate authoring tool. Its executable is not part of the build.

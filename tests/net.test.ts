@@ -62,3 +62,85 @@ test('command queue ignores replays, drains bursts and bounds speed', () => {
   }
   assert(used < 3000 * 1.05 + 40, 'used ' + used)
 })
+
+test('stale or malformed commands cannot replace held driving input, even across boarding', () => {
+  const box = new Inbox()
+  const throttle = { ...idle(), forward: 1 }
+  assert.equal(box.push(1, throttle), true)
+  for (const seq of [1, 0, -1, '2', 2.4, null, undefined, Number.NaN, Infinity])
+    assert.equal(box.push(seq, idle()), false)
+  assert.deepEqual(box.take(), [throttle])
+  box.push(3, throttle)
+  box.clear()
+  assert.equal(box.ack, 3)
+  assert.equal(box.push(2, throttle), false)
+  assert.equal(box.take().length, 0)
+  assert.equal(box.push(4, idle()), true)
+})
+
+test('retries survive two failed opens, stale sockets and cancelling a pending rejoin', () => {
+  const timers: { fn: () => void; ms: number }[] = []
+  const sent: object[] = []
+  const sockets: ScriptedSocket[] = []
+  class ScriptedSocket {
+    readyState = 1
+    onopen = () => {}
+    onclose = (_e: { code: number }) => {}
+    onmessage = (_e: { data: string }) => {}
+    constructor() {
+      sockets.push(this)
+    }
+    close() {
+      this.readyState = 3
+    }
+    send(data: string) {
+      sent.push(JSON.parse(data))
+    }
+    message(data: object) {
+      this.onmessage({ data: JSON.stringify(data) })
+    }
+    drop() {
+      this.close()
+      this.onclose({ code: 1006 })
+    }
+  }
+  const old = Object.getOwnPropertyDescriptors(globalThis)
+  const mocks = {
+    WebSocket: ScriptedSocket,
+    location: { protocol: 'http:', host: 'local' },
+    sessionStorage: {},
+    localStorage: {},
+    setTimeout: (fn: () => void, ms: number) => timers.push({ fn, ms }),
+  }
+  try {
+    Object.assign(globalThis, mocks)
+    const link = new Link()
+    link.connect({ type: 'create' })
+    const welcome = { welcome: true, id: 'a', code: 'TEST', token: 'sample', solo: false }
+    sockets[0].message(welcome)
+    sockets[0].drop()
+    for (const [j, ms] of [600, 1200, 2400].entries()) {
+      assert.equal(link.retry, true)
+      const task = timers.shift()!
+      assert.equal(task.ms, ms)
+      task.fn()
+      sockets[j + 1].onopen()
+      assert.deepEqual(sent.at(-1), { type: 'resume', code: 'TEST', token: 'sample' })
+      if (j < 2) sockets[j + 1].drop()
+    }
+    sockets[3].message(welcome)
+    sockets[0].message({ error: 'missing' })
+    assert.equal(link.retry, false)
+    assert.equal(link.id, 'a')
+    sockets[3].drop()
+    assert.equal(timers[0].ms, 600)
+    link.close()
+    timers.shift()!.fn()
+    assert.equal(sockets.length, 4)
+  } finally {
+    for (const name of Object.keys(mocks)) {
+      if (old[name]) Object.defineProperty(globalThis, name, old[name])
+      else Reflect.deleteProperty(globalThis, name)
+    }
+  }
+})

@@ -9,6 +9,15 @@ function stop(i, dx, dy, dz, tx, ty, tz, fov) {
   return [x + dx, dy, z + dz, x + tx, ty, z + tz, fov]
 }
 const shots = {
+  incline: [line(43), 1.6, -43, line(72), 1.7, -72, 54],
+  descent: [line(601), 1.65, -601, line(637), 2.1, -637, 56],
+  press: [line(96) + 31, 1.66, -98, line(96) + 36, 1.63, -93, 65],
+  cinema: [line(576) - 38, 1.65, -580, line(576) - 42, 2.04, -574, 58],
+  market: [line(896) + 37, 1.55, -899, line(896) + 41, 1.95, -894, 62],
+  bakery: [line(1376) + 35, 1.64, -1381, line(1376) + 38, 1.97, -1374, 53],
+  garden: [line(1696) - 37, 1.68, -1699, line(1696) - 43, 2.07, -1694, 56],
+  books: [line(2016) + 36.2, 1.68, -2020, line(2016) + 39, 2, -2014, 61],
+  street: [line(96) + 6, 1.68, -96, line(96) + 38, 1.57, -96, 53],
   workshop: [-7, 1.6, 4, 0, 3.8, 14, 52],
   antakalnis: [0, 1.7, -10, 2, 3.45, -43, 61],
   zirmunai: stop(1, -11, 1.63, 12, -4, 1.78, 4, 51),
@@ -32,18 +41,24 @@ try {
   await p.addInitScript(
     () => (localStorage.settings = JSON.stringify({ quality: 2, scale: 1, dynamic: false })),
   )
-  for (const name of names) {
+  for (const [i, name] of names.entries()) {
     assert(Object.hasOwn(shots, name), name)
-    const url = (process.env.BASE || 'http://127.0.0.1:1615') + '/?world=' + shots[name].join(',')
-    await p.goto(url)
-    await p.waitForSelector('body[data-ready]', { state: 'attached', timeout: 60000 })
+    const camera = shots[name].join(',')
+    if (i === 0) {
+      await p.goto((process.env.BASE || 'http://127.0.0.1:1615') + '/?world=' + camera)
+      await p.waitForSelector('body[data-ready]', { state: 'attached', timeout: 60000 })
+    } else await p.evaluate((key) => (location.hash = key), camera)
+    await p.waitForFunction((key) => document.body.dataset.camera === key, camera)
+    const sections = Number(await p.getAttribute('body', 'data-sections'))
+    // At most five 64 m sections each way plus the current one on each alignment.
+    assert(sections > 0 && sections <= 22, 'retained scenery at ' + name)
     await p.evaluate(
       () =>
         new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
     )
     assert.deepEqual(errors, [])
     await p.screenshot({ path: 'screenshots/' + name + '.jpg', quality: 94 })
-    console.log(name, 'rendered')
+    console.log(name, 'rendered, retained sections', sections)
   }
   assert.deepEqual(errors, [])
 } finally {

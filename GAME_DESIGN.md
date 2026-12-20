@@ -1,30 +1,38 @@
-# Paskutinis Reisas · The Last Trolleybus
+# Paskutinis Reisas · Night mail
 
-At 03:17 the contact wires are the last working route through an empty winter city. Four depot workers at most can take 1615 out. Any one of them can drive, solve puzzles, rescue people or bring supplies back. A solo player can do every job. The 24-minute evacuation window includes time spent in the map and inventory.
+At 03:17 a snowstorm has cut off six neighbourhood collections. There is one trolleybus and room for up to four depot workers. The last convoy leaves Saulėtekis at 03:41. Retrieve three mailbags and bring at least one stranded resident. A single player can do every job. All connected players share deliveries, passengers, the state of 1615 and the clock.
 
-## The run
+## Planning a run
 
-The first player to collect the yellow case gets the crew key, two fuses, toolbox, components, tea and radio. The locker beside the middle doors has reserve supplies. Each player has eight slots, a torch and charge. The case is shared. If someone carrying tools disconnects in co-op, check the locker.
+Press **M** to open a street plan. The amber marker tracks the bus. Dots show people outside, the line below shows the elevation profile, and the number on a side street leads to a collection. Pick a stop to share a destination or select it again to return to automatic guidance. The guide suggests open collections and either available survivor ahead. When there are no options left ahead it can direct the crew back to a missed stop. A completed collection reveals a note from a neighbour and an item. The latest note stays on the map.
 
-Turn on the line switch, align each collector behind the bus and choose a route. The lit patterns are entirely fictional. More crew make the patterns longer. The driver needs power, two contacts, closed doors and a route selection. Snow settles on the windscreen until the wipers clear their arc, and ice creeps in from the edges until the windscreen heater melts it. Anyone in the front partition can work these switches. The cabin light is separate from the headlights. The horn only makes a sound. Heating provides recovery, lighting improves visibility, and both compete for auxiliary capacity during outages. Pole loss cuts torque. Slow down before wire junctions and avoid steering far from the line.
-
-Stop | Chainage | Purpose
+Place | Metres along the line | Activity
 ---|---:|---
-Antakalnis | 0 m | Dispatch, equipment and initial alignment
-Žirmūnai | 416 m | First dark section. The western loop saves a fuse
-Wire switches | 640 and 1280 m | Enter below 40 km/h
-Kalvarijų g. | 960 m | Find Ona in the pharmacy
-Overhead fault | 1408 m | Coast to a stop and repair the driver-side hatch
-Šnipiškės | 1536 m | Optional second rescue at the shop
-Žaliasis tiltas | 1920 m | Second dark section
-Saulėtekis | 2240 m | Take the crew to the evacuation shelter
+Antakalnis | 0 | Collect the yellow case and start 1615
+Klinikos | 96 | Newspaper kiosk on the right, coat
+Žirmūnai | 416 | Optional warm room
+Kino teatras | 576 | Ticket window on the left, torch cell
+Turgavietė | 896 | Post office on the right, first aid
+Kalvarijų g. | 960 | Rescue Ona at the pharmacy
+Giedraičių g. | 1376 | Bakery on the right, bread
+Šnipiškės | 1536 | Rescue Jonas at the shop
+Paupio sodai | 1696 | Flower stall on the left, hot tea
+Žaliasis tiltas | 1920 | Optional warm room
+Studentų miestelis | 2016 | Book stall on the right, parts
+Saulėtekis | 2240 | Gather for evacuation
 
-Stopping is part of the task. Park within 70 m of the pharmacy or shop for a rescue. Bring 1615 within the final 60 m and gather all connected workers within 37 m of it. One player must interact inside the shelter. Both power sections and Ona are required. The shop rescue costs time and auxiliary charge.
+The direct route is preselected. While stopped before 580 m a crew member by or aboard the trolleybus can choose the longer western loop. It has its own market and pharmacy and saves a fuse at Žirmūnai. Keep below 40 km/h at both wire junctions. Fast crossings can lose a collector. Multiple electrical strikes or heavy body damage can now trigger a breakdown. The crew can use a spare key inside for a single emergency reset or solve a fictional sequence at the left hatch with parts and tools. Lost poles use a sequence at the rear.
 
-## Night rules
+## Sharing the cold
 
-The event director alternates quiet driving with radio fragments, knocks, a dimmed lamp, an alarm, footsteps and snow squalls. The figure in the snow approaches a worker isolated in darkness away from an energized bus. Light the torch, move close to another player or go inside. Prolonged exposure lowers body temperature, then health. A downed player can be revived within 90 seconds. First aid improves revival. A complete knockdown, expired rescue window, destroyed vehicle or missed evacuation ends the shift.
+Each worker starts with bread and tea. The first to take the case gets the crew key, two fuses, toolbox, parts, a radio and an extra tea. A scout can carry one mailbag separately from the twelve pack slots. Press **E** near a yellow box. A satchel stays with its carrier and counts when they board. The reward goes to the carrier, or into the locker if their pack is full. Other players can drive, share equipment, prepare a meal or look after another survivor. Meetings within 2.7 m allow transfers and reduce exposure outdoors.
+
+Whiteouts have a 14-second warning. Watch the thermometer and energy. A coat slows cooling, tea restores warmth and bread restores energy, stamina and some health. Cold below 33°C and starvation both drain health. Empty energy prevents sprinting. A shared meal consumes tea and bread with the cabin heater running above 3°C. It feeds and warms everyone conscious aboard, restoring up to 25 health. Use a fuse at an optional relay room to warm it and recharge the vehicle. More crew make the symbol patterns longer. All puzzles are fictional.
+
+First aid improves revival. Rescue a downed teammate within 90 seconds. Loss of the whole crew, a destroyed bus or a missed deadline ends the run. Park within 70 m along the line for each rescue. At Saulėtekis the bus must be stopped in the last 60 m, with all connected crew conscious and within 37 m. One player presses **E** inside the shelter.
 
 ## Geography
 
 The line compresses districts into a fictional composite and does not provide real transit directions. The choice of route number and Antakalnis draws on [Vilnius route 2 history](https://neakivaizdinisvilnius.lt/en/routes/time-travel-on-trolleybus/). Repeated housing groups and varied levels draw on [Lazdynai](https://neakivaizdinisvilnius.lt/en/routes/lazdynai/). [Kalvarijų street images](https://vilnius21.lt/senivaizdai.php?id=21192n17&t=3) and [the Green Bridge heritage record](https://autc.lt/architekturos-objektas/?id=724) inform the street names and bridge section. This version uses no map tiles or external geography files.
+
+The new grades and side streets draw on [MO Museum’s account of semi-open courtyards, paths and wooded relief](https://www.mmcentras.lt/cultural-history/cultural-history/architecture/19701979-the-lithuanian-architecture-schoolyears-of-triumph/urban-development-and-residential-architecture/78850) and [the Baltic Pavilion’s Lazdynai study](https://artsandculture.google.com/asset/DwGR0LzMDVsXMw). The tall stop markers and churned boarding areas came from looking at a [historic winter stop photo](https://www.pinterest.com/pin/353954851960739744/) and a [snowy trolleybus scene in 15min](https://www.15min.lt/naujiena/aktualu/lietuva/vilniaus-viesasis-transportas-su-profesine-sajunga-atnaujino-kolektyvine-sutarti-56-1984650). These were visual references only. The profile, collection locations and letters are original game content.

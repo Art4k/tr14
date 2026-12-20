@@ -71,17 +71,54 @@ async function run() {
     'tick EWMA',
     first.tickMs,
   )
+  const pack = first.g.players[first.id].inv
+  act(first, 'use', 0)
+  first.send({ type: 'act', key: 'use', n: 0, basis: 'food,food' })
+  first.send({ type: 'input', seq: 97, forward: 1, right: 0, yaw: 3 })
+  await delay(120)
+  assert.equal(first.ack, 100)
+  assert.deepEqual(first.g.players[first.id].inv, pack)
+  first.send({ type: 'act', key: 'use', n: 0, basis: pack.join() })
+  first.send({ type: 'act', key: 'use', n: 0, basis: pack.join() })
+  await delay(150)
+  assert.deepEqual(first.g.players[first.id].inv, pack.slice(1))
+  console.log('Replayed movement and stale grid actions rejected')
   first.ws.close()
   await delay(260)
   assert.notEqual(team[1].host, first.id)
   const re = await join({ type: 'resume', code, token: first.token })
   assert.equal(re.id, first.id)
   await delay(160)
-  assert(re.g.store.includes('key'))
+  assert.deepEqual(re.g.players[first.id].inv, pack.slice(1))
   assert(re.g.players[first.id].online)
   console.log(
     'Capacity, private resume, validation, authority, shared kit, host succession and reconnect passed',
   )
+  if (process.env.OUTAGE) {
+    const observer = team[1]
+    const before = [...re.g.store]
+    re.ws.close()
+    const deadline = Date.now() + 60000
+    while (observer.g.players[first.id].online && Date.now() < deadline) await delay(50)
+    assert(!observer.g.players[first.id].online)
+    const left = observer.g.time
+    while (observer.g.time < left + 46 && Date.now() < deadline) {
+      if (observer.g.time < left + 44) {
+        assert.deepEqual(observer.g.store, before)
+        assert.deepEqual(observer.g.players[first.id].inv, pack.slice(1))
+      }
+      await delay(250)
+    }
+    assert.deepEqual(observer.g.store, [...before, ...pack.slice(1)])
+    const late = await join({ type: 'resume', code, token: first.token })
+    await once(late.ws, 'message')
+    assert.equal(late.id, first.id)
+    assert.deepEqual(late.g.players[first.id].inv, [])
+    assert.deepEqual(late.g.store, observer.g.store)
+    console.log(
+      'After 45 seconds offline supplies moved to the locker exactly once, including on late resume',
+    )
+  }
 }
 try {
   await run()

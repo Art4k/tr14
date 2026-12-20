@@ -5,7 +5,7 @@ import { loadWorldAssets } from './worldAssets.ts'
 import { Winter } from './winter.ts'
 import { City, glow } from './city.ts'
 import { V, canvas } from './art.ts'
-import { line } from '../shared/route.ts'
+import { elevation, line } from '../shared/route.ts'
 import { pref } from './text.ts'
 
 // Procedural winter overcast night sky + veiled moon + Vilnius sodium horizon IBL environment map
@@ -108,8 +108,8 @@ export async function makeScene() {
     const px = 8 * Math.round(line(s, b) / 8),
       pz = -8 * Math.round(s / 8)
     if (moving || changed || moon.target.position.x !== px || moon.target.position.z !== pz) {
-      moon.target.position.set(px, 0, pz)
-      moon.position.set(px - 28, 56, pz - 64)
+      moon.target.position.set(px, elevation(-pz), pz)
+      moon.position.set(px - 28, 56 + elevation(-pz), pz - 64)
       moon.target.updateMatrixWorld()
       moon.shadow.needsUpdate = true
     }
@@ -136,20 +136,29 @@ export async function makeScene() {
   city.update(0, 0, 2)
   bus.pose(0, 0, 0, 0, 0, { power: true, lights: true, cabin: true }, 100)
   const camParam = new URLSearchParams(location.search).get('world')
-  const fixedCam = camParam ? camParam.split(',').map(Number) : null
+  // Visiting multiple viewpoints in one inspector session exercises the
+  // same scenery unload and reload path as turning back during a trip.
+  const viewpoint = () => (location.hash.slice(1) || camParam || '').split(',').map(Number)
+  let fixedCam = camParam ? viewpoint() : null
+  if (camParam) window.addEventListener('hashchange', () => (fixedCam = viewpoint()))
   function menu(t: number) {
     if (fixedCam && fixedCam.length >= 6 && fixedCam.every(Number.isFinite)) {
       const [cx, cy, cz, tx, ty, tz] = fixedCam
-      camera.position.set(cx, cy, cz)
-      camera.lookAt(new V(tx, ty, tz))
+      camera.position.set(cx, cy + elevation(-cz), cz)
+      camera.lookAt(new V(tx, ty + elevation(-tz), tz))
       camera.fov = fixedCam[6] || 56
       camera.updateProjectionMatrix()
       const sAt = Math.max(0, -tz)
-      city.update(sAt, 0, 3, t, 0.38)
+      city.update(sAt, 0, 3, t, 0.38, cx)
       winter.update(t, 0.38, sAt, 0, bus.root, true, renderer.domElement.height, 2, city.lamps)
       updateShadows(sAt, 0)
-      city.reflect(renderer, camera, cy < 3 ? t : -1)
+      city.reflect(renderer, camera, cy < 3 && sAt < 28 ? t : -1)
       draw(true)
+      const cameraKey = fixedCam.join(',')
+      if (document.body.dataset.camera !== cameraKey) {
+        document.body.dataset.camera = cameraKey
+        document.body.dataset.sections = String(city.chunks.size)
+      }
       return
     }
     camera.position.set(-6.64 + 0.41 * Math.sin(t * 0.095), 1.27, -12.4)

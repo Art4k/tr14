@@ -1,5 +1,22 @@
 # Performance
 
+## 2026-12-20 · Night mail
+
+Measured [the previous depot](tests/results/winter-depot.log) and [this build](tests/results/night-mail.log) on Intel HD 630 in Brave. Each sample covers approximately six seconds at the kit in a 1920 × 1080 viewport. Adaptive resolution was off. The last two columns come from the overlay.
+
+Preset | Internal pixels | Previous FPS | Current FPS | 95th percentile frame time | Draws | Triangles
+---|---|---:|---:|---:|---:|---:
+Low | 1075 × 604 | 25.1 | 23.0 | 50.1 ms | 332 | 312,098
+Medium | 1440 × 810 | 16.7 | 15.9 | 83.3 ms | 373 | 369,448
+High | 1920 × 1080 | 10.2 | 9.5 | 149.9 ms | 373 | 369,448
+Ultra | 2342 × 1317 | 7.1 | 7.3 | 150.1 ms | 373 | 369,448
+
+The finer, indexed terrain and kiosks add triangles. Rendering limits the terrain to a moving band of rows. The client also drops sections beyond the quality radius plus two, keeping the shared Blender meshes and materials. The [19-camera test](tests/results/world.log) visited the two alignments, returned to the depot and reached Saulėtekis in a single session. It retained between 7 and 17 section groups. The absolute bound at High is 22 including both sides of the fork. Draco decoding uses up to two workers.
+
+Two early browser runs were interrupted on a machine with substantial swap use. The cause was not established. The [full solo run](tests/results/solo.log) completed in 412.27 seconds at Low with a 1120 × 630 viewport, including three side trips. That run checked playability and console errors. The frame timings above are stationary samples only. Desktop activity can shift results across runs. Low with adaptive resolution is recommended on this GPU.
+
+The [four-client test](tests/results/multiplayer.log) observed a 2,576-byte JSON snapshot and 4.6 kB/s of compressed inbound data for one client on localhost. All four clients acknowledged input 100. The separate two-browser run exercised the shared inventory, a scout leaving and returning to the bus, and a synthetic audio track. Internet, relay and sustained load measurements remain open.
+
 ## 2026-12-20 · Stop lighting and the Neris
 
 Measured the [starting build](tests/results/winter-baseline.log) at revision `42d0a3b` and the [updated build](tests/results/winter-depot.log) on the same Intel HD 630 in Brave. Each production run used `tests/perf.mjs`, a 1920 × 1080 viewport, adaptive resolution off and the player standing still by the kit. The overlay records a single frame, and the FPS column averages about six seconds per preset.

@@ -25,6 +25,8 @@ export function sign(txt: string, bg: string, ink = '#151515', ratio = 4) {
     g.fillText(txt, 256, h * 0.543, 489)
   })
 }
+// Some sign faces reuse a canvas. Free it with the last mounted sign.
+const faces = new WeakMap<T.Texture, number>()
 export function plane(
   parent: T.Object3D,
   map: T.Texture,
@@ -47,6 +49,12 @@ export function plane(
       roughness: 0.5,
     }),
   )
+  faces.set(map, (faces.get(map) ?? 0) + 1)
+  m.material.addEventListener('dispose', () => {
+    const count = (faces.get(map) ?? 1) - 1
+    faces.set(map, count)
+    if (!count) map.dispose()
+  })
   m.position.set(x, y, z)
   m.rotation.y = angle
   parent.add(m)

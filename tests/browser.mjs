@@ -1,3 +1,4 @@
+import { mail, outpost } from '../shared/expedition.ts'
 import { world, site } from '../shared/route.ts'
 import { launch } from './launch.mjs'
 import assert from 'node:assert/strict'
@@ -16,6 +17,10 @@ async function client(width = 1100, height = 660) {
   const ctx = await b.newContext({ viewport: { width, height } })
   const p = await ctx.newPage()
   const info = { p, ctx }
+  if (process.env.TRIP && process.env.LOW)
+    await p.addInitScript(() => {
+      localStorage.settings = JSON.stringify({ quality: 0, scale: 0.56, dynamic: false })
+    })
   if (process.env.VOICE)
     await p.addInitScript(() => {
       window.peers = []
@@ -63,7 +68,7 @@ async function client(width = 1100, height = 660) {
   await p.waitForSelector('body[data-ready]', { state: 'attached', timeout: 45000 })
   p.setDefaultTimeout(7500)
   const cmd = async (cmd) => {
-    await p.locator('[data-cmd="' + cmd + '"]').click()
+    await p.locator('button[data-cmd="' + cmd + '"]').click()
     await delay(165)
   }
   const key = async (k) => {
@@ -76,12 +81,15 @@ async function client(width = 1100, height = 660) {
   }
   const walk = async (x, z, limit = 0.39) => {
     const start = Date.now()
+    const limitMs = 8000 + 500 * Math.hypot(info.me.x - x, info.me.z - z)
     const held = new Set()
     try {
       while (Math.hypot(info.me.x - x, info.me.z - z) > limit) {
-        if (Date.now() > start + 11800) throw new Error('walk ' + [x, z] + JSON.stringify(info.me))
-        const dx = x - info.me.x,
-          dz = z - info.me.z,
+        if (Date.now() > start + limitMs) throw new Error('walk ' + [x, z] + JSON.stringify(info.me))
+        // Follow a short lookahead on long legs so a diagonal camera
+        // does not drive the walker into the row of cars on the kerb.
+        const dx = Math.max(-1.6, Math.min(1.6, x - info.me.x)),
+          dz = Math.max(-1.6, Math.min(1.6, z - info.me.z)),
           c = Math.cos(info.me.yaw),
           s = Math.sin(info.me.yaw),
           f = -dx * s - dz * c,
@@ -138,18 +146,19 @@ async function trip(c) {
   await key('p')
   await key('l')
   await key('h')
+  await key('k')
+  await key('j')
   await key('m')
   await cmd('route:0')
-  await key('q')
-  await walk(2.53, 6.6)
-  await walk(0.36, 6.6)
-  await puzzle()
-  await puzzle()
-  await walk(2.53, 6.6)
-  await depart()
-  for (const i of [1, 2, -1, 3, 4, 5]) {
-    const o = i < 0 ? null : site(i)
-    const target = o ? -o.z : 1410
+  await key('e')
+  await wait(() => c.g.bus.driver === c.id, 'drive')
+  await key('o')
+  await wait(() => c.g.bus.open === 0, 'close')
+  assert(c.g.bus.poles.every(Boolean))
+  for (const i of [6, 1, 8, 2, 9, 3, 4, 5]) {
+    const box = i >= 6
+    const o = box ? outpost(i - 6, 0) : site(i)
+    const target = -o.z
     const start = Date.now()
     await p.keyboard.down('w')
     while (-c.g.bus.z < target) {
@@ -176,16 +185,23 @@ async function trip(c) {
     await delay(800)
     await key('q')
     await wait(() => !c.me.inside, 'disembark')
-    if (i === -1) {
-      await walkTo(at(2.39, -7.16))
-      await walkTo(at(-3.9, -7.16))
-      await walkTo(at(-3.48, -4.32))
-      await walkTo(at(-2.14, -0.661))
-      await snap('fault')
-      await puzzle()
-      await walkTo(at(-3.48, -4.32))
-      await walkTo(at(-3.68, -7.16))
-      await walkTo(at(2.63, -7.16))
+    if (box) {
+      await walkTo(at(5.41, -4.56))
+      await walk(o.x - mail[i - 6].dx + 7, o.z)
+      await walk(o.x, o.z)
+      const direction =
+        Math.cos(c.me.yaw) < 0 ? (c.me.yaw > 0 ? 'ArrowLeft' : 'ArrowRight') : 'ArrowRight'
+      await p.keyboard.down(direction)
+      try {
+        await wait(() => Math.cos(c.me.yaw) < -0.97, 'look toward mailbox')
+      } finally {
+        await p.keyboard.up(direction)
+      }
+      await snap('mail-' + (i - 6))
+      await key('e')
+      await wait(() => c.me.satchel === i - 6, 'satchel')
+      await walk(o.x - mail[i - 6].dx + 7, o.z)
+      await walkTo(at(5.07, -4.64))
     } else {
       await walkTo(at(5.41, -4.56))
       await walk(o.x - 4.34, o.z, 0.37)
@@ -202,6 +218,10 @@ async function trip(c) {
       await walkTo(at(5.07, -4.64))
     }
     await depart()
+    if (box) {
+      assert(c.g.post[i - 6])
+      console.log('Mail aboard', mail[i - 6].label)
+    }
   }
   await wait(() => c.g.phase === 'won', 'victory')
   await snap('evacuation')
@@ -263,6 +283,19 @@ try {
     await a.snap('depot')
     await a.key('e')
     assert(a.me.inv.includes('fuse'))
+    await a.key('Tab')
+    assert.equal(await a.p.locator('.slots .slot').count(), 12)
+    await a.key('ArrowRight')
+    assert.equal(await a.p.locator('.slot[aria-pressed=true]').getAttribute('data-cmd'), 'slot:1')
+    await a.snap('inventory')
+    await a.key('Tab')
+    assert.equal(await a.p.locator('.inventory').count(), 0)
+    await a.key('i')
+    await a.cmd('slot:0')
+    await a.cmd('give:0')
+    await wait(() => d.me.inv.filter((v) => v === 'food').length === 2, 'item handoff')
+    await a.key('i')
+    console.log('Tab pack grid, selection and nearby gift passed')
     await d.walk(2.36, -4.58)
     await Promise.all([a.key('e'), d.key('e')])
     assert(a.me.inside && d.me.inside)
@@ -271,19 +304,14 @@ try {
     await a.key('h')
     await a.key('m')
     await a.snap('map')
+    await a.cmd('mark:7')
+    await wait(() => d.g.waypoint === 7, 'shared waypoint')
+    await a.cmd('route:1')
+    await wait(() => d.g.bus.branch === 1, 'western loop')
+    await a.key('m')
     await a.cmd('route:0')
-    await a.key('q')
-    await wait(() => !a.me.inside, 'exit')
-    await a.walk(2.35, 6.35)
-    await a.walk(0.39, 6.45)
-    await a.snap('collectors')
-    await a.puzzle()
-    await a.puzzle()
+    await wait(() => d.g.bus.branch === 0, 'direct')
     assert.deepEqual(d.g.bus.poles, [true, true])
-    await a.walk(2.5, 6.36)
-    await a.walk(2.5, -4.57)
-    await a.key('e')
-    assert(a.me.inside)
     await Promise.all([a.key('e'), d.key('e')])
     assert([a.id, d.id].includes(a.g.bus.driver))
     const driver = a.g.bus.driver === a.id ? a : d,
@@ -293,9 +321,10 @@ try {
     await other.key('i')
     await other.cmd('store')
     const prev = other.me.inv.length
+    await other.snap('locker')
     await other.cmd('take:0')
     assert.equal(other.me.inv.length, prev + 1)
-    await other.cmd('back')
+    await other.key('Tab')
     await driver.key('o')
     await driver.key('k')
     await delay(700)
@@ -313,12 +342,45 @@ try {
     assert(other.g.bus.wipers && other.g.bus.lights && other.g.bus.heat)
     await driver.key('v')
     await driver.snap('chase')
+    await wait(() => -driver.g.bus.z + driver.g.bus.v ** 2 / 8.7 >= 95, 'Klinikos', 32000)
     await driver.p.keyboard.up('w')
     await driver.p.keyboard.down('Space')
-    await delay(2800)
+    await wait(() => Math.abs(driver.g.bus.v) < 0.03, 'stop at the post office', 11000)
+    await delay(300)
     await driver.p.keyboard.up('Space')
-    assert(driver.g.bus.z < -4)
+    assert(Math.abs(driver.g.bus.z + 96) < 10)
     assert(Math.abs(driver.g.bus.z - other.g.bus.z) < 1)
+    // The driver stays in the cab. The second player carries the first
+    // bag through the snow and rejoins the bus at the front door.
+    await driver.key('o')
+    await wait(() => other.g.bus.open > 0.92, 'doors')
+    await other.walk(0.06, 4.23)
+    await other.key('q')
+    await wait(() => !other.me.inside, 'scout leaves')
+    const box = outpost(0, 0)
+    const door = world(other.g.bus, 2.4, -4.57)
+    const outside = world(other.g.bus, 5, 4.27)
+    await other.walk(outside.x, outside.z)
+    await other.walk(box.x - mail[0].dx + 7, box.z)
+    await other.walk(box.x, box.z)
+    await other.key('e')
+    await wait(() => driver.g.players[other.id].satchel === 0, 'driver sees carrier')
+    assert(!driver.g.post[0])
+    await other.walk(box.x - mail[0].dx + 7, box.z)
+    const path = world(other.g.bus, 5, -4.57)
+    await other.walk(path.x, path.z)
+    await other.walk(door.x, door.z)
+    await other.key('e')
+    await wait(() => other.me.inside && driver.g.post[0] && other.g.post[0], 'bag aboard')
+    assert(other.me.inv.includes('coat'))
+    console.log('Co-op delivery at Klinikos passed, one player stayed aboard')
+    await driver.key('o')
+    await wait(() => d.g.bus.warm > 3.1, 'heated cabin', 46000)
+    await d.key('Tab')
+    await d.cmd('cook')
+    await wait(() => a.g.mealTime > 0 && a.me.energy > 98 && d.me.energy > 98, 'meal for both')
+    await d.key('Tab')
+    console.log('Shared hot meal passed')
     await driver.key('e')
     await other.walk(0.04, -3.54)
     await other.key('e')
@@ -331,7 +393,8 @@ try {
     assert.equal(driver.g.messages[0].text, 'Žaliasis tiltas')
     await other.key('g')
     await wait(() => driver.g.ping, 'ping')
-    const original = other.id
+    const original = other.id,
+      originalPack = [...other.me.inv]
     await other.ctx.setOffline(true)
     await other.p.reload().catch(() => {})
     await other.ctx.setOffline(false)
@@ -341,6 +404,7 @@ try {
     await other.cmd('continue')
     await wait(() => driver.g.players[original].online, 'reconnected')
     assert.equal(other.id, original)
+    assert.deepEqual(other.me.inv, originalPack)
     assert.equal(driver.g.bus.driver, '')
     const host = driver.host === driver.id ? driver : other
     await host.key('Escape')
@@ -358,11 +422,12 @@ try {
     await a.key('e')
     await a.key('p')
     await a.key('i')
-    await a.snap('inventory')
-    await a.cmd('use:6')
+    await a.cmd('slot:1')
+    const beforeTea = a.me.inv.filter((v) => v === 'tea').length
+    await a.cmd('use:1')
     await a.cmd('back')
     assert(a.g.bus.power)
-    assert(!a.me.inv.includes('tea'))
+    assert.equal(a.me.inv.filter((v) => v === 'tea').length, beforeTea - 1)
     await a.key('Escape')
     await a.cmd('quit')
     await a.cmd('continue')

@@ -1,4 +1,4 @@
-import { clamp, line, heading, sites, world, wireY } from './route.ts'
+import { elevation, grade, clamp, line, heading, sites, world, wireY } from './route.ts'
 import { near, touches } from './obstacles.ts'
 export const newBus = () => ({
   x: 0,
@@ -51,18 +51,48 @@ export const live = (b: Bus, grid: boolean[]) =>
   b.trip <= 0 &&
   b.body > 0 &&
   grid.every((on, i) => on || -b.z < sites[i ? 4 : 1].s + 2)
-export function contact(b: Bus, i: number) {
-  const foot = world(b, (i ? 1 : -1) * 0.344, 0.12)
-  let s = -foot.z - 6
-  const route = Math.max(b.branch, 0)
-  for (let k = 0; k < 4; k++) {
-    const dx = line(s, route) + (i ? 1 : -1) * 0.31 - foot.x
-    s = -foot.z - Math.sqrt(Math.max(0, 6.51 ** 2 - (wireY(s) - 3.42) ** 2 - dx ** 2))
+export function attitude(b: Bus) {
+  const slope = grade(-b.z)
+  return {
+    pitch: Math.atan(slope * Math.cos(b.yaw)) - clamp(b.acc, -5, 5) * 0.003,
+    roll: Math.atan(slope * Math.sin(b.yaw)) + b.steer * Math.abs(b.v) * 0.009,
+    base: elevation(-b.z) + (Math.abs(b.v) > 0.08 ? 0.009 * Math.sin(b.travel * 1.6) : 0),
   }
-  const lo = Math.floor(s / 4) * 4,
-    t = (s - lo) / 4
-  const x = (1 - t) * line(lo, route) + t * line(lo + 4, route) + (i ? 1 : -1) * 0.31
-  return { x, z: -s, y: (1 - t) * wireY(lo) + t * wireY(lo + 4), reach: Math.abs(foot.x - x) }
+}
+// The roof rotates in YXZ order. Express each pivot in world space before
+// intersecting its 6.51 m sphere with the actual four-metre wire segments.
+export function pivot(b: Bus, i: number) {
+  const { pitch, roll, base } = attitude(b)
+  const dx = (i ? 1 : -1) * 0.344
+  const x = dx * Math.cos(roll) - 3.42 * Math.sin(roll)
+  const y = dx * Math.sin(roll) + 3.42 * Math.cos(roll)
+  return {
+    ...world(b, x, 0.12 * Math.cos(pitch) + y * Math.sin(pitch)),
+    y: base + y * Math.cos(pitch) - 0.12 * Math.sin(pitch),
+  }
+}
+export function contact(b: Bus, i: number) {
+  const foot = pivot(b, i),
+    route = Math.max(b.branch, 0)
+  const sample = (s: number) => {
+    const start = Math.floor(s / 4) * 4,
+      t = (s - start) / 4
+    return {
+      x: line(start, route) * (1 - t) + line(start + 4, route) * t + (i ? 1 : -1) * 0.31,
+      y: (elevation(start) + wireY(start)) * (1 - t) + (elevation(start + 4) + wireY(start + 4)) * t,
+      z: -s,
+    }
+  }
+  let far = -foot.z - 7,
+    near = -foot.z
+  for (let j = 0; j < 16; j++) {
+    const s = (far + near) / 2,
+      c = sample(s)
+    if ((c.x - foot.x) ** 2 + (c.z - foot.z) ** 2 + (c.y - foot.y) ** 2 > 6.51 ** 2) far = s
+    else near = s
+  }
+  const pt = sample((far + near) / 2)
+  return { ...pt, reach: Math.abs(foot.x - pt.x) }
 }
 export function vehicleStep(b: Bus, h: Input, grid: boolean[], dt: number, storm: number) {
   const s = -b.z,
@@ -89,7 +119,9 @@ export function vehicleStep(b: Bus, h: Input, grid: boolean[], dt: number, storm
     from = { x: b.x, z: b.z, yaw: b.yaw }
   const traction = throttle * Math.min(0.85, 6 / Math.max(1, Math.abs(b.v))) * (reverse ? -1 : 1)
   const friction = stop ? (h.brake ? 5.25 : 3.71) * grip : throttle ? 0.089 : active ? 0.57 : 0.21
-  b.v = clamp(b.v + dt * traction, -2.8, topSpeed)
+  // Gradient resistance while moving. The automatic hold prevents rolling at rest.
+  const incline = grade(s) * Math.cos(b.yaw) * 2.1 * Math.min(1, Math.abs(b.v) / 4)
+  b.v = clamp(b.v + dt * (traction - incline), -2.8, topSpeed)
   b.v = Math.sign(b.v) * Math.max(0, Math.abs(b.v) - friction * dt)
   b.acc = (b.v - prev) / dt
   b.yaw -= ((b.v * Math.tan(b.steer)) / 5.42) * dt * grip
@@ -114,7 +146,7 @@ export function vehicleStep(b: Bus, h: Input, grid: boolean[], dt: number, storm
       b.electric = Math.max(0, b.electric - 13)
     }
   }
-  if (s < 1408 && ns >= 1408 && !b.damaged) {
+  if ((b.electric < 78 || b.body < 65) && !b.damaged) {
     b.damaged = true
     b.fault = true
     b.electric = 43

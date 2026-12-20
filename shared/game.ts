@@ -14,6 +14,22 @@ import {
 } from './route.ts'
 import { aboard, blocked, near, slide } from './obstacles.ts'
 import { newBus, vehicleStep, idle, live, type Input } from './vehicle.ts'
+import {
+  mail,
+  capacity,
+  lockerCapacity,
+  departure,
+  readyToLeave,
+  embark,
+  coord,
+  destination,
+  loaded,
+  streetBox,
+  together,
+  supply,
+  frontDoor,
+} from './expedition.ts'
+import { crossing, river } from './obstacles.ts'
 export const stock = [
   'cell',
   'tea',
@@ -44,7 +60,9 @@ export const newPlayer = (id: string, name: string, n: number) => ({
   charge: 100,
   coat: false,
   down: 0,
-  inv: [] as Item[],
+  inv: ['food', 'tea'] as Item[],
+  energy: 100,
+  satchel: -1,
   durability: 3,
   walk: 0,
   signal: 0,
@@ -61,10 +79,17 @@ export const fresh = () => ({
   time: 0,
   bus: newBus(),
   players: {} as Record<string, Player>,
-  grid: [false, false],
+  // Both wire sections start live. Repair rooms are optional warm shelters.
+  grid: [true, true],
+  relays: [false, false],
+  post: mail.map(() => false),
+  waypoint: -1,
+  lastMail: -1,
+  mailTime: -100,
+  mealTime: -100,
   rescued: [false, false],
   picked: false,
-  store: ['cell', 'tea', 'med', 'fuse', 'parts', 'tools'] as Item[],
+  store: ['cell', 'tea', 'med', 'fuse', 'parts', 'tools', 'food', 'radio', 'coat'] as Item[],
   loot: [
     ['coat', 'tea', 'cell', 'med'],
     ['food', 'fuse', 'tea', 'med'],
@@ -100,19 +125,21 @@ export function goal(g: Game) {
   if (!b.poles.every(Boolean)) return 'poles'
   if (b.fault) return 'repair'
   if (b.branch < 0) return 'map'
-  if (!g.grid[0]) return 'grid1'
-  if (!g.rescued[0]) return 'rescue'
-  if (!g.grid[1]) return 'grid2'
-  return 'finish'
+  const i = destination(g)
+  if (i >= sites.length) return 'post'
+  if (i === 2 || i === 3) return 'rescue'
+  if (i === 5) return 'finish'
+  return 'supplies'
 }
-export function target(g: Game) {
+export function target(g: Game, p?: Player) {
+  if (p && p.satchel >= 0) return frontDoor(g)
   const k = goal(g),
     b = g.bus
   if (k === 'kit') return { x: 2.86, z: -4.41 }
   if (k === 'poles') return world(b, 0, 6.51)
   if (k === 'repair') return world(b, -2.01, -0.63)
   if (k === 'power' || k === 'map') return world(b, 1.7, -4.57)
-  return site(({ grid1: 1, rescue: 2, grid2: 4, finish: 5 } as Record<string, number>)[k], branch(g))
+  return coord(destination(g), branch(g))
 }
 export function context(g: Game, p: Player) {
   const b = g.bus,
@@ -130,8 +157,10 @@ export function context(g: Game, p: Player) {
     return 'sit'
   }
   if (!g.picked && dist(p, { x: 2.86, z: -4.41 }) < 2.13) return 'kit'
+  const box = streetBox(g, p)
+  if (box >= 0 && !g.post[box] && !loaded(g, box)) return p.satchel >= 0 ? 'carrying' : 'collect'
   if (i >= 0) {
-    if ((i === 1 && !g.grid[0]) || (i === 4 && !g.grid[1])) return 'grid'
+    if ((i === 1 && !g.relays[0]) || (i === 4 && !g.relays[1])) return 'grid'
     if ((i === 2 && !g.rescued[0]) || (i === 3 && !g.rescued[1])) return 'rescue'
     if (i === 5) return 'evacuate'
     if (g.loot[i].length) return 'search'
@@ -176,7 +205,10 @@ export function action(g: Game, p: Player, a: string, n = 0) {
       const j = p.inv.indexOf('fuse')
       if (j < 0 && !(b.branch === 1 && i === 1)) return
       if (j >= 0 && !(b.branch === 1 && i === 1)) p.inv.splice(j, 1)
-      g.grid[i === 1 ? 0 : 1] = true
+      g.relays[i === 1 ? 0 : 1] = true
+      b.battery = 100
+      p.temp = 37
+      if (g.waypoint === i) g.waypoint = -1
     }
     if (k === 'repair' && p.inv.includes('tools') && p.inv.includes('parts')) {
       p.inv.splice(p.inv.indexOf('parts'), 1)
@@ -189,6 +221,7 @@ export function action(g: Game, p: Player, a: string, n = 0) {
     }
     return
   }
+  if (['sort', 'give', 'cook', 'mark'].includes(a)) return supply(g, p, a, n)
   if (a === 'ping') {
     const pt = position(g, p)
     g.ping = { x: pt.x, z: pt.z, until: g.time + 10, name: p.name }
@@ -198,7 +231,15 @@ export function action(g: Game, p: Player, a: string, n = 0) {
     p.lamp = !p.lamp && p.charge > 0
     return
   }
-  if (a === 'map' && n >= 0 && n <= 1 && stopped && b.z > -580 && (p.inside || dist(p, b) < 9)) {
+  if (
+    a === 'map' &&
+    g.picked &&
+    n >= 0 &&
+    n <= 1 &&
+    stopped &&
+    b.z > -580 &&
+    (p.inside || dist(p, b) < 9)
+  ) {
     b.branch = n
     return
   }
@@ -208,11 +249,18 @@ export function action(g: Game, p: Player, a: string, n = 0) {
       p.signal = g.time + 18
       return
     }
-    if (item === 'cell') p.charge = 100
+    if (item === 'key' && p.inside) {
+      // The depot key lets the crew recover a stranded vehicle once.
+      if (b.battery >= 95 && !b.fault) return
+      b.battery = 100
+      b.fault = false
+      b.electric = 100
+    } else if (item === 'cell') p.charge = 100
     else if (item === 'tea') p.temp = 37
     else if (item === 'food' || item === 'med') {
       p.health = Math.min(100, p.health + (item === 'med' ? 60 : 22))
       p.stamina = 100
+      if (item === 'food') p.energy = Math.min(100, p.energy + 65)
     } else if (item === 'coat' && !p.coat) p.coat = true
     else if (item === 'parts' && p.inside && p.inv.includes('tools') && b.body < 100) b.body = 100
     else return
@@ -222,7 +270,7 @@ export function action(g: Game, p: Player, a: string, n = 0) {
   if (a === 'take' || a === 'put') {
     if (!canStore(g, p)) return
     const [from, to] = a === 'take' ? [g.store, p.inv] : [p.inv, g.store]
-    if (from[n] && to.length < (a === 'take' ? 8 : 28)) to.push(...from.splice(n, 1))
+    if (from[n] && to.length < (a === 'take' ? capacity : lockerCapacity)) to.push(...from.splice(n, 1))
     return
   }
   if (a === 'power' && !g.picked) return
@@ -252,10 +300,20 @@ export function action(g: Game, p: Player, a: string, n = 0) {
       ? 'exit'
       : context(g, p)
   if (a === 'exit' && k !== 'exit') return
+  if (k === 'collect') {
+    const box = streetBox(g, p)
+    if (box >= 0 && !loaded(g, box) && !g.post[box] && p.satchel < 0) {
+      p.satchel = box
+      if (g.waypoint === sites.length + box) g.waypoint = -1
+    }
+    return
+  }
   if (k === 'kit') {
     g.picked = true
+    b.poles = [true, true]
+    b.branch = 0
     const kit: Item[] = ['key', 'tools', 'parts', 'fuse', 'fuse', 'radio', 'tea']
-    for (const it of kit) (p.inv.length < 8 ? p.inv : g.store).push(it)
+    for (const it of kit) (p.inv.length < capacity ? p.inv : g.store).push(it)
     return
   }
   if (k === 'revive') {
@@ -285,7 +343,7 @@ export function action(g: Game, p: Player, a: string, n = 0) {
       Object.assign(p, seats[p.seat])
     }
   }
-  if (k === 'search' && p.inv.length < 8) {
+  if (k === 'search' && p.inv.length < capacity) {
     const it = g.loot[i].shift()
     if (it) p.inv.push(it)
   }
@@ -295,6 +353,7 @@ export function action(g: Game, p: Player, a: string, n = 0) {
     const q = local(b, p)
     const z = doors.reduce((a, v) => (Math.abs(a - q.z) < Math.abs(v - q.z) ? a : v))
     p.inside = true
+    embark(g, p)
     p.x = 0.217
     p.z = Math.max(z, -3.593)
     p.yaw = 0
@@ -332,12 +391,13 @@ export function action(g: Game, p: Player, a: string, n = 0) {
   }
   if (k === 'rescue' && Math.abs(b.z + sites[i].s) < 70) {
     g.rescued[i - 2] = true
+    if (g.waypoint === i) g.waypoint = -1
     b.battery = Math.max(0, b.battery - 6)
   }
   if (
     k === 'evacuate' &&
-    g.grid.every(Boolean) &&
-    g.rescued[0] &&
+    readyToLeave(g) &&
+    stopped &&
     -b.z > end - 60 &&
     Object.values(g.players).every((q) => !q.online || (!q.down && dist(b, position(g, q)) < 37))
   )
@@ -346,7 +406,18 @@ export function action(g: Game, p: Player, a: string, n = 0) {
 function allowed(g: Game, x: number, z: number) {
   const p = { x, z },
     b = branch(g)
-  if (z > 12 || z < -2260 || track(p, b) > 17) return false
+  const s = -z,
+    sideRoad = 96 + 160 * Math.round((s - 96) / 160)
+  const junction =
+    crossing(sideRoad) && Math.abs(sideRoad - s) < 5.35 && Math.abs(x - line(sideRoad, b)) < 55
+  const bridge = s >= river[0] - 1 && s <= river[1] + 1
+  if (z > 12 || z < -2260 || (!junction && track(p, b) > (bridge ? 7 : 22))) return false
+  for (let i = 0; i < mail.length; i++) {
+    // The address is the mailbox on the pavement, 2.55 m in front of the shop centre.
+    if (Math.abs(s - mail[i].s + 2.55) >= 2.03) continue
+    const a = coord(sites.length + i, b)
+    if (Math.abs(x - a.x) < 1.9) return false
+  }
   const q = local(g.bus, p)
   if (Math.abs(q.x) < 1.475 && Math.abs(q.z) < 5.794) return false
   for (let i = 0; i < sites.length; i++) {
@@ -367,7 +438,7 @@ export function walk(g: Game, p: Player, h: Input, dt: number) {
   if (h.yaw !== undefined) p.yaw = h.yaw
   if (driving(g, p) || p.seat >= 0) return
   const m = Math.hypot(h.forward, h.right)
-  const run = h.sprint && m > 0 && p.stamina > 2 && !p.inside
+  const run = h.sprint && m > 0 && p.stamina > 2 && p.energy > 0 && !p.inside
   p.stamina = clamp(p.stamina + dt * (run ? -13 : 6), 0, 100)
   const v = (dt * (p.inside ? 1.98 : run ? 5.69 : 3.11)) / Math.max(1, m)
   const { x, z } = world(p, h.right * v, -h.forward * v)
@@ -411,16 +482,29 @@ export function step(
   director(g, team, dt)
   for (const p of team) {
     for (const h of moves ? (moves[p.id] ?? []) : [inputs[p.id] ?? idle()]) walk(g, p, h, dt)
-    const exposed = !p.inside && nearby(g, p) < 0
+    const room = nearby(g, p)
+    const exposed = !p.inside && room < 0
+    const warmRoom =
+      !p.inside && ((room === 1 && g.relays[0]) || (room === 4 && g.relays[1]) || room === 5)
+    const friend = exposed && together(g, p).some((q) => !q.down)
+    p.energy = Math.max(0, p.energy - dt * (exposed ? 0.34 + (inputs[p.id]?.sprint ? 0.23 : 0) : 0.19))
+    if (p.energy <= 0) p.health = Math.max(0, p.health - dt * 0.32)
     if (p.lamp) {
       p.charge = Math.max(0, p.charge - dt * 0.24)
       if (p.charge <= 0) p.lamp = false
     }
     const loss = exposed
-      ? (0.026 + g.storm * 0.058) * (p.coat ? 0.56 : 1)
-      : p.inside && b.warm > 3
-        ? -0.069
-        : 0.0057
+      ? (0.037 + g.storm * 0.135) *
+        (p.coat ? 0.56 : 1) *
+        (friend ? 0.63 : 1) *
+        (p.satchel >= 0 ? 1.18 : 1)
+      : warmRoom
+        ? -0.22
+        : p.inside && b.warm > 3
+          ? -0.095
+          : p.inside && b.warm < 0
+            ? 0.017
+            : 0.0057
     p.temp = clamp(p.temp - loss * dt, 27, 37)
     if (p.temp < 33) p.health = Math.max(0, p.health - dt * (33 - p.temp) * 0.57)
     if (p.health <= 0 && !p.down) {
@@ -441,17 +525,24 @@ export function step(
       g.reason = 'cold'
     }
   }
-  if (team.every((p) => p.down) || b.body <= 0 || g.time >= 1440) {
+  if (team.every((p) => p.down) || b.body <= 0 || g.time >= departure) {
     g.phase = 'lost'
-    g.reason = b.body <= 0 ? 'crash' : g.time >= 1440 ? 'dawn' : 'cold'
+    g.reason = b.body <= 0 ? 'crash' : g.time >= departure ? 'dawn' : 'cold'
   }
 }
 function director(g: Game, team: Player[], dt: number) {
   const t = g.time
   if (t >= g.next) {
-    g.event = ['radio', 'gust', 'knock', 'alarm', 'footsteps', 'gust', 'dark'][g.round++ % 7]
-    g.until = t + (g.event === 'gust' ? 41 : 12)
-    g.next = t + 53 + Math.random() * 31
+    // A warning always precedes a squall. Between fronts the radio or a
+    // short blackout breaks the quiet, with a different rhythm each night.
+    g.event =
+      g.round++ % 3 === 0
+        ? 'warning'
+        : g.event === 'warning'
+          ? 'gust'
+          : ['radio', 'dark', 'alarm'][Math.floor(Math.random() * 3)]
+    g.until = t + (g.event === 'gust' ? 38 : 14)
+    g.next = g.event === 'warning' ? g.until : t + 47 + Math.random() * 23
   }
   if (t >= g.until) g.event = ''
   g.storm += ((g.event === 'gust' ? 1 : 0.147 + 0.11 * Math.sin(t * 0.068)) - g.storm) * dt * 0.21

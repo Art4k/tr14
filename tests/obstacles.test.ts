@@ -71,6 +71,9 @@ test('nobody walks through a building, car, wall or tree, from any side', () => 
         g.time = 10
         step(g, { p: h }, 1 / 30)
         p.temp = 37
+        // Each probe starts with a fed, mobile walker, even after thousands of earlier probes.
+        p.energy = 100
+        assert(!p.down)
         moved += dist(old, p)
         const q = local(o, p)
         assert(Math.abs(q.x) >= o.w / 2 || Math.abs(q.z) >= o.d / 2, o.kind + JSON.stringify(p))
@@ -158,6 +161,7 @@ test('side streets stay open and nobody can step down to the river', () => {
         for (let n = 0; n < 400; n++) {
           g.time = 10
           p.temp = 37
+          p.energy = 100
           step(g, { p: { ...idle(), forward: 1, yaw: (k * Math.PI) / 8 } }, 1 / 30)
           const s = -p.z
           if (s > river[0] + 3 && s < river[1] - 3)

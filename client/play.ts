@@ -3,7 +3,7 @@ import { makeScene } from './scene.ts'
 import { V, fade } from './art.ts'
 import { worker } from './worker.ts'
 import { depotKit } from './kit.ts'
-import { contact, newBus } from '../shared/vehicle.ts'
+import { attitude, contact, newBus } from '../shared/vehicle.ts'
 import {
   atControls,
   branch,
@@ -13,10 +13,11 @@ import {
   type Game,
   type Player,
 } from '../shared/game.ts'
-import { clamp, dist, line, site, sites, world, type Point } from '../shared/route.ts'
+import { elevation, grade, clamp, dist, line, site, sites, world, type Point } from '../shared/route.ts'
 import { curb } from '../shared/obstacles.ts'
 import { by } from './ui.ts'
-import { esc, pref } from './text.ts'
+import { mail, outpost, loaded } from '../shared/expedition.ts'
+import { esc, pref, tr } from './text.ts'
 type Scene = Awaited<ReturnType<typeof makeScene>>
 export class Playing {
   yaw = 0
@@ -132,14 +133,15 @@ export class Playing {
     this.lastT = t
     bus.lod(dist(loc, b))
     city.reflect(renderer, camera)
-    city.update(s, route, pref.quality === 0 ? 1 : pref.quality > 1 ? 3 : 2, t, g.storm)
+    city.update(s, route, pref.quality === 0 ? 1 : pref.quality > 1 ? 3 : 2, t, g.storm, loc.x)
     if (g.event === 'dark') city.lamps[1].intensity = 0
     const yaw = p.inside ? b.yaw + this.yaw : this.yaw
-    const running = Math.abs(b.v) > 0.08
-    bus.root.position.set(b.x, running ? 0.009 * Math.sin(b.travel * 1.6) : 0, b.z)
-    bus.root.rotation.set(-b.acc * 0.003, b.yaw, b.steer * Math.abs(b.v) * 0.009, 'YXZ')
-    bus.shadow.position.set(b.x, 0.019, b.z)
-    bus.shadow.rotation.set(-Math.PI / 2, b.yaw, 0, 'YXZ')
+    const { base, pitch, roll } = attitude(b)
+    bus.root.position.set(b.x, base, b.z)
+    bus.root.rotation.set(pitch, b.yaw, roll, 'YXZ')
+    bus.shadow.position.set(b.x, base + 0.019, b.z)
+    bus.shadow.quaternion.copy(bus.root.quaternion)
+    bus.shadow.rotateX(-Math.PI / 2)
     bus.pose(
       b.open,
       b.wipers ? 0.5 - 0.5 * Math.cos(t * 5) : 0,
@@ -158,7 +160,7 @@ export class Playing {
       bus.poles[i](tip)
     }
     if (this.flashes === 3 && !b.poles.every(Boolean)) {
-      this.arc.position.set(b.x, 5.52, b.z + 6.1)
+      this.arc.position.set(b.x, base + 5.52, b.z + 6.1)
       this.arc.intensity = 153
     }
     this.flashes = +b.poles[0] + 2 * +b.poles[1]
@@ -170,8 +172,12 @@ export class Playing {
       // Keep the camera in front of the depot doors at z = 13.7 m.
       const offset = world({ x: b.x, z: b.z, yaw }, -3.37, 11.83)
       offset.z = Math.min(12.93, offset.z)
-      camera.position.set(offset.x, clamp(3.25 - this.pitch * 5, 1.3, 10), offset.z)
-      camera.lookAt(b.x, 1.85, b.z)
+      camera.position.set(
+        offset.x,
+        elevation(-offset.z) + clamp(3.25 - this.pitch * 5, 1.3, 10),
+        offset.z,
+      )
+      camera.lookAt(b.x, base + 1.85, b.z)
     } else {
       const y = p.down
         ? 0.41
@@ -182,8 +188,19 @@ export class Playing {
             : p.inside
               ? 2.379
               : 1.59
-      camera.position.set(loc.x, y + 0.021 * Math.sin(p.walk * 7), loc.z)
-      camera.rotation.set(this.pitch, yaw, 0, 'YXZ')
+      const bob = y + 0.021 * Math.sin(p.walk * 7)
+      camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ')
+      if (p.inside) {
+        camera.position.set(p.x, bob, p.z).applyMatrix4(bus.root.matrixWorld)
+        camera.quaternion.premultiply(bus.root.quaternion)
+      } else {
+        const dx = Math.abs(loc.x - line(s, route))
+        camera.position.set(
+          loc.x,
+          bob + elevation(s) + (s > 15 && dx > curb && dx < 6.6 ? 0.14 : 0),
+          loc.z,
+        )
+      }
     }
     camera.updateMatrixWorld()
     this.ray.setFromCamera(new T.Vector2(), camera)
@@ -205,15 +222,19 @@ export class Playing {
       if (friend) {
         const pt = position(g, friend),
           fy = friend.yaw + (friend.inside ? b.yaw : 0)
-        this.torch.position.set(pt.x, friend.inside ? 2.16 : 1.41, pt.z)
-        this.torch.target.position.set(pt.x - Math.sin(fy) * 9, 0.25, pt.z - Math.cos(fy) * 9)
+        this.torch.position.set(pt.x, elevation(-pt.z) + (friend.inside ? 2.16 : 1.41), pt.z)
+        this.torch.target.position.set(
+          pt.x - Math.sin(fy) * 9,
+          elevation(-pt.z) + 0.25,
+          pt.z - Math.cos(fy) * 9,
+        )
         this.torch.intensity = 184
       }
     }
     for (const a of this.actors.values()) a.group.visible = false
     const labels: string[] = []
     const label = (pt: Point, y: number, txt: string, edge = false) => {
-      const v = new V(pt.x, y, pt.z).project(camera)
+      const v = new V(pt.x, elevation(-pt.z) + y, pt.z).project(camera)
       if (v.z > 1 || v.z < -1) {
         if (!edge) return
         v.x = v.x > 0 ? -0.92 : 0.92
@@ -232,7 +253,7 @@ export class Playing {
         pt = position(g, q),
         sit = q.seat >= 0 || driving(g, q)
       const y = (q.inside ? 0.754 : 0) - (sit ? 0.35 : 0)
-      a.group.position.set(pt.x, q.down ? 0.27 : y, pt.z)
+      a.group.position.set(pt.x, elevation(-pt.z) + (q.down ? 0.27 : y), pt.z)
       const facing = (sit ? 0 : q.yaw) + (q.inside ? b.yaw : 0)
       a.group.rotation.set(q.down ? Math.PI / 2 : 0, facing, 0, 'YXZ')
       a.pose(q.walk, sit, driving(g, q), t)
@@ -242,16 +263,26 @@ export class Playing {
       const a = this.actor('rescued' + i, i ? 0x383d44 : 0x844237),
         o = site(i + 2, route),
         pt = g.rescued[i] ? world(b, i ? 0.46 : -0.46, 5.024) : { x: o.x + 1.754, z: o.z - 1.42 }
-      a.group.position.set(pt.x, g.rescued[i] ? 0.404 : 0, pt.z)
+      a.group.position.set(pt.x, elevation(-pt.z) + (g.rescued[i] ? 0.404 : 0), pt.z)
       a.group.rotation.y = g.rescued[i] ? b.yaw : 1.51
       a.pose(0, g.rescued[i])
     }
     if (g.ping && g.ping.until > t) label(g.ping, 2.54, '⚑ ' + g.ping.name, true)
     if (pref.nav) {
-      const dest = target(g),
+      const dest = target(g, p),
         d = dist(loc, dest)
       if (d > 2.32) label(dest, d > 60 ? 6 : 1.94, '◇ ' + Math.round(d) + ' m', true)
-      if (!p.inside && dist(loc, b) > 10) label(b, 3.68, '1615', true)
+      for (let i = 0; i < mail.length; i++) {
+        const point = outpost(i, route)
+        if (
+          !g.post[i] &&
+          !loaded(g, i) &&
+          dist(point, dest) > 3 &&
+          dist(point, loc) < (p.signal > g.time ? 120 : 24)
+        )
+          label(point, 2.4, tr('Mail', 'Paštas') + ' ' + Math.round(dist(point, loc)) + ' m')
+      }
+      if (!p.inside && p.satchel < 0 && dist(loc, b) > 10) label(b, 3.68, '1615', true)
     }
     by('markers').innerHTML = labels.join('')
     if (!p.inside && p.walk - this.lastDistance > 0.625) {
@@ -264,7 +295,8 @@ export class Playing {
         Math.abs(pt.x - line(-pt.z, route)) < 6.6
       m.visible = true
       m.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ')
-      m.position.set(pt.x, onSidewalk ? 0.215 : 0.032, pt.z)
+      m.position.set(pt.x, elevation(-pt.z) + (onSidewalk ? 0.215 : 0.032), pt.z)
+      m.rotateX(Math.atan(grade(-pt.z)))
     }
     winter.update(
       t,
@@ -289,7 +321,8 @@ export class Playing {
         renderer.setRenderTarget(null)
       } else if (tick === 3) {
         this.rear.position.copy(bus.root.localToWorld(new V(0, 2.615, -3.79)))
-        this.rear.rotation.y = b.yaw + Math.PI
+        this.rear.quaternion.copy(bus.root.quaternion)
+        this.rear.rotateY(Math.PI)
         renderer.setRenderTarget(this.mirror)
         renderer.render(scene, this.rear)
         renderer.setRenderTarget(null)

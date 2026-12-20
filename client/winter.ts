@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { rng, fade } from './art.ts'
-import { site, sites } from '../shared/route.ts'
+import { site, sites, elevation } from '../shared/route.ts'
 
 // Heavy, multi-layered realistic winter snowfall (38,000 GPU points in a single draw call)
 // with organic swirling gusts, depth-layered flake sizes, soft bokeh discs, and real dynamic
@@ -32,6 +32,7 @@ export class Winter {
       depthWrite: false,
       uniforms: {
         t: { value: 0 },
+        ground: { value: 0 },
         bus: { value: new T.Matrix4() },
         hut: { value: new T.Vector3() },
         light: { value: 0 },
@@ -42,7 +43,7 @@ export class Winter {
       },
       vertexShader: `
         attribute vec2 aSeed;
-        uniform float t, light, wind, res;
+        uniform float t, ground, light, wind, res;
         uniform mat4 bus;
         uniform vec3 hut;
         uniform vec4 lampPos[8];
@@ -71,7 +72,7 @@ export class Winter {
           float fallY = -t * fallSpeed;
 
           // Shift vertical wrap upward so ~90% of flakes stay above ground instead of wasted underground!
-          vec3 camFocus = vec3(cameraPosition.x, max(cameraPosition.y + 1.5, size * 0.42), cameraPosition.z);
+          vec3 camFocus = vec3(cameraPosition.x, max(cameraPosition.y + 1.5, size * 0.42+ground), cameraPosition.z);
           vec3 p = position * size + vec3(driftX, fallY, driftZ);
           p = mod(p - camFocus + size * 0.5, size) - size * 0.5;
           vec3 v = p + camFocus;
@@ -79,9 +80,9 @@ export class Winter {
 
           // Exclude snow underground, inside the trolleybus cabin, or inside shelter huts
           vec3 b = (bus * vec4(v, 1.0)).xyz;
-          if (v.y < 0.02
+          if (v.y < ground-1.2
             || (abs(b.x) < 1.26 && abs(b.z) < 5.56 && b.y < 3.22)
-            || (abs(v.x - hut.x) < 3.15 && abs(v.z - hut.z) < 4.1 && v.y < 3.59)) {
+            || (abs(v.x - hut.x) < 3.15 && abs(v.z - hut.z) < 4.1 && v.y < hut.y+3.59)) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             gl_PointSize = 0.0;
             alpha = 0.0;
@@ -189,7 +190,8 @@ export class Winter {
     u.res.value = height / 705
     const i = sites.findIndex((o) => Math.abs(o.s - s) < 32),
       p = site(Math.max(i, 0), b)
-    u.hut.value.set(p.x, 0, p.z)
+    u.hut.value.set(p.x, elevation(-p.z), p.z)
+    u.ground.value = elevation(s)
 
     if (lamps) {
       for (let k = 0; k < 8; k++) {
@@ -216,7 +218,7 @@ export class Winter {
       const z = ((((idx * 97 + s + 150) % 300) + 300) % 300) - 150 - s
       f.position.set(
         root.position.x + 28 * Math.sin(t * 0.087 + idx * 8),
-        0.6 + Math.sin(t * 0.069 + idx) * 0.56,
+        elevation(-z) + 0.6 + Math.sin(t * 0.069 + idx) * 0.56,
         z,
       )
       f.material.opacity = (0.15 + storm * 0.22) * Math.min(1, Math.abs(z + s) * 0.07)

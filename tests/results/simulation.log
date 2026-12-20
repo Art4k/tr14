@@ -1,30 +1,39 @@
 npm notice run test
 npm notice run tsx --test tests/*.test.ts
-✔ the departure clip plays once per shift and never for a late joiner (2.890925ms)
-✔ driver and passenger see a steady bus through jitter and stalls (2371.530323ms)
-✔ own walking responds at once and settles exactly where the server puts it (1531.811347ms)
-✔ command queue ignores replays, drains bursts and bounds speed (12.066703ms)
-✔ the lane is free along both lines and every stop can be reached on foot (289.677282ms)
-✔ the way from the road into every stop building is open (1104.766822ms)
-✔ nobody walks through a building, car, wall or tree, from any side (70022.914779ms)
-✔ a parked car stops and damages the bus, which can back away (42.253695ms)
-✔ the bus gathers speed gently and tops out at 50 km/h (260.871541ms)
-✔ several people fit beside the driver and work the switches, the partition stays shut (108.482813ms)
-✔ side streets stay open and nobody can step down to the river (9534.178671ms)
-✔ inertia and manual pole reset, speed restriction, lamp counterplay and defeat (1162.498304ms)
-✔ full solo trip with steering assist on branch 0 (1167.775063ms)
-✔ full solo trip with steering assist on branch 1 (800.754715ms)
-✔ concurrent seat, moving aisle, distinct contact points and revival (2.327013ms)
-✔ walking diagonally into the left flank slides along a rotated body (25.165395ms)
-✔ unpowered line, overspeed and cold dynamics are authoritative (110.409823ms)
-✔ wrong pulse resets puzzle, duplicate inventory transfer cannot mint tools (1.090261ms)
-✔ windscreen ices and snows over until cleared, horn and cabin light are separate controls (215.713466ms)
-✔ packed 1615 retains metre-scale pivots, paint coordinates and the contact atlas (161.242146ms)
-ℹ tests 20
+✔ the departure clip plays once per shift and never for a late joiner (3.999765ms)
+✔ all six side streets can be walked both ways and either wire loop reaches its post box (1735.957762ms)
+✔ a walker can reach the front of a mailbox but cannot pass through a shop from behind (161.866262ms)
+✔ concurrent collection is exclusive and loads only on boarding (5.812658ms)
+✔ shelter checks proximity, delivery, rescue and the rest of the crew (10.144092ms)
+✔ sharing, locker limits, a cooked meal and radio scan are authoritative (22.281454ms)
+✔ company slows exposure, squalls have advance warning, food enables sprint again (265.683269ms)
+✔ real grades keep collectors on each sagging wire and platforms level (482.004311ms)
+✔ driver and passenger see a steady bus through jitter and stalls (2304.495093ms)
+✔ own walking responds at once and settles exactly where the server puts it (1476.555712ms)
+✔ command queue ignores replays, drains bursts and bounds speed (6.021087ms)
+✔ stale or malformed commands cannot replace held driving input, even across boarding (2.758587ms)
+✔ retries survive two failed opens, stale sockets and cancelling a pending rejoin (4.589624ms)
+✔ the lane is free along both lines and every stop can be reached on foot (1446.897176ms)
+✔ the way from the road into every stop building is open (1349.653165ms)
+✔ nobody walks through a building, car, wall or tree, from any side (65333.631808ms)
+✔ a parked car stops and damages the bus, which can back away (12.081168ms)
+✔ the bus gathers speed gently and tops out at 50 km/h (68.285381ms)
+✔ several people fit beside the driver and work the switches, the partition stays shut (18.390937ms)
+✔ side streets stay open and nobody can step down to the river (8814.049965ms)
+✔ inertia and manual pole reset, speed restriction, lamp counterplay and defeat (831.868329ms)
+✔ full solo trip with steering assist on branch 0 (1462.498234ms)
+✔ full solo trip with steering assist on branch 1 (585.625525ms)
+✔ concurrent seat, moving aisle, distinct contact points and revival (4.099542ms)
+✔ walking diagonally into the left flank slides along a rotated body (21.627942ms)
+✔ unpowered line, overspeed and cold dynamics are authoritative (99.108362ms)
+✔ wrong pulse resets puzzle, duplicate inventory transfer cannot mint tools (1.002681ms)
+✔ windscreen ices and snows over until cleared, horn and cabin light are separate controls (251.355133ms)
+✔ packed 1615 retains metre-scale pivots, paint coordinates and the contact atlas (268.244779ms)
+ℹ tests 29
 ℹ suites 0
-ℹ pass 20
+ℹ pass 29
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 81731.851895
+ℹ duration_ms 78247.269042

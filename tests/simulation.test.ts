@@ -1,3 +1,4 @@
+import { mail, outpost, capacity } from '../shared/expedition.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, newPlayer, step, action, position, context, goal } from '../shared/game.ts'
@@ -64,9 +65,7 @@ for (const branch of [0, 1])
       a('doors')
       tick(30)
     }
-    Object.assign(p, world(b, 0, 6.52))
-    puzzle()
-    puzzle()
+    assert(b.poles.every(Boolean))
     back()
     const drive = (to: number) => {
       h.forward = 1
@@ -89,14 +88,13 @@ for (const branch of [0, 1])
       a('exit')
       assert(!p.inside)
     }
-    for (const i of [1, 2, -1, 3, 4, 5]) {
-      const s = i === -1 ? 1409 : [0, 416, 960, 0, 1920, 2240][i] || 1536
-      drive(i < 0 ? s : s - 10)
-      if (i < 0) {
-        Object.assign(p, world(b, -2, -0.54))
-        assert(b.fault)
-        puzzle()
-        assert(!b.fault)
+    for (const i of branch ? [7, 8, 3, 10, 5] : [6, 1, 8, 2, 9, 3, 4, 5]) {
+      const s = i >= 6 ? mail[i - 6].s : [0, 416, 960, 1536, 1920, 2240][i]
+      drive(s - 10)
+      if (i >= 6) {
+        Object.assign(p, outpost(i - 6, branch))
+        a()
+        assert.equal(p.satchel, i - 6)
       } else {
         const o = site(i, branch)
         Object.assign(p, { x: o.x - 1, z: o.z })
@@ -104,9 +102,12 @@ for (const branch of [0, 1])
         else a()
       }
       if (i !== 5) back()
+      if (i >= 6) assert(g.post[i - 6])
     }
     assert.equal(g.phase, 'won', goal(g) + context(g, p))
-    assert(g.rescued.every(Boolean))
+    assert.deepEqual(g.rescued, branch ? [false, true] : [true, true])
+    assert.equal(g.post.filter(Boolean).length, 3)
+    assert.deepEqual(g.relays, [!branch, !branch])
   })
 test('concurrent seat, moving aisle, distinct contact points and revival', () => {
   const { p, g, b, tick, a } = setup()
@@ -156,6 +157,7 @@ test('unpowered line, overspeed and cold dynamics are authoritative', () => {
   b.doors = false
   b.open = 0
   b.branch = 0
+  g.grid[0] = false
   h.forward = 1
   tick(1300)
   assert(-b.z <= 419 && -b.z >= 417)
@@ -173,6 +175,7 @@ test('unpowered line, overspeed and cold dynamics are authoritative', () => {
 test('wrong pulse resets puzzle, duplicate inventory transfer cannot mint tools', () => {
   const { p, g, b, a } = setup()
   a()
+  b.poles[1] = false
   Object.assign(p, world(b, 0, 6.45))
   a()
   const first = p.pattern[0]
@@ -180,6 +183,7 @@ test('wrong pulse resets puzzle, duplicate inventory transfer cannot mint tools'
   a('digit', (p.pattern[1] % 4) + 1)
   assert.equal(p.cursor, 0)
   a('cancel')
+  while (p.inv.length < capacity - 1) p.inv.push('tea')
   const n = g.store.length
   a('take', 1)
   assert.equal(g.store.length, n)
@@ -188,7 +192,7 @@ test('wrong pulse resets puzzle, duplicate inventory transfer cannot mint tools'
   a('take', 0)
   a('take', 0)
   assert.equal(g.store.length, n - 1)
-  assert.equal(p.inv.length, 8)
+  assert.equal(p.inv.length, capacity)
 })
 test('windscreen ices and snows over until cleared, horn and cabin light are separate controls', () => {
   const { p, b, tick, a } = setup()

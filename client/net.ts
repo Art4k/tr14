@@ -1,3 +1,4 @@
+import { gridBasis } from '../shared/expedition.ts'
 import { dist, clamp, type Point } from '../shared/route.ts'
 import { position, walk, type Game, type Player } from '../shared/game.ts'
 import { idle, vehicleStep, type Bus, type Input } from '../shared/vehicle.ts'
@@ -15,6 +16,9 @@ export class Link {
   latency = 0
   tickMs = 0
   retry = false
+  private retries = 0
+  private resume?: object
+  private lastState = 0
   current?: Game
   onChange = () => {}
   onError = (s: string) => {}
@@ -44,14 +48,21 @@ export class Link {
     if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(data))
   }
   act(key: string, n = 0) {
-    this.send({ type: 'act', key, n })
+    const g = this.current,
+      p = g?.players[this.id]
+    if (g && p && !this.retry) this.send({ type: 'act', key, n, basis: gridBasis(g, p, key) })
   }
   connect(hello: object) {
     this.close()
+    this.open(hello)
+  }
+  private open(hello: object) {
     const ws = (this.ws = new WebSocket(
       (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/room',
     ))
-    ws.onopen = () => this.send(hello)
+    ws.onopen = () => {
+      if (this.ws === ws) this.send(hello)
+    }
     ws.onmessage = (e) => {
       if (ws !== this.ws) return
       const m = JSON.parse(e.data)
@@ -62,11 +73,19 @@ export class Link {
       }
       if (m.welcome) {
         Object.assign(this, { id: m.id, code: m.code, solo: m.solo, retry: false })
-        const resume = JSON.stringify({ type: 'resume', code: m.code, token: m.token })
+        this.retries = 0
+        this.seq = this.next = 0
+        this.pending = []
+        this.trips = []
+        this.lastState = performance.now()
+        this.rewind()
+        this.resume = { type: 'resume', code: m.code, token: m.token }
+        const resume = JSON.stringify(this.resume)
         sessionStorage.rejoin = resume
         localStorage.lastRoom = resume
       }
       if (m.state) {
+        this.lastState = performance.now()
         this.host = m.host
         this.tickMs = m.tickMs
         this.receive(m.state, m.ack?.[this.id] ?? 0, performance.now())
@@ -80,16 +99,21 @@ export class Link {
     }
     ws.onclose = (e) => {
       if (ws !== this.ws) return
-      if (e.code >= 4000 || !this.id) {
+      if (e.code >= 4000 || !this.resume) {
         this.close()
         this.onError('offline')
         return
       }
       this.retry = true
       this.onChange()
-      setTimeout(() => {
-        if (this.ws === ws) this.connect(JSON.parse(sessionStorage.rejoin))
-      }, 1100)
+      // Keep the last snapshot visible. Failed attempts before a welcome
+      // still retry. Closing the room invalidates the socket and its timer.
+      setTimeout(
+        () => {
+          if (this.ws === ws && this.resume) this.open(this.resume)
+        },
+        Math.min(8000, 600 * 2 ** this.retries++),
+      )
     }
   }
   close() {
@@ -97,6 +121,9 @@ export class Link {
     this.ws = undefined
     old?.close()
     this.current = undefined
+    this.resume = undefined
+    this.retries = 0
+    this.latency = this.lastState = 0
     this.id = ''
     this.retry = false
     this.seq = 0
@@ -105,6 +132,7 @@ export class Link {
     this.rewind()
   }
   private rewind() {
+    this.pending = []
     this.buffer = []
     this.arrivals = []
     this.history = []
@@ -167,13 +195,24 @@ export class Link {
   // Issue fixed-step commands on a steady schedule, independent of the frame rate.
   pump(now: number, read: () => Input) {
     const g = this.current
-    if (!g || !this.to) return
+    if (!g || !this.to || this.retry) return
+    if (now - this.lastState > 9000) {
+      this.ws?.close()
+      return
+    }
+    if (this.ws && this.ws.bufferedAmount > 8192) {
+      this.next = now
+      return
+    }
     if (now - this.next > 250) this.next = now
     while (now >= this.next) {
       this.next += STEP
       const input = read()
       // Nothing confirmed for a second: stand still and avoid a long rubber band.
-      if (this.pending.length > 30) input.forward = input.right = 0
+      if (this.pending.length > 30) {
+        input.forward = input.right = 0
+        input.brake = true
+      }
       this.seq++
       this.send({ type: 'input', seq: this.seq, ...input })
       this.pending.push({ seq: this.seq, input })
@@ -252,7 +291,7 @@ export class Link {
   // The state to draw: own movement predicted, everything else interpolated between snapshots.
   sample(now: number): Game {
     const g = this.current!
-    if (g.phase !== 'play' || !this.buffer.length) return g
+    if (g.phase !== 'play' || !this.buffer.length || this.retry) return g
     const dt = clamp((now - this.last) / 1000, 0, 1)
     this.last = now
     this.tune(dt)
