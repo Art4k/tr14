@@ -169,14 +169,25 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
     raw.side = T.FrontSide
   } else if (name === 'CarPaint') {
     raw.color.setHex(0xffffff)
-    raw.roughness = 0.28
-    raw.metalness = 0.44
+    raw.roughness = 0.26
+    raw.metalness = 0.38
     raw.envMapIntensity = 1.25
     raw.side = T.FrontSide
   } else if (name === 'CarTrim') {
+    raw.emissive.setHex(0x000000)
+    raw.emissiveIntensity = 0.0
     raw.roughness = 0.44
-    raw.metalness = 0.22
-    raw.envMapIntensity = 1.05
+    raw.metalness = 0.34
+    raw.normalScale.set(1.35, 1.35)
+    raw.envMapIntensity = 1.20
+    raw.side = T.FrontSide
+  } else if (name === 'CarGlass') {
+    raw.transparent = true
+    raw.opacity = 0.86
+    raw.roughness = 0.16
+    raw.metalness = 0.18
+    raw.envMapIntensity = 1.75
+    raw.depthWrite = false
     raw.side = T.FrontSide
   } else if (name === 'RoadPuddleMat') {
     // Matte-damp winter slush/water inside carved tire ruts (no glaring specular rim!)

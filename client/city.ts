@@ -79,9 +79,16 @@ const concrete = new T.MeshStandardMaterial({ roughness: 0.9, metalness: 0.0 }),
 const white = 0xbec8d0,
   iron = 0x323438
 
-// Realistic muted European winter car paint finishes (silver, dark grey, black, navy, burgundy, white, slate)
-const carPaints = [0xa6adb5, 0x454c55, 0x20242a, 0x263b5a, 0x6e272e, 0xcccfd3, 0x56645e, 0x776856]
-const carNames = ['CarSedan', 'CarHatch', 'CarWagon', 'CarSUV', 'CarOldSedan', 'CarVan']
+// Authentic 1980s–1990s European & Post-Soviet car models with period factory paint palettes!
+const carNames = ['CarAudi80', 'CarBMWE32', 'CarMercW124', 'CarLada2106', 'CarLadaNiva', 'CarAudi100']
+const carPalettes: Record<string, number[]> = {
+  CarAudi80: [0x9e2228, 0xd4d6d2, 0xa4abb3, 0x464d54, 0x2b4b3a],
+  CarBMWE32: [0x667f92, 0x2c333e, 0xa6aeb6, 0x662530, 0x284740],
+  CarMercW124: [0x2e4a72, 0x9e9c92, 0x444b54, 0x2a303a, 0x6c2830],
+  CarLada2106: [0x24529a, 0xa6926c, 0x82242a, 0x56664c, 0xcac6ba],
+  CarLadaNiva: [0x6f824e, 0x34553f, 0xcbc7ba, 0x76292d, 0x3e5872],
+  CarAudi100: [0xa62028, 0xa8afb7, 0x2a4060, 0x48505a, 0x948870],
+}
 const panelConcreteTints = [0xefeae2, 0xe2dcd2, 0xd8d3ca, 0xe8e2d8]
 const curbTints = [0xf2f0ec, 0xe4e2dc, 0xd8d5ce, 0xebe6dd, 0xcac8c4]
 const curbVariants = [
@@ -151,15 +158,21 @@ export class Batch {
     sy = 1,
     sz = 1,
     tint = 0xffffff,
+    roll = 0,
   ) {
     const parts = assets[key]
     if (!parts) return
-    const tilt =
+    let tilt =
       this.foundation === undefined && /^(Car|Curb|Snowbank)/.test(key)
         ? new T.Quaternion()
             .setFromAxisAngle(new V(1, 0, 0), Math.atan(grade(-z)))
             .multiply(new T.Quaternion().setFromAxisAngle(new V(0, 1, 0), yaw))
-        : undefined
+        : roll
+          ? new T.Quaternion().setFromAxisAngle(new V(0, 1, 0), yaw)
+          : undefined
+    if (roll && tilt) {
+      tilt = tilt.clone().multiply(new T.Quaternion().setFromAxisAngle(new V(0, 0, 1), roll))
+    }
     for (const part of parts) {
       this.add(
         part.geo,
@@ -1471,8 +1484,16 @@ function chunk(j: number, b: number, assets: WorldAssets) {
     const prop = props(fine, o.x, o.z, o.yaw)
     const spread = { car: 1.9, column: 1.5, tree: 1.8, garage: 2.2, building: 4.2 }[o.kind as string]
     if (spread && o.d < 35) {
+      const carAbsDx = o.kind === 'car' ? Math.abs(o.x - line(-o.z, b)) : 99
+      const carOnWalk = o.kind === 'car' && -o.z >= 14 && carAbsDx >= curb + 0.82 && carAbsDx < 6.45
       const paved = o.kind === 'column' || (o.kind === 'tree' && district(-o.z) === 'town')
-      const y = paved || o.style === 'town' ? 0.142 : o.kind === 'building' ? 0.052 : 0.025
+      const y = carOnWalk
+        ? 0.204
+        : paved || o.style === 'town'
+          ? 0.142
+          : o.kind === 'building'
+            ? 0.052
+            : 0.025
       const grow = o.style === 'spruce' ? 3.8 : spread
       prop(0xffffff, 0, y, 0, o.w + grow, 1, o.d + grow, shade, flat)
     }
@@ -1504,9 +1525,25 @@ function chunk(j: number, b: number, assets: WorldAssets) {
             : 'DeciduousTree'
       fine.asset(assets, key, o.x, 0, o.z, o.roll * Math.PI * 2, scale, scale, scale)
     } else if (o.kind === 'car') {
-      const cname = carNames[Math.floor(o.roll * 997) % carNames.length]
-      const paint = carPaints[Math.floor(o.roll * 131) % carPaints.length]
-      fine.asset(assets, cname, o.x, 0.015, o.z, o.yaw, 1, 1, 1, paint)
+      const idxModel = Math.floor(o.roll * 6) % carNames.length
+      const cname = carNames[idxModel]
+      const pal = carPalettes[cname]
+      const paint = pal[Math.floor(o.roll * 131 + Math.abs(o.z) * 0.37) % pal.length]
+      // Elevate sidewalk-parked cars cleanly onto concrete slabs (or roll-tilt when straddling the curb!)
+      const sCar = -o.z
+      const absDx = Math.abs(o.x - line(sCar, b))
+      let carY = 0.015
+      let carRoll = 0
+      if (sCar >= 14 && absDx > curb + 0.15 && absDx < 6.45) {
+        if (absDx >= curb + 0.82) {
+          carY = 0.192
+        } else {
+          const dir = Math.cos(o.yaw - heading(sCar, b)) >= 0 ? 1 : -1
+          carY = 0.116
+          carRoll = o.side * dir * 0.092
+        }
+      }
+      fine.asset(assets, cname, o.x, carY, o.z, o.yaw, 1, 1, 1, paint, carRoll)
     } else if (o.kind === 'wall') {
       if (o.style === 'utility') {
         fine.asset(assets, 'UtilityBox', o.x, 0, o.z, o.yaw + (o.side < 0 ? Math.PI : 0))

@@ -872,113 +872,369 @@ def build_snow_surface() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 8. Car Trim, Frosted/Scraped Glass, Plates & Wheel Atlas
+# 8. 1980s–1990s Vintage Car Trim, Grilles, Period Wheels, Plates & Frosted Glass Atlas (2048x1024)
 # ---------------------------------------------------------------------------
 def build_car_trim() -> None:
-    w, h = 1024, 512
+    w, h = 2048, 1024
     rng = random.Random(707)
-    albedo = Image.new("RGB", (w, h), (34, 38, 44))
-    rough = Image.new("L", (w, h), 140)
-    emissive = Image.new("RGB", (w, h), (0, 0, 0))
+    albedo = Image.new("RGB", (w, h), (32, 35, 40))
+    rough = Image.new("L", (w, h), 145)
+    emissive = Image.new("RGB", (w, h), (0, 0, 0))  # Parked cars have lights OFF (realistic specular glints only!)
     height = Image.new("L", (w, h), 128)
 
     da = ImageDraw.Draw(albedo, "RGBA")
     dr = ImageDraw.Draw(rough)
     dh = ImageDraw.Draw(height)
-    de = ImageDraw.Draw(emissive, "RGBA")
 
-    # (0..512, 0..256): Realistic frosted winter windshield with soft edge ice & subtle scraped wiper zones
-    da.rectangle([0, 0, 512, 256], fill=(32, 46, 62))
-    dr.rectangle([0, 0, 512, 256], fill=48)
-    # Soft frosty rime building up around windshield perimeter (top, bottom, sides)
-    frost_layer = Image.new("RGBA", (512, 256), (0, 0, 0, 0))
+    # 1. (0..640, 0..320): Realistic frosted winter windshield with crystal rime, edge snow & faint wiper arcs
+    da.rectangle([0, 0, 640, 320], fill=(22, 32, 44))
+    dr.rectangle([0, 0, 640, 320], fill=34)
+    frost_layer = Image.new("RGBA", (640, 320), (0, 0, 0, 0))
     df = ImageDraw.Draw(frost_layer, "RGBA")
-    for yy in range(0, 256):
-        edge_t = max(0.0, 1.0 - yy / 72.0) + max(0.0, (yy - 168) / 88.0)
-        a_f = clamp_u8(min(1.0, edge_t * 0.85) * 195)
+    for yy in range(0, 320):
+        top_t = max(0.0, 1.0 - yy / 86.0)
+        bot_t = max(0.0, (yy - 216) / 104.0)
+        a_f = clamp_u8(min(1.0, (top_t ** 1.3) * 0.92 + (bot_t ** 1.1) * 0.98) * 215)
         if a_f > 2:
-            df.line([(0, yy), (512, yy)], fill=(186, 202, 218, a_f))
-    for xx in range(0, 90):
-        a_f = clamp_u8((1.0 - xx / 90.0) * 165)
-        df.line([(xx, 0), (xx, 256)], fill=(186, 202, 218, a_f))
-        df.line([(511 - xx, 0), (511 - xx, 256)], fill=(186, 202, 218, a_f))
-    # Fine frost crystal speckle across the glass
-    for _ in range(5500):
-        fx, fy = rng.randint(0, 511), rng.randint(0, 255)
-        df.point((fx, fy), fill=(208, 220, 232, rng.randint(35, 125)))
-    # Subtle partially-scraped clearer central view where wipers/scraper passed
-    frost_layer = frost_layer.filter(ImageFilter.GaussianBlur(radius=4))
-    albedo.paste(Image.alpha_composite(albedo.crop((0, 0, 512, 256)).convert("RGBA"), frost_layer).convert("RGB"), (0, 0))
-    dr.rectangle([42, 48, 470, 202], fill=42)
-    dr.rectangle([0, 0, 511, 48], fill=195)
-    dr.rectangle([0, 202, 511, 255], fill=210)
-    # Dark rubber windshield gasket border
-    da.rectangle([0, 0, 511, 255], outline=(16, 18, 22), width=12)
+            df.line([(0, yy), (640, yy)], fill=(198, 212, 226, a_f))
+    for xx in range(0, 104):
+        a_f = clamp_u8(((1.0 - xx / 104.0) ** 1.3) * 185)
+        df.line([(xx, 0), (xx, 320)], fill=(196, 210, 224, a_f))
+        df.line([(639 - xx, 0), (639 - xx, 320)], fill=(196, 210, 224, a_f))
+    for _ in range(9000):
+        fx, fy = rng.randint(0, 639), rng.randint(0, 319)
+        df.point((fx, fy), fill=(214, 226, 238, rng.randint(24, 115)))
+    # Subtle twin wiper-arc sweep marks (slightly clearer glass inside wiper sweep!)
+    for wx in (210, 430):
+        df.pieslice([wx - 175, 110, wx + 175, 440], 205, 335, fill=(32, 46, 62, 70))
+    frost_layer = frost_layer.filter(ImageFilter.GaussianBlur(radius=3.5))
+    albedo.paste(Image.alpha_composite(albedo.crop((0, 0, 640, 320)).convert("RGBA"), frost_layer).convert("RGB"), (0, 0))
+    dr.rectangle([60, 66, 580, 240], fill=34)
+    dr.rectangle([0, 0, 639, 66], fill=208)
+    dr.rectangle([0, 240, 639, 319], fill=218)
+    da.rectangle([0, 0, 639, 319], outline=(18, 20, 24), width=14)
+    dh.rectangle([0, 0, 639, 319], outline=185, width=14)
 
-    # (512..1024, 0..256): Dark glossy side/rear windows with frosty top/bottom rims
-    da.rectangle([512, 0, 1024, 256], fill=(24, 34, 46))
-    dr.rectangle([512, 0, 1024, 256], fill=42)
-    for yy in range(0, 44):
-        alpha = int((1.0 - yy / 44.0) * 180)
-        da.line([(512, yy), (1024, yy)], fill=(196, 210, 224, alpha))
-        dr.line([(512, yy), (1024, yy)], fill=185)
-    for yy in range(206, 256):
-        alpha = int(((yy - 206) / 50.0) * 205)
-        da.line([(512, yy), (1024, yy)], fill=(196, 210, 224, alpha))
-        dr.line([(512, yy), (1024, yy)], fill=195)
+    # 2. (640..1280, 0..320): Dark glossy side/rear windows with frosty top/bottom rims & cold sky reflection
+    da.rectangle([640, 0, 1280, 320], fill=(18, 26, 36))
+    dr.rectangle([640, 0, 1280, 320], fill=32)
+    da.polygon([(670, 24), (860, 24), (760, 290), (670, 290)], fill=(72, 96, 122, 34))
+    for yy in range(0, 56):
+        a = int(((1.0 - yy / 56.0) ** 1.3) * 190)
+        da.line([(640, yy), (1280, yy)], fill=(198, 212, 226, a))
+        dr.line([(640, yy), (1280, yy)], fill=192)
+    for yy in range(252, 320):
+        a = int((((yy - 252) / 68.0) ** 1.1) * 215)
+        da.line([(640, yy), (1280, yy)], fill=(202, 214, 228, a))
+        dr.line([(640, yy), (1280, yy)], fill=204)
+    da.rectangle([640, 0, 1279, 319], outline=(20, 22, 26), width=10)
 
-    # (0..256, 256..512): Alloy rim & rubber tire wheel texture
-    da.rectangle([0, 256, 256, 512], fill=(22, 24, 27))
-    dr.rectangle([0, 256, 256, 512], fill=225)
-    # Tire sidewall & tread ribs
-    da.ellipse([8, 264, 248, 504], fill=(26, 28, 32), outline=(14, 15, 18), width=6)
-    # Alloy rim
-    da.ellipse([48, 304, 208, 464], fill=(154, 162, 170), outline=(92, 98, 104), width=5)
-    da.ellipse([60, 316, 196, 452], fill=(38, 42, 48))
-    dr.ellipse([48, 304, 208, 464], fill=82)
+    # 3. Utility material swatches (1280..2048, 0..384)
+    # (1280..1536, 0..256): Dark rubber tire sidewall
+    da.rectangle([1280, 0, 1536, 256], fill=(24, 26, 30))
+    dr.rectangle([1280, 0, 1536, 256], fill=228)
+    for _ in range(1800):
+        da.point((rng.randint(1280, 1535), rng.randint(0, 255)), fill=(38, 41, 46))
+
+    # (1536..1792, 0..256): 1980s Polished Chrome (Lada bumpers, BMW kidneys, Mercedes grille, trim spears)
+    for yy in range(0, 256):
+        v = clamp_u8(204 + 22 * math.sin(yy * 0.045))
+        da.line([(1536, yy), (1792, yy)], fill=(v, v + 3, v + 8))
+    dr.rectangle([1536, 0, 1792, 256], fill=34)
+
+    # (1792..2048, 0..256): Satin Sacco Cladding / Brushed Aluminum Bumper (W124 lower panels, Niva alloy bumper)
+    da.rectangle([1792, 0, 2048, 256], fill=(116, 126, 138))
+    dr.rectangle([1792, 0, 2048, 256], fill=112)
+    for _ in range(1400):
+        x0 = rng.randint(1792, 2047)
+        y0 = rng.randint(0, 255)
+        da.point((x0, y0), fill=(134, 144, 156))
+
+    # (1280..1536, 256..384): Matte Black 1980s Polyurethane Bumpers, Rub Strips, Mudflaps & Mirrors
+    da.rectangle([1280, 256, 1536, 384], fill=(28, 30, 34))
+    dr.rectangle([1280, 256, 1536, 384], fill=208)
+    for _ in range(1600):
+        px, py = rng.randint(1280, 1535), rng.randint(256, 383)
+        c = rng.randint(22, 46)
+        da.point((px, py), fill=(c, c + 1, c + 3))
+    # Faint lower road-salt dust near bottom edge
+    for yy in range(350, 384):
+        a = int(((yy - 350) / 34.0) * 62)
+        da.line([(1280, yy), (1536, yy)], fill=(154, 158, 162, a))
+
+    # (1536..1792, 256..384): Dark 1980s Cabin Interior Seats / Dash
+    da.rectangle([1536, 256, 1792, 384], fill=(20, 22, 26))
+    dr.rectangle([1536, 256, 1792, 384], fill=236)
+
+    # (1792..2048, 256..384): Deep Dark Wheel-Well Liner with Faint Winter Slush Spray
+    da.rectangle([1792, 256, 2048, 384], fill=(14, 15, 18))
+    dr.rectangle([1792, 256, 2048, 384], fill=242)
+
+    # 4. (0..640, 320..512): 4 Authentic Vintage Lithuanian License Plates (2x2 grid, 320x96 each)
+    plates = [
+        (4, 324, 316, 412, "HKL 482"),
+        (324, 324, 636, 412, "JVN 914"),
+        (4, 420, 316, 508, "VLA 307"),
+        (324, 420, 636, 508, "BKP 615"),
+    ]
+    for px0, py0, px1, py1, txt in plates:
+        da.rectangle([px0, py0, px1, py1], fill=(226, 228, 224), outline=(26, 28, 32), width=4)
+        da.rectangle([px0 + 4, py0 + 4, px0 + 40, py1 - 4], fill=(24, 58, 146))
+        da.text((px0 + 22, py1 - 18), "LT", font=get_font(FONT_SANS_BOLD, 18), fill=(255, 255, 255), anchor="mm")
+        da.text(((px0 + 42 + px1) // 2, (py0 + py1) // 2 + 2), txt, font=get_font(FONT_SANS_BOLD, 46), fill=(20, 22, 26), anchor="mm")
+        dr.rectangle([px0, py0, px1, py1], fill=135)
+        dh.rectangle([px0, py0, px1, py1], outline=190, width=4)
+
+    # 5. (640..1280, 320..512): Authentic 1980s Fluted Glass Headlights, Round Reflectors, Amber Blinkers & Taillights
+    # (640..896, 320..416): Rectangular fluted 1980s glass headlight (Audi 80, Audi 100, Mercedes W124)
+    da.rectangle([640, 320, 896, 416], fill=(182, 192, 200))
+    da.ellipse([664, 328, 872, 408], fill=(216, 222, 226))
+    da.ellipse([724, 344, 812, 392], fill=(236, 240, 242))
+    for gx in range(648, 896, 10):
+        da.line([(gx, 320), (gx, 416)], fill=(132, 142, 152, 145), width=2)
+        dh.line([(gx, 320), (gx, 416)], fill=185, width=2)
+    da.rectangle([640, 320, 895, 415], outline=(38, 42, 48), width=4)
+    dr.rectangle([640, 320, 896, 416], fill=28)
+
+    # (896..1024, 320..416): Ribbed 1980s Amber Corner Turn Signal Lens
+    da.rectangle([896, 320, 1024, 416], fill=(202, 114, 24))
+    for gy in range(324, 416, 8):
+        da.line([(896, gy), (1024, gy)], fill=(154, 78, 12, 165), width=2)
+        dh.line([(896, gy), (1024, gy)], fill=180, width=2)
+    da.rectangle([896, 320, 1023, 415], outline=(58, 36, 18), width=3)
+    dr.rectangle([896, 320, 1024, 416], fill=34)
+
+    # (1024..1152, 320..448): Round 1980s Chrome-Ringed Glass Headlight (BMW E32, Lada 2106, Lada Niva!)
+    da.rectangle([1024, 320, 1152, 448], fill=(26, 28, 32))
+    da.ellipse([1028, 324, 1148, 444], fill=(212, 218, 224), outline=(145, 152, 160), width=4)
+    da.ellipse([1038, 334, 1138, 434], fill=(192, 202, 210), outline=(56, 62, 70), width=3)
+    da.ellipse([1056, 352, 1120, 416], fill=(228, 234, 238))
+    da.ellipse([1076, 372, 1100, 396], fill=(168, 176, 184))
+    for gx in range(1042, 1136, 8):
+        da.line([(gx, 338), (gx, 430)], fill=(142, 150, 160, 125), width=2)
+        dh.line([(gx, 338), (gx, 430)], fill=182, width=2)
+    dr.ellipse([1028, 324, 1148, 444], fill=24)
+
+    # (1152..1280, 320..448): Recessed Rectangular Lower Fog Lamp
+    da.rectangle([1152, 320, 1280, 448], fill=(168, 176, 184), outline=(28, 30, 34), width=6)
+    for gx in range(1162, 1270, 10):
+        da.line([(gx, 326), (gx, 442)], fill=(120, 128, 136), width=2)
+        dh.line([(gx, 326), (gx, 442)], fill=185, width=2)
+    dr.rectangle([1152, 320, 1280, 448], fill=34)
+
+    # (640..1024, 416..512): Classic 1980s Ribbed Horizontal Multi-Segment Taillight Cluster
+    da.rectangle([640, 416, 1024, 512], fill=(136, 20, 18))
+    da.rectangle([864, 416, 1024, 464], fill=(192, 106, 22))  # amber upper-outer turn signal
+    da.rectangle([864, 464, 960, 512], fill=(208, 212, 210))  # white reverse lens
+    for gy in range(422, 512, 8):
+        da.line([(640, gy), (1024, gy)], fill=(48, 14, 14, 140), width=2)
+        dh.line([(640, gy), (1024, gy)], fill=176, width=2)
+    da.line([(864, 416), (864, 512)], fill=(22, 22, 24), width=5)
+    da.line([(640, 464), (1024, 464)], fill=(22, 22, 24), width=4)
+    da.rectangle([640, 416, 1023, 511], outline=(20, 20, 22), width=4)
+    dr.rectangle([640, 416, 1024, 512], fill=38)
+
+    # (1024..1280, 448..512): Audi 100 C3 Full-Width Red Center Reflector Band
+    da.rectangle([1024, 448, 1280, 512], fill=(124, 18, 18))
+    for gy in range(454, 510, 7):
+        da.line([(1024, gy), (1280, gy)], fill=(78, 12, 12), width=2)
+        dh.line([(1024, gy), (1280, gy)], fill=172, width=2)
+    dr.rectangle([1024, 448, 1280, 512], fill=42)
+
+    # 6. (0..2048, 512..768): 5 Iconic 1980s–1990s Front Grilles!
+    # 6A. (0..512, 512..768): Audi 80 B2 / Audi 100 C3 Black Horizontal Slatted Grille + 4 Chrome Rings
+    da.rectangle([0, 512, 512, 768], fill=(16, 18, 22))
+    dr.rectangle([0, 512, 512, 768], fill=195)
+    for gy in range(524, 760, 22):
+        da.rectangle([8, gy, 504, gy + 8], fill=(42, 46, 52))
+        dh.rectangle([8, gy, 504, gy + 8], fill=208)
+    # 4 crisp overlapping chrome rings centered in the Audi grille
+    for k in range(4):
+        rx = 166 + k * 60
+        ry = 640
+        da.ellipse([rx - 44, ry - 44, rx + 44, ry + 44], outline=(228, 232, 238), width=9)
+        dr.ellipse([rx - 44, ry - 44, rx + 44, ry + 44], outline=28, width=9)
+        dh.ellipse([rx - 44, ry - 44, rx + 44, ry + 44], outline=245, width=9)
+
+    # 6B. (512..1024, 512..768): BMW E32 / E34 Twin Chrome-Framed Vertical-Slat Kidney Grille
+    da.rectangle([512, 512, 1024, 768], fill=(18, 20, 24))
+    dr.rectangle([512, 512, 1024, 768], fill=190)
+    for gx0, gx1 in ((544, 756), (780, 992)):
+        da.rounded_rectangle([gx0, 530, gx1, 750], radius=22, fill=(14, 16, 20), outline=(222, 228, 234), width=16)
+        dr.rounded_rectangle([gx0, 530, gx1, 750], radius=22, outline=28, width=16)
+        dh.rounded_rectangle([gx0, 530, gx1, 750], radius=22, outline=245, width=16)
+        for vx in range(gx0 + 24, gx1 - 18, 20):
+            da.rectangle([vx, 548, vx + 7, 732], fill=(54, 58, 64))
+            dh.rectangle([vx, 548, vx + 7, 732], fill=198)
+
+    # 6C. (1024..1280, 512..768): Mercedes-Benz W124 Tall Chrome-Framed Slatted Radiator Grille
+    da.rectangle([1024, 512, 1280, 768], fill=(34, 38, 44))
+    da.rounded_rectangle([1032, 520, 1272, 760], radius=16, fill=(38, 42, 48), outline=(222, 228, 234), width=16)
+    dr.rounded_rectangle([1032, 520, 1272, 760], radius=16, outline=26, width=16)
+    dh.rounded_rectangle([1032, 520, 1272, 760], radius=16, outline=245, width=16)
+    for gy in range(546, 744, 18):
+        da.rectangle([1050, gy, 1254, gy + 5], fill=(188, 194, 202))
+        dh.rectangle([1050, gy, 1254, gy + 5], fill=215)
+    # Iconic central vertical chrome spine bar
+    da.rectangle([1146, 534, 1158, 748], fill=(228, 234, 240))
+    dr.rectangle([1146, 534, 1158, 748], fill=28)
+    dh.rectangle([1146, 534, 1158, 748], fill=242)
+
+    # 6D. (1280..1792, 512..768): Lada VAZ-2106 Bright Chrome Egg-Crate Mesh Grille + Central Crest Badge
+    da.rectangle([1280, 512, 1792, 768], fill=(22, 25, 30))
+    for gy in range(524, 760, 18):
+        da.rectangle([1288, gy, 1784, gy + 5], fill=(210, 216, 224))
+        dh.rectangle([1288, gy, 1784, gy + 5], fill=222)
+    for gx in range(1292, 1784, 20):
+        da.rectangle([gx, 522, gx + 4, 758], fill=(192, 198, 206))
+        dh.rectangle([gx, 522, gx + 4, 758], fill=208)
+    da.rectangle([1284, 516, 1788, 764], outline=(228, 234, 240), width=10)
+    dr.rectangle([1280, 512, 1792, 768], fill=48)
+    # Central vertical Lada Viking-ship shield emblem
+    da.rounded_rectangle([1514, 574, 1558, 706], radius=8, fill=(148, 28, 28), outline=(232, 236, 240), width=5)
+    da.polygon([(1524, 668), (1548, 668), (1542, 608), (1530, 628)], fill=(228, 232, 238))
+
+    # 6E. (1792..2048, 512..768): Lada Niva Matte-Black Slatted Grille + Central Chrome Lada Badge
+    da.rectangle([1792, 512, 2048, 768], fill=(16, 18, 20))
+    dr.rectangle([1792, 512, 2048, 768], fill=204)
+    for gy in range(528, 756, 20):
+        da.rectangle([1802, gy, 2038, gy + 7], fill=(42, 45, 50))
+        dh.rectangle([1802, gy, 2038, gy + 7], fill=202)
+    da.rounded_rectangle([1906, 588, 1934, 692], radius=5, fill=(28, 30, 34), outline=(224, 228, 234), width=4)
+    da.line([(1920, 608), (1920, 672)], fill=(224, 228, 234), width=4)
+
+    # 7. (0..1536, 768..1024): 6 Distinct Square 256x256 Vintage 1980s–90s Wheel Faces!
+    def draw_tire_ring(cx: int, cy: int) -> None:
+        da.rectangle([cx - 128, cy - 128, cx + 128, cy + 128], fill=(22, 24, 28))
+        dr.rectangle([cx - 128, cy - 128, cx + 128, cy + 128], fill=226)
+        da.ellipse([cx - 122, cy - 122, cx + 122, cy + 122], fill=(26, 28, 32), outline=(14, 15, 18), width=6)
+        # Subtle winter snow dust tucked into outer tire sidewall groove
+        da.ellipse([cx - 110, cy - 110, cx + 110, cy + 110], outline=(168, 178, 188, 72), width=3)
+
+    # 7A. (0..256, 768..1024): Audi 80 B2 Deep-Dish 5-Spoke Star Alloy (Photo 1)
+    cx, cy = 128, 896
+    draw_tire_ring(cx, cy)
+    da.ellipse([cx - 86, cy - 86, cx + 86, cy + 86], fill=(192, 198, 204), outline=(112, 118, 124), width=5)
+    da.ellipse([cx - 72, cy - 72, cx + 72, cy + 72], fill=(32, 35, 40))
+    dr.ellipse([cx - 86, cy - 86, cx + 86, cy + 86], fill=68)
     for k in range(5):
-        ang = k * (math.pi * 2 / 5)
-        x2 = 128 + math.cos(ang) * 70
-        y2 = 384 + math.sin(ang) * 70
-        da.line([(128, 384), (x2, y2)], fill=(166, 174, 182), width=14)
-        dh.line([(128, 384), (x2, y2)], fill=215, width=14)
-    da.ellipse([108, 364, 148, 404], fill=(182, 188, 194), outline=(72, 76, 82), width=3)
+        a = k * math.pi * 2 / 5 - math.pi / 2
+        p1 = (cx + math.cos(a - 0.22) * 24, cy + math.sin(a - 0.22) * 24)
+        p2 = (cx + math.cos(a + 0.22) * 24, cy + math.sin(a + 0.22) * 24)
+        p3 = (cx + math.cos(a + 0.14) * 74, cy + math.sin(a + 0.14) * 74)
+        p4 = (cx + math.cos(a - 0.14) * 74, cy + math.sin(a - 0.14) * 74)
+        da.polygon([p1, p2, p3, p4], fill=(184, 190, 196))
+        dh.polygon([p1, p2, p3, p4], fill=228)
+    da.ellipse([cx - 26, cy - 26, cx + 26, cy + 26], fill=(198, 204, 210), outline=(88, 92, 98), width=3)
+    for k in range(4):
+        a = k * math.pi / 2 + 0.4
+        da.ellipse([cx + math.cos(a) * 14 - 3, cy + math.sin(a) * 14 - 3, cx + math.cos(a) * 14 + 3, cy + math.sin(a) * 14 + 3], fill=(42, 46, 52))
 
-    # (256..512, 256..384): Two distinct Lithuanian EU License Plates (HKL 482 & JVN 914)
-    for py0, py1, txt in [(262, 318, "HKL 482"), (322, 378, "JVN 914")]:
-        da.rectangle([264, py0, 504, py1], fill=(224, 226, 222), outline=(32, 34, 38), width=3)
-        da.rectangle([267, py0 + 3, 296, py1 - 3], fill=(24, 58, 142))
-        da.text((282, py1 - 14), "LT", font=get_font(FONT_SANS_BOLD, 14), fill=(255, 255, 255), anchor="mm")
-        da.text((400, (py0 + py1) // 2), txt, font=get_font(FONT_SANS_BOLD, 34), fill=(24, 26, 28), anchor="mm")
+    # 7B. (256..512, 768..1024): BMW E32 Iconic BBS Cross-Spoke Basketweave Mesh Alloy (Photo 2)
+    cx, cy = 384, 896
+    draw_tire_ring(cx, cy)
+    da.ellipse([cx - 88, cy - 88, cx + 88, cy + 88], fill=(208, 214, 220), outline=(128, 134, 142), width=6)
+    da.ellipse([cx - 72, cy - 72, cx + 72, cy + 72], fill=(28, 32, 38))
+    dr.ellipse([cx - 88, cy - 88, cx + 88, cy + 88], fill=54)
+    for k in range(16):
+        a0 = k * math.pi * 2 / 16
+        a1 = a0 + 0.34
+        a2 = a0 - 0.34
+        da.line([(cx + math.cos(a0) * 26, cy + math.sin(a0) * 26), (cx + math.cos(a1) * 72, cy + math.sin(a1) * 72)], fill=(182, 188, 194), width=4)
+        da.line([(cx + math.cos(a0) * 26, cy + math.sin(a0) * 26), (cx + math.cos(a2) * 72, cy + math.sin(a2) * 72)], fill=(182, 188, 194), width=4)
+        dh.line([(cx + math.cos(a0) * 26, cy + math.sin(a0) * 26), (cx + math.cos(a1) * 72, cy + math.sin(a1) * 72)], fill=222, width=4)
+    da.ellipse([cx - 28, cy - 28, cx + 28, cy + 28], fill=(198, 204, 210), outline=(92, 96, 102), width=3)
+    da.ellipse([cx - 12, cy - 12, cx + 12, cy + 12], fill=(26, 30, 36), outline=(218, 224, 230), width=2)
+    da.pieslice([cx - 9, cy - 9, cx + 9, cy + 9], 0, 90, fill=(44, 128, 212))
+    da.pieslice([cx - 9, cy - 9, cx + 9, cy + 9], 180, 270, fill=(44, 128, 212))
+    da.pieslice([cx - 9, cy - 9, cx + 9, cy + 9], 90, 180, fill=(238, 240, 242))
+    da.pieslice([cx - 9, cy - 9, cx + 9, cy + 9], 270, 360, fill=(238, 240, 242))
 
-    # (256..512, 384..512): Radiator Grille
-    da.rectangle([256, 384, 512, 512], fill=(20, 22, 26))
-    for gy in range(394, 508, 14):
-        da.rectangle([262, gy, 506, gy + 5], fill=(56, 60, 66))
-        dh.rectangle([262, gy, 506, gy + 5], fill=190)
+    # 7C. (512..768, 768..1024): Mercedes-Benz W124 Iconic 15-Hole "Gullideckel" Silver Disc Alloy (Photo 3)
+    cx, cy = 640, 896
+    draw_tire_ring(cx, cy)
+    da.ellipse([cx - 86, cy - 86, cx + 86, cy + 86], fill=(196, 202, 208), outline=(118, 124, 130), width=5)
+    da.ellipse([cx - 78, cy - 78, cx + 78, cy + 78], fill=(182, 188, 194), outline=(146, 152, 158), width=3)
+    dr.ellipse([cx - 86, cy - 86, cx + 86, cy + 86], fill=72)
+    dh.ellipse([cx - 78, cy - 78, cx + 78, cy + 78], fill=216)
+    for k in range(15):
+        a = k * math.pi * 2 / 15
+        hx = cx + math.cos(a) * 58
+        hy = cy + math.sin(a) * 58
+        da.ellipse([hx - 7, hy - 7, hx + 7, hy + 7], fill=(28, 32, 38), outline=(126, 132, 138), width=2)
+        dh.ellipse([hx - 7, hy - 7, hx + 7, hy + 7], fill=55)
+    for k in range(5):
+        a = k * math.pi * 2 / 5
+        lx = cx + math.cos(a) * 26
+        ly = cy + math.sin(a) * 26
+        da.ellipse([lx - 4, ly - 4, lx + 4, ly + 4], fill=(76, 80, 86))
+    da.ellipse([cx - 15, cy - 15, cx + 15, cy + 15], fill=(210, 214, 218), outline=(114, 120, 126), width=2)
 
-    # (512..768, 256..512): Headlight & Taillight glass
-    # Headlight (top half)
-    da.rectangle([512, 256, 768, 384], fill=(202, 210, 214))
-    for gx in range(520, 768, 12):
-        da.line([(gx, 256), (gx, 384)], fill=(156, 164, 170), width=3)
-        dh.line([(gx, 256), (gx, 384)], fill=185, width=3)
-    da.rectangle([718, 256, 768, 384], fill=(196, 118, 32))  # amber corner indicator
-    dr.rectangle([512, 256, 768, 384], fill=48)
-    # Taillight (bottom half)
-    da.rectangle([512, 384, 768, 512], fill=(138, 24, 22))
-    da.rectangle([684, 384, 768, 448], fill=(176, 102, 24))
-    da.rectangle([684, 448, 768, 512], fill=(204, 208, 206))
-    dr.rectangle([512, 384, 768, 512], fill=54)
+    # 7D. (768..1024, 768..1024): Lada VAZ-2106 Stamped Steel Wheel + Domed Chrome Hubcap (Photo 4)
+    cx, cy = 896, 896
+    draw_tire_ring(cx, cy)
+    da.ellipse([cx - 82, cy - 82, cx + 82, cy + 82], fill=(154, 160, 166), outline=(88, 92, 98), width=5)
+    dr.ellipse([cx - 82, cy - 82, cx + 82, cy + 82], fill=104)
+    for k in range(8):
+        a = k * math.pi * 2 / 8
+        hx, hy = cx + math.cos(a) * 62, cy + math.sin(a) * 62
+        da.ellipse([hx - 8, hy - 5, hx + 8, hy + 5], fill=(28, 30, 34))
+        dh.ellipse([hx - 8, hy - 5, hx + 8, hy + 5], fill=62)
+    # Shiny domed Soviet chrome center hubcap
+    da.ellipse([cx - 46, cy - 46, cx + 46, cy + 46], fill=(216, 222, 228), outline=(112, 118, 124), width=4)
+    da.ellipse([cx - 32, cy - 32, cx + 32, cy + 32], fill=(232, 238, 244))
+    dr.ellipse([cx - 46, cy - 46, cx + 46, cy + 46], fill=30)
+    dh.ellipse([cx - 46, cy - 46, cx + 46, cy + 46], fill=242)
 
-    # (768..1024, 256..512): Matte dark plastic bumpers / underbody / mirrors
-    da.rectangle([768, 256, 1024, 512], fill=(34, 36, 40))
-    dr.rectangle([768, 256, 1024, 512], fill=198)
+    # 7E. (1024..1280, 768..1024): Lada Niva Silver Stamped 4x4 Steelie with Circular Vent Holes (Photo 5)
+    cx, cy = 1152, 896
+    draw_tire_ring(cx, cy)
+    da.ellipse([cx - 80, cy - 80, cx + 80, cy + 80], fill=(184, 190, 196), outline=(104, 110, 116), width=5)
+    da.ellipse([cx - 64, cy - 64, cx + 64, cy + 64], fill=(168, 174, 180), outline=(126, 132, 138), width=3)
+    dr.ellipse([cx - 80, cy - 80, cx + 80, cy + 80], fill=92)
+    for k in range(12):
+        a = k * math.pi * 2 / 12
+        hx, hy = cx + math.cos(a) * 52, cy + math.sin(a) * 52
+        da.ellipse([hx - 6, hy - 6, hx + 6, hy + 6], fill=(24, 26, 30))
+        dh.ellipse([hx - 6, hy - 6, hx + 6, hy + 6], fill=52)
+    for k in range(5):
+        a = k * math.pi * 2 / 5
+        lx, ly = cx + math.cos(a) * 28, cy + math.sin(a) * 28
+        da.ellipse([lx - 4, ly - 4, lx + 4, ly + 4], fill=(74, 78, 84))
+    da.ellipse([cx - 17, cy - 17, cx + 17, cy + 17], fill=(214, 220, 226), outline=(88, 92, 98), width=3)
+    dr.ellipse([cx - 17, cy - 17, cx + 17, cy + 17], fill=36)
+
+    # 7F. (1280..1536, 768..1024): Audi 100 C3 Multi-Spoke Mesh / Turbine Alloy (Photo 6)
+    cx, cy = 1408, 896
+    draw_tire_ring(cx, cy)
+    da.ellipse([cx - 86, cy - 86, cx + 86, cy + 86], fill=(198, 204, 210), outline=(112, 118, 124), width=5)
+    da.ellipse([cx - 72, cy - 72, cx + 72, cy + 72], fill=(32, 36, 42))
+    dr.ellipse([cx - 86, cy - 86, cx + 86, cy + 86], fill=62)
+    for k in range(20):
+        a = k * math.pi * 2 / 20
+        da.line([(cx + math.cos(a) * 24, cy + math.sin(a) * 24), (cx + math.cos(a) * 72, cy + math.sin(a) * 72)], fill=(184, 190, 196), width=5)
+        dh.line([(cx + math.cos(a) * 24, cy + math.sin(a) * 24), (cx + math.cos(a) * 72, cy + math.sin(a) * 72)], fill=222, width=5)
+    da.ellipse([cx - 26, cy - 26, cx + 26, cy + 26], fill=(196, 202, 208), outline=(92, 96, 102), width=3)
+
+    # 8. (1536..2048, 768..1024): Winter Tire Rubber Tread Packed with Real White Snow in the Grooves (like Photo 1!)
+    da.rectangle([1536, 768, 2048, 1024], fill=(24, 26, 30))
+    dr.rectangle([1536, 768, 2048, 1024], fill=228)
+    for gy in range(772, 1024, 18):
+        # Packed snow caught in horizontal winter tire sipes/grooves!
+        da.rectangle([1540, gy, 2044, gy + 5], fill=(192, 202, 214))
+        dh.rectangle([1540, gy, 2044, gy + 5], fill=72)
+        for gx in range(1548, 2040, 32):
+            off = 14 if (gy // 18) % 2 else 0
+            da.rectangle([gx + off, gy + 6, gx + off + 22, gy + 15], fill=(30, 32, 36))
+            dh.rectangle([gx + off, gy + 6, gx + off + 22, gy + 15], fill=212)
+    for gx in (1660, 1790, 1920):
+        da.rectangle([gx, 768, gx + 7, 1024], fill=(184, 194, 206))
+        dh.rectangle([gx, 768, gx + 7, 1024], fill=64)
 
     save_tex(albedo, "car_trim_albedo.png")
     save_tex(rough, "car_trim_rough.png")
     save_tex(emissive, "car_trim_emissive.png")
-    save_tex(height_to_normal(height, 2.0), "car_trim_normal.png")
+    save_tex(height_to_normal(height, 2.2), "car_trim_normal.png")
 
 
 # ---------------------------------------------------------------------------

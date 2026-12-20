@@ -218,15 +218,17 @@ export function obstacles(j: number, b: number) {
           // Dedicated Courtyard Parking Lots & Angled/Parallel Bays right in front of panel blocks!
           if (s % 64 === 32 && !crossing(s)) {
             const angled = r(40) < 0.58
-            const slots = angled ? [-11.5, -7.2, -2.8, 1.8, 6.4, 11.0] : [-12.0, -5.4, 1.2, 7.8]
+            const slots = angled ? [-12.0, -7.0, -2.0, 3.0, 8.0, 12.8] : [-12.2, -5.5, 1.2, 7.9]
             for (let k = 0; k < slots.length; k++) {
-              if (r(41 + k) < 0.82) {
-                const jx = (r(51 + k) - 0.5) * 0.5
-                const jz = (r(61 + k) - 0.5) * 0.42
-                const jyaw = (r(71 + k) - 0.5) * 0.14
+              if (r(41 + k) < 0.88) {
+                const jx = (r(51 + k) - 0.5) * 0.38
+                const jz = (r(61 + k) - 0.5) * 0.30
+                const jyaw = (r(71 + k) - 0.5) * 0.11
                 const bayYaw = angled ? d * 0.52 + jyaw : (r(81 + k) < 0.5 ? 0 : Math.PI) + jyaw
                 const bayX = angled ? 16.2 * d + jx : 17.2 * d + jx
-                beside('car', bayX, slots[k] + jz, 1.88, 4.65, r(13 + k), '', 0, bayYaw)
+                // Spread roll across all 6 distinct 1980s–90s car variants cleanly within each lot
+                const carSeed = ((k + Math.floor(r(13 + k) * 6)) % 6) / 6 + r(23 + k) * 0.14
+                beside('car', bayX, slots[k] + jz, 1.92, 4.90, carSeed, '', 0, bayYaw)
               }
             }
             // Courtyard life between sidewalk and parking lot: benches, swings, sandbox, climber, carpet rack!
@@ -299,14 +301,14 @@ export function obstacles(j: number, b: number) {
           tree(12.2, 23, 'birch')
           // Courtyard metal railing along depot exit approach (solid fence preserved for tests)
           put('fence', x + d * 6.8, z - 21.5, 0, 0.12, 12.0, d, 0, 'metal')
-          // Parked residents' cars & courtyard benches visible right ahead of the depot
+          // Parked residents' vintage 1980s–90s cars & courtyard benches visible right ahead of the depot
           if (d === -1) {
-            put('car', x - 14.5, z - 19.5, 0.42, 1.88, 4.65, -1, 0.22)
-            put('car', x - 14.8, z - 24.5, 0.48, 1.88, 4.65, -1, 0.67)
+            put('car', x - 14.5, z - 19.5, 0.42, 1.86, 4.72, -1, 0.04)  // Audi 80 B2
+            put('car', x - 14.8, z - 24.5, 0.48, 1.86, 4.72, -1, 0.36)  // Mercedes W124
             put('bench', x - 10.6, z - 16.5, 0, 0.7, 2.0, -1, 0.3)
           } else {
-            put('car', x + 16.8, z - 20.0, -0.46, 1.88, 4.65, 1, 0.84)
-            put('car', x + 17.2, z - 25.0, -0.4, 1.88, 4.65, 1, 0.41)
+            put('car', x + 16.8, z - 20.0, -0.46, 1.86, 4.72, 1, 0.53)  // Lada 2106
+            put('car', x + 17.2, z - 25.0, -0.4, 1.86, 4.72, 1, 0.70)   // Lada Niva
             put('fence', x + 12.2, z - 16.2, 0, 0.9, 2.8, 1, 0.5, 'carpet')
           }
         }
@@ -315,22 +317,48 @@ export function obstacles(j: number, b: number) {
     if (bridge || s < 0) continue
     if (index % 6 === 5 && zone === 'panel') beside('wall', -10.8, -11.1, 0.36, 25.6)
     if (index % 2 === 1 || s === 0 || (zone === 'town' && index % 2)) {
-      // Roadside parallel parked cars tucked into snowy curb layby pockets along the narrow road.
+      // Main-road sidewalk parked cars (mix of fully pulled up on sidewalk & classic 2-wheels-on-curb parking!)
       const at = s === 0 ? -7 : s + 13,
         a = heading(at, b)
       const stop = s === 0 || sites.some((o) => Math.abs(o.s - at) < 40)
       const side = stop || hash(s, b, 4) > 0.5 ? -1 : 1
+      const straddle = s > 0 && hash(s, b, 12) < 0.52
+      const lat = s === 0 ? curb + 0.88 : straddle ? curb + 0.46 : curb + 1.12
+      const faceDir = s > 0 && hash(s, b, 14) < 0.35 ? Math.PI : 0
       if (Math.cos(a) > 0.86)
         put(
           'car',
-          line(at, b) + side * (curb + 0.88 / Math.cos(a)),
+          line(at, b) + side * (lat / Math.cos(a)),
           -at,
-          a + (hash(s, b, 9) - 0.5) * 0.06,
-          1.88,
-          4.65,
+          a + faceDir + (hash(s, b, 9) - 0.5) * 0.05,
+          1.86,
+          4.72,
           side,
           hash(s, b, 5),
         )
+    }
+    // Additional staggered main-road sidewalk parked vintage cars on the opposite sidewalk in residential strips
+    if (s >= 32 && (zone === 'panel' || zone === 'wood') && !crossing(s) && !crossing(s + 32)) {
+      const at2 = s + 22,
+        a2 = heading(at2, b)
+      const nearStop = sites.some((o) => Math.abs(o.s - at2) < 42)
+      const nearCross = crossing(s) || crossing(s + 32)
+      if (!nearCross && Math.cos(a2) > 0.90 && hash(s, b, 19) < 0.62) {
+        const side2 = nearStop ? -1 : hash(s, b, 20) > 0.5 ? -1 : 1
+        const straddle2 = hash(s, b, 21) < 0.55
+        const lat2 = straddle2 ? curb + 0.46 : curb + 1.12
+        const faceDir2 = hash(s, b, 22) < 0.42 ? Math.PI : 0
+        put(
+          'car',
+          line(at2, b) + side2 * (lat2 / Math.cos(a2)),
+          -at2,
+          a2 + faceDir2 + (hash(s, b, 23) - 0.5) * 0.05,
+          1.86,
+          4.72,
+          side2,
+          hash(s, b, 24),
+        )
+      }
     }
   }
   for (const [i, o] of sites.entries())
