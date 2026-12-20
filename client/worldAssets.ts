@@ -35,7 +35,11 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
     return frostGlass()
   }
   const repeat =
-    name === 'PanelConcrete' || name === 'PanelStairwell' || name.endsWith('Snow') || name === 'PanelWindows'
+    name === 'PanelConcrete' ||
+    name === 'PanelStairwell' ||
+    name === 'BarkMat' ||
+    name.endsWith('Snow') ||
+    name === 'PanelWindows'
   tuneTexture(raw.map, repeat)
   tuneTexture(raw.roughnessMap, repeat)
   tuneTexture(raw.normalMap, repeat)
@@ -98,18 +102,25 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
     return raw
   }
 
+  if (name === 'BarkMat') {
+    raw.roughness = 0.92
+    raw.metalness = 0.0
+    raw.normalScale.set(1.45, 1.45)
+    raw.envMapIntensity = 0.55
+    raw.side = T.FrontSide
+    return raw
+  }
+
   if (name === 'SpruceMat' || name === 'TwigsMat') {
-    const fol = new T.MeshLambertMaterial({
-      name,
-      color: raw.color.clone(),
-      map: raw.map,
-      alphaTest: name === 'SpruceMat' ? 0.36 : 0.3,
-      side: T.DoubleSide,
-    })
-    raw.roughnessMap?.dispose()
-    raw.normalMap?.dispose()
-    raw.dispose()
-    return fol
+    // Keep conifer fronds and frosted twigs as full PBR MeshStandardMaterial so needle/twig
+    // normal maps catch warm sodium streetlamps and cold moonlight naturally.
+    raw.alphaTest = name === 'SpruceMat' ? 0.36 : 0.32
+    raw.roughness = name === 'SpruceMat' ? 0.86 : 0.88
+    raw.metalness = 0.0
+    raw.normalScale.set(name === 'SpruceMat' ? 1.25 : 1.15, name === 'SpruceMat' ? 1.25 : 1.15)
+    raw.envMapIntensity = name === 'SpruceMat' ? 0.6 : 0.55
+    raw.side = T.DoubleSide
+    return raw
   }
 
   if (name === 'PanelConcrete' || name === 'PanelStairwell' || name === 'PanelNumbers') {

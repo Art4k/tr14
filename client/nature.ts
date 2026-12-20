@@ -55,229 +55,83 @@ function buildGrayTexture(field: Float32Array, w: number, h: number) {
   return tex
 }
 
-// Wind-carved winter snow with multi-scale wind-sastrugi ripples, normal map, and subtle ice grain.
-const snowSize = 512
-const snowHeight = noise(snowSize, snowSize, rng(88))
-const snowSparkleField = new Float32Array(snowSize * snowSize)
-const relief = (() => {
-  const n = snowSize,
-    r = rng(89)
-  return canvas(n, n, (g) => {
-    const img = g.createImageData(n, n)
-    for (let y = 0; y < n; y++)
-      for (let x = 0; x < n; x++) {
-        const idx = y * n + x
-        const at = (dx: number, dy: number) => snowHeight[((y + dy + n) % n) * n + ((x + dx + n) % n)]
-        const ripple = Math.sin(x * 0.085 + y * 0.025 + at(0, 0) * 5.2) * 0.085
-        const hVal = snowHeight[idx] + ripple
-        snowSparkleField[idx] = hVal + (r() - 0.5) * 0.05
-        const slope = at(3, 2) - at(-3, -2)
-        const sparkle = r() > 0.988 ? 28 : 0
-        const v = slope * 135 + (hVal - 0.5) * 48 + (r() - 0.5) * 11 + sparkle
-        img.data.set([190 + v * 0.94, 199 + v * 0.91, 212 + v * 0.84, 255], idx * 4)
+// Smooth multi-octave winter snow drift noise (no high-frequency gravel stipple).
+function snowNoise(w: number, h: number, random: () => number) {
+  const field = new Float32Array(w * h)
+  for (const [nx, ny, weight] of [
+    [8, 8, 0.44],
+    [20, 20, 0.30],
+    [48, 48, 0.18],
+    [112, 112, 0.08],
+  ]) {
+    const sample = Float32Array.from({ length: nx * ny }, random)
+    for (let y = 0; y < h; y++) {
+      const v = (y / h) * ny,
+        a = Math.floor(v),
+        b = (a + 1) % ny
+      for (let x = 0; x < w; x++) {
+        const u = (x / w) * nx,
+          i = Math.floor(u),
+          j = (i + 1) % nx
+        const top = sample[a * nx + i] * (1 - u + i) + sample[a * nx + j] * (u - i)
+        const bottom = sample[b * nx + i] * (1 - u + i) + sample[b * nx + j] * (u - i)
+        field[y * w + x] += weight * (top * (1 - v + a) + bottom * (v - a))
       }
-    g.putImageData(img, 0, 0)
-  })
-})()
-relief.wrapS = relief.wrapT = T.RepeatWrapping
-relief.anisotropy = 8
-relief.repeat.set(66, 310)
-
-export const snowNormalMap = buildNormalFromHeight(snowSparkleField, snowSize, snowSize, 5.4)
-snowNormalMap.repeat.set(66, 310)
-
-// Full PBR outer terrain snowfield (matte wind-packed snow with subtle normal relief)
-export const snowfield = new T.MeshStandardMaterial({
-  map: relief,
-  normalMap: snowNormalMap,
-  normalScale: new T.Vector2(1.1, 1.1),
-  roughness: 0.92,
-  metalness: 0.0,
-  polygonOffset: true,
-  polygonOffsetFactor: 1,
-  polygonOffsetUnits: 16,
-})
-snowfield.onBeforeCompile = (shader) => {
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <map_fragment>',
-    `
-    vec3 near = texture2D(map,vMapUv).rgb, wide = texture2D(map,vMapUv*.117+.31).rgb;
-    diffuseColor.rgb *= near*mix(vec3(1.),wide/.50,.54);
-  `,
-  )
+    }
+  }
+  return field
 }
 
-// High-detail PBR vertex-colored, normal-mapped sculpted snow material for roadside verges,
-// sidewalk snow drifts & courtyard snow hills!
-const vergeSnowMap = relief.clone()
-vergeSnowMap.repeat.set(1, 1)
-vergeSnowMap.needsUpdate = true
-export const vergeSnowNormal = snowNormalMap.clone()
-vergeSnowNormal.repeat.set(1, 1)
-vergeSnowNormal.needsUpdate = true
-
-export const snowVergeMat = new T.MeshStandardMaterial({
-  map: vergeSnowMap,
-  normalMap: vergeSnowNormal,
-  normalScale: new T.Vector2(1.55, 1.55),
-  roughness: 0.90,
-  metalness: 0.0,
-  vertexColors: true,
-})
-
-// High-resolution 1024x1024 sidewalk winter snow PBR material with a crisp, beaten human walking-path
-// of alternating left/right deeply indented boot footprints (heel, instep arch, lug-tread sole & raised snow rims).
-// Maps u in [0, 1] across 3.4 m centered on the winding sidewalk walking line (ClampToEdge) and v seamlessly along 4.8 m.
-const swSnowSize = 1024
-const swSnowHeight = new Float32Array(swSnowSize * swSnowSize)
-const swSnowRough = new Float32Array(swSnowSize * swSnowSize)
-const swSnowDepth = new Float32Array(swSnowSize * swSnowSize)
-
-const sidewalkSnowMap = (() => {
-  const n = swSnowSize
-  const r = rng(192)
-  const smin = (a: number, b: number, k: number) => {
-    const h = Math.max(k - Math.abs(a - b), 0) / k
-    return Math.min(a, b) - h * h * k * 0.25
-  }
-
-  // 1. Base wind-packed snow height & gentle compacted pedestrian walking trough along u = 0.5
-  for (let y = 0; y < n; y++) {
-    const sy = y % snowSize
-    for (let x = 0; x < n; x++) {
-      const idx = y * n + x
-      const sx = x % snowSize
-      const h0 = snowHeight[sy * snowSize + sx]
-      const ripple = Math.sin(x * 0.042 + y * 0.015 + h0 * 4.8) * 0.055
-      const u = x / n
-      const du = Math.abs(u - 0.5)
-      const trough = 1 - T.MathUtils.smoothstep(du, 0.075, 0.21)
-      swSnowHeight[idx] = 0.66 + (h0 - 0.5) * 0.16 + ripple - trough * 0.075
-      swSnowRough[idx] = 0.93 - trough * 0.04
-      swSnowDepth[idx] = trough * 0.13
+// Unified 1024x1024 winter snow base (4.8 m x 4.8 m in world space = 213.3 px/m) shared by
+// the sidewalk, courtyard snow hills, and outer terrain so snow texture, wind ripples, normal
+// depth, roughness, and color match seamlessly everywhere while staying richly sculpted and natural.
+const snowTexSize = 1024
+const baseDriftNoise = snowNoise(snowTexSize, snowTexSize, rng(88))
+const baseSnowHeight = new Float32Array(snowTexSize * snowTexSize)
+const baseSnowRough = new Float32Array(snowTexSize * snowTexSize)
+{
+  const r = rng(89)
+  for (let y = 0; y < snowTexSize; y++) {
+    const row = y * snowTexSize
+    for (let x = 0; x < snowTexSize; x++) {
+      const idx = row + x
+      const h0 = baseDriftNoise[idx]
+      const ripple = Math.sin(x * 0.036 + y * 0.014 + h0 * 4.5) * 0.055
+      const microGrain = (r() - 0.5) * 0.01
+      baseSnowHeight[idx] = 0.58 + (h0 - 0.5) * 0.38 + ripple + microGrain
+      baseSnowRough[idx] = 0.91 + (0.5 - h0) * 0.04
     }
   }
+}
 
-  // 2. Stamp realistic anatomically-shaped winter boot footprints with soft powdery snow rims & natural crumble edges
-  const stampBoot = (
-    cx: number,
-    cy: number,
-    dirSign: number,
-    footSide: number,
-    yawJitter: number,
-    depthScale: number,
-    sizeScale: number,
-  ) => {
-    const wHalf = 15.0 * sizeScale
-    const lHalf = 28.0 * sizeScale
-    const ang = (dirSign < 0 ? Math.PI : 0) + footSide * 0.145 + yawJitter
-    const ca = Math.cos(-ang),
-      sa = Math.sin(-ang)
-    const rxMax = Math.ceil(Math.max(wHalf, lHalf) * 1.65)
-    for (let dy = -rxMax; dy <= rxMax; dy++) {
-      const py = (((Math.round(cy + dy) % n) + n) % n)
-      const row = py * n
-      const sy = py % snowSize
-      for (let dx = -rxMax; dx <= rxMax; dx++) {
-        const px = Math.round(cx + dx)
-        if (px < 0 || px >= n) continue
-        const lx = (dx * ca - dy * sa) / wHalf
-        const ly = (dx * sa + dy * ca) / lHalf
-        if (Math.abs(lx) > 1.65 || Math.abs(ly) > 1.55) continue
-
-        // Natural granular snow crumble around boot silhouette so edges never look like vector outlines
-        const crumble = (snowHeight[sy * snowSize + (px % snowSize)] - 0.5) * 0.28
-
-        // Heel pad, slightly curved forefoot/toe sole, and narrow instep arch
-        const dHeel = Math.hypot(lx / 0.74, (ly + 0.58) / 0.34) - 1.0
-        const toeShift = ly > 0.32 ? -footSide * (ly - 0.32) * 0.13 : 0
-        const toeNarrow = ly > 0.50 ? Math.max(0.45, 1.0 - (ly - 0.50) * 0.52) : 1.0
-        const dFore = Math.hypot((lx - toeShift) / (0.94 * toeNarrow), (ly - 0.32) / 0.56) - 1.0
-        const archShift = footSide * 0.14
-        const dArch = Math.hypot((lx - archShift) / 0.48, (ly + 0.15) / 0.32) - 1.0
-        const d = smin(smin(dHeel, dFore, 0.28), dArch, 0.25) + crumble
-
-        const idx = row + px
-        if (d < 0) {
-          const wall = T.MathUtils.smoothstep(-d, 0.0, 0.44)
-          const isArch = dArch < dHeel && dArch < dFore
-          const zoneDepth = isArch ? 0.62 : 1.0
-          const lugTread = isArch ? 0 : Math.sin(ly * 22.0) * 0.016 * wall
-          const press = 0.28 * zoneDepth * depthScale * wall - lugTread
-          const targetH = Math.max(0.18, 0.62 - press)
-          if (targetH < swSnowHeight[idx]) swSnowHeight[idx] = targetH
-          const cavity = wall * depthScale * (0.58 + 0.42 * zoneDepth)
-          if (cavity > swSnowDepth[idx]) swSnowDepth[idx] = cavity
-          const compRough = 0.94 - wall * depthScale * 0.18
-          if (compRough < swSnowRough[idx]) swSnowRough[idx] = compRough
-        } else if (d < 0.46) {
-          // Soft powdery snow rim gently displaced around the footprint edge
-          const rim = Math.sin((1 - d / 0.46) * Math.PI) * 0.055 * depthScale
-          swSnowHeight[idx] = Math.min(0.88, swSnowHeight[idx] + rim)
-        }
-      }
-    }
-  }
-
-  // Track A: Fresh primary pedestrian walking path heading forward (7 alternating L/R steps per 4.8 m)
-  const stepsA = 7
-  for (let i = 0; i < stepsA; i++) {
-    const t = i / stepsA
-    const y = (t + (r() - 0.5) * 0.025) * n
-    const side = i % 2 === 0 ? -1 : 1
-    const cx = (0.468 + 0.016 * Math.sin(t * Math.PI * 2)) * n + side * 21 + (r() - 0.5) * 9
-    stampBoot(cx, y, 1, side, (r() - 0.5) * 0.11, 0.88 + r() * 0.12, 0.98 + r() * 0.06)
-  }
-
-  // Track B: Returning southbound pedestrian path slightly offset to the right (7 steps walking opposite way)
-  const stepsB = 7
-  for (let i = 0; i < stepsB; i++) {
-    const t = (i + 0.48) / stepsB
-    const y = (t + (r() - 0.5) * 0.025) * n
-    const side = i % 2 === 0 ? 1 : -1
-    const cx = (0.556 - 0.015 * Math.cos(t * Math.PI * 2)) * n + side * 20 + (r() - 0.5) * 10
-    stampBoot(cx, y, -1, side, (r() - 0.5) * 0.12, 0.74 + r() * 0.14, 0.94 + r() * 0.07)
-  }
-
-  // Track C: Older slightly snow-drifted pedestrian track hugging the inner side (6 steps)
-  const stepsC = 6
-  for (let i = 0; i < stepsC; i++) {
-    const t = (i + 0.22) / stepsC
-    const y = (t + (r() - 0.5) * 0.03) * n
-    const side = i % 2 === 0 ? -1 : 1
-    const cx = (0.412 + 0.020 * Math.sin(t * Math.PI * 2 + 1.1)) * n + side * 19 + (r() - 0.5) * 11
-    stampBoot(cx, y, 1, side, (r() - 0.5) * 0.14, 0.50 + r() * 0.12, 0.92 + r() * 0.06)
-  }
-
-  // Stray footprints stepping off the main line (passing another walker or stepping toward curb)
-  for (let i = 0; i < 4; i++) {
-    const side = i % 2 === 0 ? -1 : 1
-    const cx = (side < 0 ? 0.345 : 0.642) * n + (r() - 0.5) * 18
-    const y = (i * 0.25 + 0.11 + (r() - 0.5) * 0.06) * n
-    stampBoot(cx, y, side, side, (r() - 0.5) * 0.22, 0.58 + r() * 0.14, 0.94 + r() * 0.08)
-  }
-
-  // 3. Render matte powdery winter snow albedo with natural soft recessed cool shadows inside prints
-  return canvas(n, n, (g) => {
-    const img = g.createImageData(n, n)
-    for (let y = 0; y < n; y++) {
-      const ym = ((y - 3 + n) % n) * n
-      const yp = ((y + 3) % n) * n
-      const y0 = y * n
-      for (let x = 0; x < n; x++) {
+// Shared matte powdery winter snow albedo renderer used for both plain snow and footprint trails.
+function renderSnowAlbedo(
+  heightField: Float32Array,
+  depthField: Float32Array | null,
+  size: number,
+  seed: number,
+) {
+  const r = rng(seed)
+  return canvas(size, size, (g) => {
+    const img = g.createImageData(size, size)
+    for (let y = 0; y < size; y++) {
+      const ym = ((y - 3 + size) % size) * size
+      const yp = ((y + 3) % size) * size
+      const y0 = y * size
+      for (let x = 0; x < size; x++) {
         const idx = y0 + x
-        const xm = Math.max(0, x - 3)
-        const xp = Math.min(n - 1, x + 3)
-        const h = swSnowHeight[idx]
-        const slope = swSnowHeight[yp + xp] - swSnowHeight[ym + xm]
-        const dep = swSnowDepth[idx]
-        const rimBoost = Math.max(0, h - 0.72) * 32
-        const sparkle = r() > 0.992 && dep < 0.2 ? 18 : 0
-        const grain = (r() - 0.5) * 10
+        const xm = depthField ? Math.max(0, x - 3) : (x - 3 + size) % size
+        const xp = depthField ? Math.min(size - 1, x + 3) : (x + 3) % size
+        const h = heightField[idx]
+        const slope = heightField[yp + xp] - heightField[ym + xm]
+        const dep = depthField ? depthField[idx] : 0
+        const rimBoost = Math.max(0, h - 0.72) * 26
+        const sparkle = r() > 0.993 && dep < 0.2 ? 20 : 0
+        const grain = (r() - 0.5) * 8
 
-        const baseR = 204 + slope * 68 + (h - 0.62) * 44 + rimBoost + grain + sparkle
-        const baseG = 212 + slope * 66 + (h - 0.62) * 40 + rimBoost + grain + sparkle
-        const baseB = 224 + slope * 62 + (h - 0.62) * 34 + rimBoost * 0.9 + grain + sparkle
+        const baseR = 196 + slope * 82 + (h - 0.58) * 44 + rimBoost + grain + sparkle
+        const baseG = 205 + slope * 78 + (h - 0.58) * 42 + rimBoost + grain + sparkle
+        const baseB = 218 + slope * 72 + (h - 0.58) * 38 + rimBoost * 0.9 + grain + sparkle
 
         const cav = Math.min(1, dep)
         const cr = baseR * (1 - cav * 0.48) + 46 * cav
@@ -296,12 +150,194 @@ const sidewalkSnowMap = (() => {
     }
     g.putImageData(img, 0, 0)
   })
+}
+
+const baseSnowMap = renderSnowAlbedo(baseSnowHeight, null, snowTexSize, 91)
+baseSnowMap.wrapS = baseSnowMap.wrapT = T.RepeatWrapping
+baseSnowMap.anisotropy = 8
+
+export const snowNormalMap = buildNormalFromHeight(baseSnowHeight, snowTexSize, snowTexSize, 4.2)
+const baseSnowRoughMap = buildGrayTexture(baseSnowRough, snowTexSize, snowTexSize)
+
+// Distant outer terrain snowfield cloned from the exact same 4.8 m snow base
+const fieldSnowMap = baseSnowMap.clone()
+fieldSnowMap.repeat.set(68, 320)
+fieldSnowMap.needsUpdate = true
+const fieldSnowNormal = snowNormalMap.clone()
+fieldSnowNormal.repeat.set(68, 320)
+fieldSnowNormal.needsUpdate = true
+
+export const snowfield = new T.MeshStandardMaterial({
+  map: fieldSnowMap,
+  normalMap: fieldSnowNormal,
+  normalScale: new T.Vector2(1.15, 1.15),
+  roughness: 0.92,
+  metalness: 0.0,
+  polygonOffset: true,
+  polygonOffsetFactor: 1,
+  polygonOffsetUnits: 16,
+})
+snowfield.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <map_fragment>',
+    `
+    vec3 near = texture2D(map,vMapUv).rgb, wide = texture2D(map,vMapUv*.117+.31).rgb;
+    diffuseColor.rgb *= near*mix(vec3(1.),wide/.50,.54);
+  `,
+  )
+}
+
+// Unified normal-mapped sculpted snow material for courtyard snow hills & roadside verges
+export const vergeSnowNormal = snowNormalMap
+export const snowVergeMat = new T.MeshStandardMaterial({
+  map: baseSnowMap,
+  normalMap: snowNormalMap,
+  normalScale: new T.Vector2(1.25, 1.25),
+  roughnessMap: baseSnowRoughMap,
+  roughness: 1.0,
+  metalness: 0.0,
+  vertexColors: true,
+})
+
+// Sidewalk snow PBR material built directly on a copy of the exact same 1024x1024 (4.8 m x 4.8 m)
+// baseSnowHeight/baseSnowRough so outer edges (u < 0.28 and u > 0.72) are 100% identical to snowVergeMat!
+const swSnowSize = snowTexSize
+const swSnowHeight = new Float32Array(baseSnowHeight)
+const swSnowRough = new Float32Array(baseSnowRough)
+const swSnowDepth = new Float32Array(swSnowSize * swSnowSize)
+
+const sidewalkSnowMap = (() => {
+  const n = swSnowSize
+  const r = rng(192)
+  const smin = (a: number, b: number, k: number) => {
+    const h = Math.max(k - Math.abs(a - b), 0) / k
+    return Math.min(a, b) - h * h * k * 0.25
+  }
+  const latScale = 3.4 / 4.8
+
+  // 1. Gentle compacted pedestrian walking trough centered around u = 0.5 (keeps outer flanks untouched!)
+  for (let y = 0; y < n; y++) {
+    const row = y * n
+    for (let x = 0; x < n; x++) {
+      const idx = row + x
+      const du = Math.abs(x / n - 0.5) / latScale
+      const trough = 1 - T.MathUtils.smoothstep(du, 0.075, 0.21)
+      if (trough > 0.001) {
+        swSnowHeight[idx] -= trough * 0.075
+        swSnowRough[idx] = Math.max(0.78, swSnowRough[idx] - trough * 0.04)
+        swSnowDepth[idx] = trough * 0.13
+      }
+    }
+  }
+
+  // 2. Stamp realistic anatomically-shaped winter boot footprints (true 1:1 proportions on 4.8 m x 4.8 m grid)
+  const stampBoot = (
+    cx: number,
+    cy: number,
+    dirSign: number,
+    footSide: number,
+    yawJitter: number,
+    depthScale: number,
+    sizeScale: number,
+  ) => {
+    const wHalf = 11.2 * sizeScale
+    const lHalf = 28.0 * sizeScale
+    const ang = (dirSign < 0 ? Math.PI : 0) + footSide * 0.145 + yawJitter
+    const ca = Math.cos(-ang),
+      sa = Math.sin(-ang)
+    const rxMax = Math.ceil(Math.max(wHalf, lHalf) * 1.65)
+    for (let dy = -rxMax; dy <= rxMax; dy++) {
+      const py = (((Math.round(cy + dy) % n) + n) % n)
+      const row = py * n
+      for (let dx = -rxMax; dx <= rxMax; dx++) {
+        const px = Math.round(cx + dx)
+        if (px < 0 || px >= n) continue
+        const lx = (dx * ca - dy * sa) / wHalf
+        const ly = (dx * sa + dy * ca) / lHalf
+        if (Math.abs(lx) > 1.65 || Math.abs(ly) > 1.55) continue
+
+        // Natural granular snow crumble around boot silhouette matching baseDriftNoise
+        const crumble = (baseDriftNoise[row + px] - 0.5) * 0.28
+
+        // Heel pad, slightly curved forefoot/toe sole, and narrow instep arch
+        const dHeel = Math.hypot(lx / 0.74, (ly + 0.58) / 0.34) - 1.0
+        const toeShift = ly > 0.32 ? -footSide * (ly - 0.32) * 0.13 : 0
+        const toeNarrow = ly > 0.50 ? Math.max(0.45, 1.0 - (ly - 0.50) * 0.52) : 1.0
+        const dFore = Math.hypot((lx - toeShift) / (0.94 * toeNarrow), (ly - 0.32) / 0.56) - 1.0
+        const archShift = footSide * 0.14
+        const dArch = Math.hypot((lx - archShift) / 0.48, (ly + 0.15) / 0.32) - 1.0
+        const d = smin(smin(dHeel, dFore, 0.28), dArch, 0.25) + crumble
+
+        const idx = row + px
+        if (d < 0) {
+          const wall = T.MathUtils.smoothstep(-d, 0.0, 0.44)
+          const isArch = dArch < dHeel && dArch < dFore
+          const zoneDepth = isArch ? 0.62 : 1.0
+          const lugTread = isArch ? 0 : Math.sin(ly * 22.0) * 0.016 * wall
+          const press = 0.28 * zoneDepth * depthScale * wall - lugTread
+          const targetH = Math.max(0.18, 0.58 - press)
+          if (targetH < swSnowHeight[idx]) swSnowHeight[idx] = targetH
+          const cavity = wall * depthScale * (0.58 + 0.42 * zoneDepth)
+          if (cavity > swSnowDepth[idx]) swSnowDepth[idx] = cavity
+          const compRough = Math.max(0.76, 0.91 - wall * depthScale * 0.13)
+          if (compRough < swSnowRough[idx]) swSnowRough[idx] = compRough
+        } else if (d < 0.46) {
+          const rim = Math.sin((1 - d / 0.46) * Math.PI) * 0.05 * depthScale
+          swSnowHeight[idx] = Math.min(0.88, swSnowHeight[idx] + rim)
+        }
+      }
+    }
+  }
+
+  // Helper scaling old 3.4 m lateral coordinates cleanly into the isotropic 4.8 m sheet
+  const uPos = (oldU: number) => 0.5 + (oldU - 0.5) * latScale
+
+  // Track A: Fresh primary pedestrian walking path heading forward (7 alternating L/R steps per 4.8 m)
+  const stepsA = 7
+  for (let i = 0; i < stepsA; i++) {
+    const t = i / stepsA
+    const y = (t + (r() - 0.5) * 0.025) * n
+    const side = i % 2 === 0 ? -1 : 1
+    const cx = uPos(0.468 + 0.016 * Math.sin(t * Math.PI * 2)) * n + side * 16 + (r() - 0.5) * 7
+    stampBoot(cx, y, 1, side, (r() - 0.5) * 0.11, 0.88 + r() * 0.12, 0.98 + r() * 0.06)
+  }
+
+  // Track B: Returning southbound pedestrian path slightly offset to the right (7 steps walking opposite way)
+  const stepsB = 7
+  for (let i = 0; i < stepsB; i++) {
+    const t = (i + 0.48) / stepsB
+    const y = (t + (r() - 0.5) * 0.025) * n
+    const side = i % 2 === 0 ? 1 : -1
+    const cx = uPos(0.556 - 0.015 * Math.cos(t * Math.PI * 2)) * n + side * 15 + (r() - 0.5) * 8
+    stampBoot(cx, y, -1, side, (r() - 0.5) * 0.12, 0.74 + r() * 0.14, 0.94 + r() * 0.07)
+  }
+
+  // Track C: Older slightly snow-drifted pedestrian track hugging the inner side (6 steps)
+  const stepsC = 6
+  for (let i = 0; i < stepsC; i++) {
+    const t = (i + 0.22) / stepsC
+    const y = (t + (r() - 0.5) * 0.03) * n
+    const side = i % 2 === 0 ? -1 : 1
+    const cx = uPos(0.412 + 0.020 * Math.sin(t * Math.PI * 2 + 1.1)) * n + side * 14 + (r() - 0.5) * 8
+    stampBoot(cx, y, 1, side, (r() - 0.5) * 0.14, 0.50 + r() * 0.12, 0.92 + r() * 0.06)
+  }
+
+  // Stray footprints stepping off the main line
+  for (let i = 0; i < 4; i++) {
+    const side = i % 2 === 0 ? -1 : 1
+    const cx = uPos(side < 0 ? 0.345 : 0.642) * n + (r() - 0.5) * 14
+    const y = (i * 0.25 + 0.11 + (r() - 0.5) * 0.06) * n
+    stampBoot(cx, y, side, side, (r() - 0.5) * 0.22, 0.58 + r() * 0.14, 0.94 + r() * 0.08)
+  }
+
+  // 3. Render with the exact same shared albedo shading as snowVergeMat
+  return renderSnowAlbedo(swSnowHeight, swSnowDepth, n, 91)
 })()
 sidewalkSnowMap.wrapS = T.ClampToEdgeWrapping
 sidewalkSnowMap.wrapT = T.RepeatWrapping
 sidewalkSnowMap.anisotropy = 8
 
-const sidewalkSnowNormal = buildNormalFromHeight(swSnowHeight, swSnowSize, swSnowSize, 4.0)
+const sidewalkSnowNormal = buildNormalFromHeight(swSnowHeight, swSnowSize, swSnowSize, 4.2)
 sidewalkSnowNormal.wrapS = T.ClampToEdgeWrapping
 sidewalkSnowNormal.wrapT = T.RepeatWrapping
 
@@ -312,9 +348,9 @@ sidewalkSnowRough.wrapT = T.RepeatWrapping
 export const sidewalkSnowMat = new T.MeshStandardMaterial({
   map: sidewalkSnowMap,
   normalMap: sidewalkSnowNormal,
-  normalScale: new T.Vector2(1.15, 1.15),
+  normalScale: new T.Vector2(1.25, 1.25),
   roughnessMap: sidewalkSnowRough,
-  roughness: 0.96,
+  roughness: 1.0,
   metalness: 0.0,
   vertexColors: true,
 })

@@ -659,18 +659,20 @@ function details(B: Batch, assets: WorldAssets, s: number, b: number) {
         B.box(white, xx, 3.57, bz, 0.42, 0.122, 0.42)
         B.add(flat, spill, 0xffbc68, xx, 0.065, bz, 8.85, 1, 4.78)
         glow(B.group, xx, 3.27, bz, 4.81, 0xff9f58, 0.93)
-        if (Math.abs(k) <= 4)
+        if (Math.abs(k) <= 4) {
+          const riverTree = k % 3 === 0 ? 'PineTall' : k % 3 === 1 || k % 3 === -2 ? 'BirchTree' : 'DeciduousTree'
           B.asset(
             assets,
-            'BirchTree',
+            riverTree,
             xx + 4,
             0,
             bz + (s === river[0] ? 2 : -2),
             k * 0.54,
-            0.76,
-            0.76,
-            0.76,
+            0.78,
+            0.78,
+            0.78,
           )
+        }
       }
     }
     return
@@ -957,6 +959,22 @@ function buildSnowRoad(start: number, b: number) {
 // Weathered concrete-slab sidewalks directly behind the 3D concrete curbs (mesh 1)
 // PLUS a realistic 3D unevenly-cleaned sidewalk snow overlay (mesh 2) with shoveled channels,
 // unshoveled crusty snow patches, and discontinuous curb snow drifts leaving concrete curbs visible!
+// Shared undulating snow depth along the sidewalk-to-courtyard edge (dx = 6.50 m) so kerbs()
+// and sculptedSnowVerge() meet seamlessly with organic 3D wave height instead of a cliff seam.
+function sidewalkEdgeSnowHeight(s: number, d: number) {
+  const wave =
+    0.5 +
+    0.28 * Math.sin(s * 0.21 + d * 1.7) +
+    0.16 * Math.cos(s * 0.53 - d * 2.1) +
+    0.08 * Math.sin(s * 1.15 + d * 0.8)
+  return 0.12 + 0.14 * T.MathUtils.clamp(wave, 0, 1)
+}
+
+// Unified vertex tint palette shared by sidewalk snow and courtyard snow hills.
+const cSnowShadow = new T.Color(0xa6b8cc)
+const cSnowMid = new T.Color(0xcfdbe7)
+const cSnowCrest = new T.Color(0xedf4fb)
+
 function kerbs(start: number, b: number, solid: Box[]) {
   const walkAt: number[] = [],
     walkTint: number[] = [],
@@ -973,8 +991,7 @@ function kerbs(start: number, b: number, solid: Box[]) {
     slushMid = new T.Color(0x989a9f),
     slabClean = new T.Color(0xb4bbc3),
     slabFrost = new T.Color(0xd2dce6),
-    driftCrest = new T.Color(0xeef5fc),
-    driftShadow = new T.Color(0x9db2c8)
+    tmpSnowCol = new T.Color()
 
   const street = (s: number) => {
     const c = Math.round((s - 96) / 160) * 160 + 96
@@ -1040,7 +1057,7 @@ function kerbs(start: number, b: number, solid: Box[]) {
         [curb + 2.25, 0.188 + heave * 0.4, slabClean],
         [6.5, 0.192 + heave * 0.8, slabFrost],
         [outX, outX > 6.6 ? 0.18 : 0.04, slabFrost],
-        [outX, -0.06, driftShadow],
+        [outX, -0.06, cSnowShadow],
       ]
     })
 
@@ -1072,6 +1089,7 @@ function kerbs(start: number, b: number, solid: Box[]) {
 
       const cx = line(s, b)
       const wz = -s
+      const outerEdgeH = sidewalkEdgeSnowHeight(s, d) * endFade
       const cols = [
         curb + 0.22,
         curb + 0.52,
@@ -1080,8 +1098,8 @@ function kerbs(start: number, b: number, solid: Box[]) {
         curb + 1.75,
         curb + 2.14,
         curb + 2.56,
-        curb + 2.98,
-        6.62,
+        curb + 2.94,
+        6.50,
       ]
       return cols.map((dx, idx): ProfilePt => {
         const wx = cx + d * dx
@@ -1096,31 +1114,36 @@ function kerbs(start: number, b: number, solid: Box[]) {
         const distPath = Math.abs(dx - pathCenter)
         const lump = 0.5 + 0.5 * fbm(s * 1.1 + idx * 1.3, d + idx)
         const edgePile = idx === 0 ? 0.0 : idx === 1 ? 0.22 * curbPileMask * (0.6 + 0.5 * lump) : 0
-        const outerPile = idx >= 7 ? (0.08 + 0.2 * (0.55 + 0.5 * lump)) * endFade : 0
+        // Outer flank transitions smoothly into the exact shared boundary height at dx = 6.50 m.
+        const outerPile =
+          idx === 8
+            ? outerEdgeH
+            : idx === 7
+              ? outerEdgeH * (0.68 + 0.24 * lump)
+              : 0
         // Subtle 3D compacted walking trough down pathCenter flanked by thicker unshoveled snow!
         const walkTrough = (1 - T.MathUtils.smoothstep(distPath, 0.18, 0.62)) * 0.022
         const uncleanedBlanket =
           Math.max(0, (1 - clean) * (0.068 + 0.105 * lump) - walkTrough) * endFade
         const shovelBank =
           T.MathUtils.smoothstep(distPath, 0.54 + clean * 0.44, 1.28) * (0.065 + 0.1 * lump) * endFade
-        const totalSnow = Math.max(edgePile, outerPile, uncleanedBlanket + shovelBank * 0.72) * carClear
+        const totalSnow = (idx === 8 ? outerEdgeH : Math.max(edgePile, outerPile, uncleanedBlanket + shovelBank * 0.72)) * carClear
 
         // Continuous smooth ramp through concrete slab plane (y=0.192) — ZERO hard zig-zag step edges!
         const y = 0.168 + totalSnow
-        const col =
-          idx === 0
-            ? slushFoot
-            : idx === 1 && curbPileMask > 0.2
-              ? slushMid
-              : distPath < 0.68 && totalSnow > 0.032
-                ? driftCrest
-                : totalSnow > 0.12
-                  ? driftCrest
-                  : totalSnow > 0.05
-                    ? slabFrost
-                    : driftShadow
-        // Align u = 0.5 directly with pathCenter (3.4 m span) so the beaten boot-print trail follows the winding path!
-        const u = 0.5 + (dx - pathCenter) / 3.4
+        let col: T.Color
+        if (idx === 0) {
+          col = slushFoot
+        } else if (idx === 1 && curbPileMask > 0.2) {
+          col = slushMid
+        } else {
+          const crestT = T.MathUtils.clamp((y - 0.17) / 0.85, 0, 1)
+          if (crestT < 0.48) tmpSnowCol.lerpColors(cSnowShadow, cSnowMid, crestT / 0.48)
+          else tmpSnowCol.lerpColors(cSnowMid, cSnowCrest, (crestT - 0.48) / 0.52)
+          col = tmpSnowCol.clone()
+        }
+        // Align u = 0.5 directly with pathCenter on the isotropic 4.8 m x 4.8 m snow sheet!
+        const u = 0.5 + (dx - pathCenter) / 4.8
         const v = s / 4.8
         return [dx, y, col, u, v]
       })
@@ -1164,7 +1187,8 @@ function kerbs(start: number, b: number, solid: Box[]) {
   }
   if (walkInds.length) group.add(buildMesh(walkAt, walkTint, walkUv, walkInds, paving, false))
   if (snowInds.length) {
-    const bank = buildMesh(snowAt, snowTint, snowUv, snowInds, sidewalkSnowMat, true)
+    // Disable self-shadow casting on the sidewalk snow edge so it never drops a razor-sharp seam line onto the verge.
+    const bank = buildMesh(snowAt, snowTint, snowUv, snowInds, sidewalkSnowMat, false)
     bank.renderOrder = 2
     group.add(bank)
   }
@@ -1185,7 +1209,7 @@ function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
   const stepS = 1.6
   const nS = 40
   const dxCols = [
-    5.85, 6.45, 7.15, 8.0, 9.0, 10.2, 11.6, 13.2, 15.0, 17.2, 19.6, 22.4, 25.5, 29.0, 33.0, 38.0, 46.0,
+    6.28, 6.50, 6.95, 7.55, 8.35, 9.3, 10.5, 11.9, 13.5, 15.3, 17.4, 19.7, 22.4, 25.5, 29.0, 33.0, 38.0, 46.0,
   ]
   const nX = dxCols.length
 
@@ -1195,11 +1219,6 @@ function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
       ['swing', 'climber', 'sandbox', 'carpet', 'dumpster'].includes(o.style),
   )
   const moundAnchors = solid.filter((o) => ['tree', 'pole', 'wall'].includes(o.kind))
-
-  const cTrough = new T.Color(0x889fb8)
-  const cMid = new T.Color(0xc8d7e6)
-  const cCrest = new T.Color(0xf0f6fc)
-  const cGrit = new T.Color(0x888685)
   const tmp = new T.Color()
 
   const streetDist = (s: number) => {
@@ -1218,7 +1237,8 @@ function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
       const stopDist = Math.min(...sites.map((st) => Math.abs(st.s - s)))
       const stopFade = d > 0 ? T.MathUtils.smoothstep(stopDist, 6.0, 12.0) : 1.0
       const townSidewalk = district(s) === 'town'
-      const edgeWave = 0.52 * Math.sin(s * 0.35 + d * 1.4) + 0.32 * Math.cos(s * 0.87 - d * 2.1)
+      const edgeFade = Math.min(1, Math.max(0, stopDist - 6) / 5) * Math.min(1, Math.max(0, Math.min(s - 14, streetDist(s) - 5.4)) / 3.5)
+      const edgeBaseY = 0.168 + sidewalkEdgeSnowHeight(s, d) * edgeFade
 
       for (let ix = 0; ix < nX; ix++) {
         const dx = dxCols[ix]
@@ -1226,8 +1246,7 @@ function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
 
         const otherGap =
           s > 640 && s < 1280 ? T.MathUtils.smoothstep(Math.abs(wx - line(s, 1 - b)), 6.6, 10.5) : 1.0
-        const innerStart = (townSidewalk ? 14.5 : 6.15) + edgeWave * 0.58
-        const innerFade = T.MathUtils.smoothstep(dx, innerStart, innerStart + 1.65)
+        const innerFade = townSidewalk ? T.MathUtils.smoothstep(dx, 14.5, 16.15) : 1.0
         const outerFade = 1.0 - T.MathUtils.smoothstep(dx, 38.0, 46.0)
 
         let padMask = 1.0
@@ -1329,15 +1348,30 @@ function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
         const vergeRim = Math.exp(-((dx - 8.2) ** 2) / 3.8) * (0.24 + 0.2 * fbm)
 
         const mask = depotFade * crossFade * stopFade * otherGap * innerFade * outerFade * padMask
-        const h = (0.06 + fbm * 0.46 + vergeRim + courtyardHill + anchorDrift) * mask
+        const hillY = (0.06 + fbm * 0.46 + vergeRim + courtyardHill + anchorDrift) * mask + 0.08 * Math.min(1, mask * 2.2)
 
-        at.push(wx, mask > 0.02 ? h + 0.08 * Math.min(1, mask * 2.2) : -0.06, wz)
-        uv.push(wx * 0.22, wz * 0.22)
+        // Blend seamlessly from the exact sidewalk snow height at dx = 6.50 m into the 3D courtyard hills.
+        // Tuck dx = 6.28 m just 1.5 cm under the sidewalk edge to prevent any gap or z-fighting.
+        let y: number
+        if (mask <= 0.02) {
+          y = -0.06
+        } else if (!townSidewalk && dx <= 8.4) {
+          const seamBlend = 1.0 - T.MathUtils.smoothstep(dx, 6.50, 8.4)
+          const seamY = dx < 6.50 ? edgeBaseY - 0.015 : edgeBaseY
+          const clearFactor = Math.min(1, mask * 1.4)
+          const targetEdge = -0.06 + (seamY + 0.06) * clearFactor
+          y = T.MathUtils.lerp(hillY, targetEdge, seamBlend)
+        } else {
+          y = hillY
+        }
 
-        const crestT = T.MathUtils.clamp((h - 0.05) / 0.95, 0, 1)
-        if (crestT < 0.48) tmp.lerpColors(cTrough, cMid, crestT / 0.48)
-        else tmp.lerpColors(cMid, cCrest, (crestT - 0.48) / 0.52)
-        if (dx < 7.4) tmp.lerp(cGrit, 0.24 * (1 - Math.max(0, dx - 6.0) / 1.4))
+        at.push(wx, y, wz)
+        // Match isotropic 4.8 m x 4.8 m UV scale and orientation with kerbs() (v = s / 4.8)
+        uv.push(wx / 4.8, s / 4.8)
+
+        const crestT = T.MathUtils.clamp((y - 0.17) / 0.85, 0, 1)
+        if (crestT < 0.48) tmp.lerpColors(cSnowShadow, cSnowMid, crestT / 0.48)
+        else tmp.lerpColors(cSnowMid, cSnowCrest, (crestT - 0.48) / 0.52)
         col.push(tmp.r, tmp.g, tmp.b)
       }
     }
@@ -1518,16 +1552,22 @@ function chunk(j: number, b: number, assets: WorldAssets) {
     } else if (o.kind === 'column') {
       column(prop)
     } else if (o.kind === 'tree') {
-      const scale = 0.8 + o.roll * 0.36
+      const scale = 0.84 + o.roll * 0.34
+      const scaleY = scale * (0.94 + ((o.roll * 17.3) % 1) * 0.14)
+      const lean = (((o.roll * 31.7) % 1) - 0.5) * 0.05
       const key =
         o.style === 'spruce'
-          ? o.roll < 0.55
+          ? o.roll < 0.42
             ? 'SpruceTall'
-            : 'SpruceMed'
+            : o.roll < 0.70
+              ? 'SpruceMed'
+              : 'PineTall'
           : o.style === 'birch'
             ? 'BirchTree'
-            : 'DeciduousTree'
-      fine.asset(assets, key, o.x, 0, o.z, o.roll * Math.PI * 2, scale, scale, scale)
+            : o.roll < 0.54
+              ? 'DeciduousTree'
+              : 'MapleTree'
+      fine.asset(assets, key, o.x, 0, o.z, o.roll * Math.PI * 2, scale, scaleY, scale, 0xffffff, lean)
     } else if (o.kind === 'car') {
       const idxModel = Math.floor(o.roll * 6) % carNames.length
       const cname = carNames[idxModel]
@@ -1697,6 +1737,11 @@ function chunk(j: number, b: number, assets: WorldAssets) {
           [21.5, -15.5, -0.4, 'SnowHedge', 1.05],
           [-12.5, 7.5, 0.8, 'SnowDriftMound', 1.15],
           [16.5, 6.5, 2.1, 'SnowDriftMound', 1.1],
+          // Background Lithuanian snow-covered pines, spruces & birches framing the depot exit vista
+          [-24.0, -21.0, 0.4, 'PineTall', 0.96],
+          [26.0, -20.5, 1.9, 'PineTall', 1.02],
+          [-27.5, -29.5, 2.4, 'SpruceTall', 0.94],
+          [28.0, -31.0, 0.8, 'BirchTree', 0.98],
         ] as const) {
           fine.asset(assets, key, sx, 0, sz, rot, sc, sc, sc)
         }

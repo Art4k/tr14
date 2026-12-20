@@ -1254,54 +1254,148 @@ def build_car_trim() -> None:
 # 9. Foliage & Bark Texture Atlas (Snowy Spruce Boughs + Frosted Twigs + Bark)
 # ---------------------------------------------------------------------------
 def build_foliage_textures() -> None:
-    # A. Snow-laden spruce needles (RGBA 1024x512, horizontal repeating whorl band)
-    w, h = 1024, 512
+    # A. 2-Species Conifer Bough Fronds Atlas (RGBA 1024x1024 + normal map)
+    #    Top half (y: 0..512):   Norway Spruce (Eglė) radiating dark forest-green bough frond + snow
+    #    Bottom half (y: 512..1024): Scots Pine (Pušis) russet shoots + blue-green pine needle tufts + snow
+    w, h = 1024, 1024
     rng = random.Random(808)
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    n_h = Image.new("L", (w, h), 120)
     d = ImageDraw.Draw(img, "RGBA")
-    # Solid dark evergreen core at top edge (stem attachment)
-    d.rectangle([0, 0, w, 148], fill=(20, 34, 26, 255))
-    for i in range(260):
-        x = (i * 409) % w
-        length = rng.randint(210, 470)
-        lean = rng.randint(-64, 64)
-        snow_heavy = rng.random() < 0.78
-        steps = 44
-        for k in range(steps):
-            t = k / steps
-            px = x + lean * t
-            py = 24 + length * t
-            reach = 36 * (1.0 - t * 0.68)
-            for side in (-1, 1):
-                if snow_heavy and t > 0.16 and rng.random() < 0.48:
-                    col = (212, 224, 236, 255) if rng.random() < 0.65 else (172, 188, 202, 255)
-                else:
-                    col = (24, 46, 34, 255) if rng.random() < 0.5 else (38, 64, 48, 255)
-                lw = rng.randint(3, 6)
-                for wrap in (-w, 0, w):
-                    d.line(
-                        [(px + wrap, py - 5), (px + wrap + side * reach * rng.uniform(0.55, 1.1), py + rng.randint(10, 22))],
-                        fill=col,
-                        width=lw,
-                    )
-    # Thick clumpy snow cushions along tips and mid-boughs (like Image 1 spruces!)
-    for _ in range(140):
-        sx = rng.randint(0, w - 1)
-        sy = rng.randint(60, 340)
-        rx = rng.randint(14, 38)
-        ry = rng.randint(8, 20)
-        for wrap in (-w, 0, w):
-            d.ellipse([sx + wrap - rx, sy - ry, sx + wrap + rx, sy + ry], fill=(214, 226, 238, 235))
-    save_tex(img, "spruce_bough_rgba.png")
+    dh = ImageDraw.Draw(n_h)
 
-    # B. Frosted winter deciduous / birch twig canopy atlas (RGBA 2048x1024: left = drooping birch, right = linden/maple)
-    # Drawn at 2x and downsampled with Lanczos so fine twigs taper to anti-aliased hairlines (rendered with
-    # alpha-to-coverage in the browser). Curved, tapering recursive branching with patchy snow on the upper side of
-    # thicker near-horizontal limbs and pale hoarfrost on the finest twigs — no round blobs at twig tips.
+    # --- Top half: Norway Spruce (Eglė) bough frond (stem at y=496 -> fans upward to y=28) ---
+    cx = w * 0.5
+    # Central woody stem + 7 lateral drooping twig pairs forming an authentic tapered frond silhouette
+    lateral_specs = []
+    for k in range(16):
+        t = k / 15.0  # 0 at base (y=496), 1 at tip (y=42)
+        sy = 492 - t * 442
+        span = (430 * (1.0 - t * 0.80) ** 0.78 + 38) * rng.uniform(0.88, 1.08)
+        for side in (-1, 1):
+            ang = -math.pi * 0.5 + side * (1.16 - t * 0.42 + rng.uniform(-0.08, 0.08))
+            lateral_specs.append((cx, sy, ang, span * rng.uniform(0.82, 1.06), t))
+
+    # Draw dark woody ribs first
+    d.line([(cx, 504), (cx, 46)], fill=(54, 38, 28, 255), width=18)
+    dh.line([(cx, 504), (cx, 46)], fill=185, width=18)
+    for ox, oy, ang, slen, t in lateral_specs:
+        ex = ox + math.cos(ang) * slen
+        ey = oy + math.sin(ang) * slen
+        d.line([(ox, oy), (ex, ey)], fill=(56, 40, 30, 255), width=max(4, int(10 * (1 - t * 0.5))))
+        dh.line([(ox, oy), (ex, ey)], fill=165, width=max(4, int(10 * (1 - t * 0.5))))
+
+    # Radiating short dense spruce needles along central axis and every lateral rib
+    for ox, oy, ang, slen, t in lateral_specs:
+        n_steps = max(12, int(slen / 9))
+        for j in range(n_steps):
+            ft = j / max(1, n_steps - 1)
+            px = ox + math.cos(ang) * slen * ft
+            py = oy + math.sin(ang) * slen * ft
+            if py < 12 or py > 502:
+                continue
+            n_len = (24 + rng.uniform(0, 14)) * (1.0 - ft * 0.35)
+            for sgn in (-1, 1):
+                n_ang = ang + sgn * rng.uniform(0.65, 1.05)
+                nx = px + math.cos(n_ang) * n_len
+                ny = py + math.sin(n_ang) * n_len
+                if ny < 6 or ny > 506 or nx < 8 or nx > w - 8:
+                    continue
+                frost = rng.random() < 0.24
+                if frost:
+                    col = (158, 178, 186, 255)
+                    hv = 200
+                else:
+                    g_base = rng.randint(36, 68)
+                    col = (int(g_base * 0.48), g_base, int(g_base * 0.72), 255)
+                    hv = rng.randint(135, 175)
+                d.line([(px, py), (nx, ny)], fill=col, width=rng.randint(3, 5))
+                dh.line([(px, py), (nx, ny)], fill=hv, width=4)
+
+    # Organic powdery snow cushions clinging along upper spruce needle ribs
+    for ox, oy, ang, slen, t in lateral_specs:
+        if rng.random() < 0.85:
+            for ft in (0.28, 0.56, 0.80):
+                if rng.random() < 0.72:
+                    sx = ox + math.cos(ang) * slen * ft
+                    sy = oy + math.sin(ang) * slen * ft - 4
+                    rx = rng.randint(18, 42) * (1.0 - t * 0.35)
+                    ry = rng.randint(9, 20) * (1.0 - t * 0.25)
+                    d.ellipse([sx - rx, sy - ry, sx + rx, sy + ry], fill=(214, 226, 238, 240))
+                    dh.ellipse([sx - rx, sy - ry, sx + rx, sy + ry], fill=232)
+    # Soft ridge of snow along central stem
+    for sy in range(84, 460, 26):
+        rx = rng.randint(24, 48)
+        ry = rng.randint(12, 24)
+        d.ellipse([cx - rx + rng.randint(-12, 12), sy - ry, cx + rx + rng.randint(-12, 12), sy + ry], fill=(218, 228, 240, 242))
+        dh.ellipse([cx - rx, sy - ry, cx + rx, sy + ry], fill=240)
+
+    # --- Bottom half: Scots Pine (Pušis) russet shoots + blue-green needle star-tufts + snow ---
+    pine_y0 = 512
+    # Branching gnarled russet-brown pine twigs radiating from bottom-center
+    pine_centers = []
+    for i in range(9):
+        ang = -math.pi * 0.5 + (i - 4) * 0.25 + rng.uniform(-0.07, 0.07)
+        plen = rng.uniform(220, 390)
+        bx0, by0 = cx + rng.uniform(-36, 36), pine_y0 + 480
+        bx1 = bx0 + math.cos(ang) * plen * 0.55
+        by1 = by0 + math.sin(ang) * plen * 0.55
+        bx2 = bx1 + math.cos(ang + rng.uniform(-0.22, 0.22)) * plen * 0.50
+        by2 = by1 + math.sin(ang + rng.uniform(-0.22, 0.22)) * plen * 0.50
+        d.line([(bx0, by0), (bx1, by1), (bx2, by2)], fill=(96, 60, 42, 255), width=12)
+        dh.line([(bx0, by0), (bx1, by1), (bx2, by2)], fill=185, width=12)
+        pine_centers.append((bx1, by1, ang))
+        pine_centers.append((bx2, by2, ang))
+        # Side sub-shoots
+        for sgn in (-1, 1):
+            sa = ang + sgn * rng.uniform(0.45, 0.72)
+            sl = rng.uniform(75, 130)
+            sx2 = bx1 + math.cos(sa) * sl
+            sy2 = by1 + math.sin(sa) * sl
+            if pine_y0 + 28 < sy2 < h - 24 and 28 < sx2 < w - 28:
+                d.line([(bx1, by1), (sx2, sy2)], fill=(108, 66, 44, 255), width=8)
+                pine_centers.append((sx2, sy2, sa))
+
+    # Radiating fans of longer blue-green Scots pine needles around each shoot tip
+    for px, py, base_a in pine_centers:
+        if py < pine_y0 + 26 or py > h - 20:
+            continue
+        for _ in range(38):
+            na = base_a + rng.uniform(-1.9, 1.9)
+            nlen = rng.uniform(34, 72)
+            nx = px + math.cos(na) * nlen
+            ny = py + math.sin(na) * nlen
+            if ny < pine_y0 + 8 or ny > h - 8 or nx < 8 or nx > w - 8:
+                continue
+            frost = rng.random() < 0.22
+            if frost:
+                col = (164, 184, 192, 255)
+                hv = 205
+            else:
+                g_val = rng.randint(46, 82)
+                col = (int(g_val * 0.50), g_val, int(g_val * 0.78), 255)
+                hv = rng.randint(135, 178)
+            d.line([(px, py), (nx, ny)], fill=col, width=rng.randint(3, 5))
+            dh.line([(px, py), (nx, ny)], fill=hv, width=4)
+        # Sculpted snow cap resting on top of each pine needle tuft
+        if rng.random() < 0.9:
+            rx = rng.randint(28, 56)
+            ry = rng.randint(14, 26)
+            d.ellipse([px - rx, py - ry - 10, px + rx, py + ry - 6], fill=(216, 226, 238, 240))
+            dh.ellipse([px - rx, py - ry - 10, px + rx, py + ry - 6], fill=236)
+
+    save_tex(img, "spruce_bough_rgba.png")
+    save_tex(height_to_normal(n_h, 2.4), "spruce_bough_normal.png")
+
+    # B. Localized Frosted Winter Twig Spray Atlas (RGBA 2048x1024 + normal map, rendered at 2x)
+    #    Left half (0..1024):   Silver Birch (Beržas) pendulous weeping twig & catkin spray
+    #    Right half (1024..2048): Linden / Maple (Liepa / Klevas) fine bare frosted winter twig spray
     S = 2
     half = 1024 * S
     big = Image.new("RGBA", (half * 2, half), (0, 0, 0, 0))
+    big_h = Image.new("L", (half * 2, half), 120)
     dt = ImageDraw.Draw(big, "RGBA")
+    dht = ImageDraw.Draw(big_h)
     rng2 = random.Random(809)
 
     def lerp_col(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
@@ -1310,25 +1404,24 @@ def build_foliage_textures() -> None:
     def grow(ox: float, x: float, y: float, ang: float, length: float, width: float, depth: int, birch: bool) -> None:
         steps = 5
         w0 = width
-        w1 = max(1.0 * S, width * 0.62)
+        w1 = max(1.2 * S, width * 0.62)
         if birch:
-            thick_col = (214, 210, 202) if depth >= 4 else (88, 64, 54)
-            fine_col = (66, 46, 40)
+            thick_col = (94, 68, 56) if depth >= 3 else (74, 48, 42)
+            fine_col = (64, 42, 38)
         else:
-            thick_col = (48, 43, 41)
-            fine_col = (84, 78, 75)
-        frost_col = (196, 204, 214)
+            thick_col = (52, 46, 44)
+            fine_col = (82, 74, 70)
+        frost_col = (206, 214, 224)
         bark = thick_col if depth >= 3 else lerp_col(fine_col, thick_col, depth / 3.0)
         pts = [(x, y)]
         a = ang
         for k in range(steps):
-            if birch and depth <= 3:
-                # Birch twigs weep downward (pendulous)
-                a += (math.pi / 2 - a) * 0.055
+            if birch:
+                # Iconic pendulous weeping birch twigs draping gracefully downward
+                a += (math.pi / 2 - a) * 0.085
             else:
-                # Linden/maple twigs curve gently upward toward light
-                a += (-math.pi / 2 - a) * 0.035
-            a += rng2.gauss(0.0, 0.075)
+                a += (-math.pi / 2 - a) * 0.04
+            a += rng2.gauss(0.0, 0.08)
             x += math.cos(a) * length / steps
             y += math.sin(a) * length / steps
             pts.append((x, y))
@@ -1337,80 +1430,157 @@ def build_foliage_textures() -> None:
             wk = w0 + (w1 - w0) * t
             (xa, ya), (xb, yb) = pts[k], pts[k + 1]
             col = bark
+            hv = 158
             if depth == 0:
-                # Pale hoarfrost on the finest outer twigs
-                col = lerp_col(bark, frost_col, 0.45 + 0.35 * rng2.random())
-            dt.line([(ox + xa, ya), (ox + xb, yb)], fill=col + (255,), width=max(1, int(round(wk))))
-            # Patchy snow resting on top of thicker, near-horizontal limbs
+                col = lerp_col(bark, frost_col, 0.52 + 0.34 * rng2.random())
+                hv = 200
+            elif depth == 1 and rng2.random() < 0.45:
+                col = lerp_col(bark, frost_col, 0.30)
+                hv = 182
+            iw = max(1, int(round(wk)))
+            dt.line([(ox + xa, ya), (ox + xb, yb)], fill=col + (255,), width=iw)
+            dht.line([(ox + xa, ya), (ox + xb, yb)], fill=hv, width=iw)
+            # Patchy snow resting on upper edge of near-horizontal twigs/forks
             seg_a = math.atan2(yb - ya, xb - xa)
-            if depth >= 2 and abs(math.sin(seg_a)) < 0.72 and rng2.random() < 0.62:
-                sw = max(1, int(round(wk * 0.62)))
-                off = wk * 0.48
-                dt.line(
-                    [(ox + xa, ya - off), (ox + xb, yb - off)],
-                    fill=(222, 230, 240, 255),
-                    width=sw,
-                )
+            if depth >= 2 and abs(math.sin(seg_a)) < 0.68 and rng2.random() < 0.65:
+                sw = max(2, int(round(wk * 0.72)))
+                off = wk * 0.5
+                dt.line([(ox + xa, ya - off), (ox + xb, yb - off)], fill=(222, 230, 240, 255), width=sw)
+                dht.line([(ox + xa, ya - off), (ox + xb, yb - off)], fill=236, width=sw)
         if depth <= 0:
+            # Tiny winter birch catkins hanging vertically at outer tips
+            if birch and rng2.random() < 0.22:
+                dt.line([(ox + x, y), (ox + x, y + 18 * S)], fill=(120, 88, 62, 255), width=3 * S)
             return
-        # Side branches emitted along the limb + terminal fork
-        n_side = 2 if depth >= 4 else (3 if rng2.random() < 0.45 else 2)
+        n_side = 2 if depth >= 3 else (3 if rng2.random() < 0.45 else 2)
         for j in range(n_side):
-            f = 0.35 + 0.6 * (j + rng2.random() * 0.5) / n_side
+            f = 0.32 + 0.62 * (j + rng2.random() * 0.5) / n_side
             idx = min(steps, max(1, int(round(f * steps))))
             bx, by = pts[idx]
             sgn = 1 if (j + depth) % 2 == 0 else -1
-            child_a = ang + sgn * rng2.uniform(0.38, 0.92)
-            grow(ox, bx, by, child_a, length * rng2.uniform(0.48, 0.66), max(1.0 * S, width * 0.58), depth - 1, birch)
-        grow(ox, x, y, a + rng2.gauss(0.0, 0.18), length * rng2.uniform(0.58, 0.74), max(1.0 * S, w1 * 0.9), depth - 1, birch)
+            child_a = ang + sgn * rng2.uniform(0.38, 0.88)
+            grow(ox, bx, by, child_a, length * rng2.uniform(0.50, 0.68), max(1.2 * S, width * 0.58), depth - 1, birch)
+        grow(ox, x, y, a + rng2.gauss(0.0, 0.18), length * rng2.uniform(0.58, 0.74), max(1.2 * S, w1 * 0.9), depth - 1, birch)
 
-    for variant, birch in ((0, True), (1, False)):
-        ox = variant * half
-        cx = half * 0.5
-        base_y = half * 0.90
-        top_y = half * 0.20
-        n_limbs = 34 if birch else 40
-        for i in range(n_limbs):
-            t = i / (n_limbs - 1)
-            y0 = base_y + (top_y - base_y) * t
-            side = 1 if i % 2 == 0 else -1
-            # Lower limbs spread wide, upper limbs climb steeply (natural ovoid crown silhouette)
-            spread = (1.05 - 0.55 * t) if not birch else (0.95 - 0.40 * t)
-            ang = -math.pi / 2 + side * (spread + rng2.uniform(-0.16, 0.16))
-            length = half * (0.17 + 0.10 * math.sin(math.pi * min(1.0, t * 1.25))) * rng2.uniform(0.85, 1.12)
-            width = S * (6.5 - 3.0 * t)
-            grow(ox, cx + rng2.uniform(-10, 10) * S, y0, ang, length, width, 5, birch)
-        # Leader shoots at the very top
-        for k in range(5):
-            grow(ox, cx + rng2.uniform(-14, 14) * S, top_y + 40 * S, -math.pi / 2 + rng2.uniform(-0.35, 0.35), half * 0.13, S * 3.0, 4, birch)
+    # Left half: Silver Birch drooping twig spray anchored near top-center (cascading downward)
+    for i in range(12):
+        ox = 0
+        bx = half * 0.5 + rng2.uniform(-90, 90) * S
+        by = half * 0.10 + rng2.uniform(0, 60) * S
+        ang = math.pi * 0.5 + (i - 5.5) * 0.18 + rng2.uniform(-0.08, 0.08)
+        grow(ox, bx, by, ang, half * rng2.uniform(0.20, 0.30), S * rng2.uniform(4.2, 6.2), 4, True)
 
-    tw = big.resize((2048, 1024), Image.LANCZOS)
-    save_tex(tw, "winter_twigs_rgba.png")
+    # Right half: Linden / Maple radiating frosted twig spray anchored near bottom-center
+    for i in range(13):
+        ox = half
+        bx = half * 0.5 + rng2.uniform(-80, 80) * S
+        by = half * 0.90 - rng2.uniform(0, 50) * S
+        ang = -math.pi * 0.5 + (i - 6.0) * 0.17 + rng2.uniform(-0.09, 0.09)
+        grow(ox, bx, by, ang, half * rng2.uniform(0.20, 0.30), S * rng2.uniform(4.6, 6.8), 4, False)
 
-    # C. Birch & dark deciduous bark atlas (512x512: left half birch, right half dark bark)
-    bk = Image.new("RGB", (512, 512), (210, 212, 210))
-    db = ImageDraw.Draw(bk)
+    save_tex(big.resize((2048, 1024), Image.LANCZOS), "winter_twigs_rgba.png")
+    save_tex(height_to_normal(big_h.resize((2048, 1024), Image.LANCZOS), 2.0), "winter_twigs_normal.png")
+
+    # C. 4-Species Lithuanian Bark PBR Atlas (1024x1024, 4 vertical strips of 256x1024)
+    #    Strip 0 (0..256):    Silver Birch (Beržas) — creamy-white peeling bark + black fissured base
+    #    Strip 1 (256..512):  Scots Pine (Pušis) — upper flaking cinnamon-russet, lower dark fissured plates
+    #    Strip 2 (512..768):  Norway Spruce (Eglė) — scaly dark reddish-brown/grey conifer bark
+    #    Strip 3 (768..1024): Linden / Maple (Liepa / Klevas) — deep furrowed grey-brown ridges + frost
+    bw, bh = 1024, 1024
+    bark_n = value_noise_2d(bw, bh, 811, [(16, 16, 0.44), (48, 48, 0.30), (128, 128, 0.18), (256, 256, 0.08)])
+    ba = bytearray(bw * bh * 3)
+    bh_buf = bytearray(bw * bh)
+    br_buf = bytearray(bw * bh)
     rng3 = random.Random(810)
-    # Left: Lithuanian white birch bark with dark horizontal lenticels
-    for y in range(0, 512, 2):
-        v = 204 + rng3.randint(-12, 14)
-        db.line([(0, y), (255, y)], fill=(v, v, v - 3), width=2)
-    for _ in range(180):
-        lx = rng3.randint(4, 230)
-        ly = rng3.randint(0, 510)
-        lw = rng3.randint(10, 44)
-        db.rectangle([lx, ly, min(254, lx + lw), ly + rng3.randint(2, 6)], fill=(38, 36, 36))
-    # Darker rough bark near root base
-    db.rectangle([0, 420, 255, 512], fill=(56, 52, 50))
-    # Right: Dark rough maple/linden bark with snow tucked in vertical crevices
-    for x in range(256, 512, 3):
-        v = 58 + rng3.randint(-14, 14)
-        db.line([(x, 0), (x, 512)], fill=(v, v - 3, v - 6), width=3)
-    for _ in range(120):
-        sx = rng3.randint(260, 504)
-        sy = rng3.randint(0, 460)
-        db.rectangle([sx, sy, sx + rng3.randint(2, 6), sy + rng3.randint(14, 54)], fill=(198, 210, 222))
-    save_tex(bk, "bark_albedo.png")
+
+    for y in range(bh):
+        v = y / (bh - 1)  # 0 = top of trunk, 1 = bottom base in PIL
+        row = y * bw
+        for x in range(bw):
+            i = row + x
+            nv = bark_n[i] - 0.5
+            grain = (rng3.random() - 0.5) * 14.0
+            strip = x // 256
+            lx = x % 256
+
+            if strip == 0:
+                # Silver Birch: papery creamy-white upper transitioning smoothly into rough black base (v > 0.78)
+                base_t = max(0.0, min(1.0, (v - 0.70 + nv * 0.18) / 0.18))
+                wr = 216 + nv * 30 + grain * 0.7
+                wg = 214 + nv * 28 + grain * 0.7
+                wb = 206 + nv * 26 + grain * 0.6
+                dr = 44 + nv * 28 + grain
+                dg = 42 + nv * 26 + grain
+                db = 40 + nv * 24 + grain
+                r_c = wr * (1 - base_t) + dr * base_t
+                g_c = wg * (1 - base_t) + dg * base_t
+                b_c = wb * (1 - base_t) + db * base_t
+                hv = 148 + nv * 46 - base_t * 36 + grain
+                rv = 220 + base_t * 20
+            elif strip == 1:
+                # Scots Pine: flaky cinnamon-orange upper (v < 0.45) -> dark grey-brown fissured lower plates
+                lower_t = max(0.0, min(1.0, (v - 0.36 + nv * 0.16) / 0.24))
+                ur = 146 + nv * 44 + grain
+                ug = 88 + nv * 32 + grain * 0.7
+                ub = 56 + nv * 24 + grain * 0.5
+                lr = 60 + nv * 34 + grain
+                lg = 50 + nv * 28 + grain
+                lb = 44 + nv * 24 + grain
+                ridge = math.sin(lx * 0.26 + nv * 5.0)
+                r_c = ur * (1 - lower_t) + lr * lower_t + ridge * 10
+                g_c = ug * (1 - lower_t) + lg * lower_t + ridge * 8
+                b_c = ub * (1 - lower_t) + lb * lower_t + ridge * 6
+                hv = 135 + ridge * 44 + nv * 38
+                rv = 228 + nv * 16
+            elif strip == 2:
+                # Norway Spruce: scaly dark reddish-brown/grey conifer bark plates
+                plate = math.sin(lx * 0.35 + nv * 6.0) * math.cos(y * 0.12 + nv * 4.0)
+                r_c = 70 + nv * 34 + plate * 14 + grain
+                g_c = 54 + nv * 28 + plate * 11 + grain
+                b_c = 48 + nv * 24 + plate * 10 + grain
+                hv = 132 + plate * 48 + nv * 34
+                rv = 232 + nv * 12
+            else:
+                # Linden & Maple: deeply furrowed vertical grey-brown bark ridges
+                furrow = math.sin(lx * 0.32 + nv * 4.5)
+                r_c = 64 + nv * 30 + furrow * 18 + grain
+                g_c = 60 + nv * 28 + furrow * 16 + grain
+                b_c = 56 + nv * 26 + furrow * 15 + grain
+                hv = 130 + furrow * 58 + nv * 32
+                rv = 230 + nv * 14
+
+            idx3 = i * 3
+            ba[idx3] = clamp_u8(r_c)
+            ba[idx3 + 1] = clamp_u8(g_c)
+            ba[idx3 + 2] = clamp_u8(b_c)
+            bh_buf[i] = clamp_u8(hv)
+            br_buf[i] = clamp_u8(max(216.0, min(244.0, rv)))
+
+    bark_img = Image.frombytes("RGB", (bw, bh), bytes(ba))
+    bark_h = Image.frombytes("L", (bw, bh), bytes(bh_buf))
+    bark_r = Image.frombytes("L", (bw, bh), bytes(br_buf))
+    db = ImageDraw.Draw(bark_img, "RGBA")
+    dhb = ImageDraw.Draw(bark_h)
+
+    # Birch dark horizontal lenticels + subtle peeling papery edge flecks
+    for _ in range(340):
+        lx = rng3.randint(6, 232)
+        ly = rng3.randint(0, 760)
+        lw = rng3.randint(12, 54)
+        lh = rng3.randint(2, 6)
+        db.rectangle([lx, ly, min(252, lx + lw), ly + lh], fill=(34, 32, 32, rng3.randint(190, 245)))
+        dhb.rectangle([lx, ly, min(252, lx + lw), ly + lh], fill=82)
+    # Pine & Spruce & Linden subtle vertical frost streaks tucked into bark fissures
+    for sx_min, sx_max, count in ((262, 506, 90), (518, 762, 110), (774, 1018, 150)):
+        for _ in range(count):
+            fx = rng3.randint(sx_min, sx_max)
+            fy = rng3.randint(0, 920)
+            fh = rng3.randint(18, 72)
+            db.rectangle([fx, fy, fx + rng3.randint(2, 5), min(1023, fy + fh)], fill=(198, 210, 222, rng3.randint(90, 175)))
+
+    save_tex(bark_img, "bark_albedo.png")
+    save_tex(height_to_normal(bark_h, 3.0), "bark_normal.png")
+    save_tex(bark_r, "bark_rough.png")
 
 
 # ---------------------------------------------------------------------------
