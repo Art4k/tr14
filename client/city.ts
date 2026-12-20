@@ -1,23 +1,26 @@
 import * as T from 'three'
 import { V, canvas, plane, sign, rng, fade } from './art.ts'
-import { road } from './road.ts'
+import { road, roadSnowProfile } from './road.ts'
 import {
-  crown,
+  courtyardWalkMat,
   flat,
-  needles,
+  parkingAsphalt,
   pool,
   shade,
+  sidewalkSnowMat,
   sky,
   snowfield,
+  snowVergeMat,
   spill,
-  spruce,
+  trinkelesMap,
+  trinkelesNormalMap,
+  trinkelesRoughMap,
   trodden,
-  twigs,
 } from './nature.ts'
-import { line, heading, site, sites, wireY } from '../shared/route.ts'
+import { line, heading, site, sites, wireY, world } from '../shared/route.ts'
 import { crossing, curb, district, obstacles, river, type Box } from '../shared/obstacles.ts'
-import { block as bays, column, cottage, kiosk, tower, town, type Prop } from './buildings.ts'
-import { car } from './cars.ts'
+import { column, cottage, tower, town, type Prop } from './buildings.ts'
+import type { WorldAssets } from './worldAssets.ts'
 
 const glowMap = fade()
 export function glow(
@@ -45,87 +48,47 @@ export function glow(
   parent.add(s)
   return s
 }
-const random = rng(423)
-function block() {
-  const lit: [number, number][] = []
-  const map = canvas(1024, 1024, (g) => {
-    for (let j = 0; j < 8; j++)
-      for (let i = 0; i < 10; i++) {
-        const x = i * 102.4,
-          y = j * 128
-        const v = 118 + random() * 54
-        g.fillStyle = 'rgb(' + v + ',' + (v - 4) + ',' + (v - 11) + ')'
-        g.fillRect(x, y, 103, 129)
-        g.fillStyle = '#25262a77'
-        g.fillRect(x, y, 102, 3)
-        g.fillRect(x, y, 2, 128)
-        g.fillStyle = '#26272b'
-        g.fillRect(x + 17, y + 27, 72, 76)
-        g.fillStyle = '#c2bfb9'
-        g.fillRect(x + 22, y + 29, 66, 71)
-        const on = random() < 0.055
-        if (on) lit.push([x, y])
-        g.fillStyle = on ? '#ffc078' : '#202b37'
-        g.fillRect(x + 25, y + 33, 59, 64)
-        g.fillStyle = '#11162788'
-        g.fillRect(x + 24, y + 31, 61, 14)
-        g.fillRect(x + 27 + random() * 25, y + 33, 18, 64)
-        g.fillStyle = '#837f75'
-        g.fillRect(x + 49, y + 31, 3, 68)
-        g.fillRect(x + 24, y + 49, 62, 2)
-        g.fillStyle = '#cbcdd0'
-        g.fillRect(x + 15, y + 100, 77, 5)
-      }
-    for (let i = 0; i < 35000; i++) {
-      g.fillStyle = '#26253216'
-      g.fillRect(random() * 1024, random() * 1024, random() * 4, random() * 38)
-    }
-  })
-  const emissiveMap = canvas(1024, 1024, (g) => {
-    g.fillStyle = '#000'
-    g.fillRect(0, 0, 1024, 1024)
-    for (const [x, y] of lit) {
-      const shade = g.createLinearGradient(x, y + 30, x, y + 96)
-      shade.addColorStop(0, random() > 0.33 ? '#e7aa64' : '#d0dadf')
-      shade.addColorStop(1, '#804623')
-      g.fillStyle = shade
-      g.fillRect(x + 25, y + 33, 59, 64)
-      for (let j = 0; j < 12; j++) {
-        g.fillStyle = 'rgba(20,18,26,' + random() * 0.46 + ')'
-        g.fillRect(x + 25 + j * 5, y + 33, 5, 64)
-      }
-      g.fillStyle = '#563a25'
-      g.fillRect(x + 49, y + 31, 3, 68)
-      g.fillRect(x + 24, y + 49, 62, 2)
-    }
-  })
-  const mat = new T.MeshLambertMaterial({ map, emissiveMap, emissive: 0xffeddb })
-  // Shift illuminated flats by whole bays on each block.
-  emissiveMap.wrapS = T.RepeatWrapping
-  mat.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <uv_vertex>',
-      `
-      #include <uv_vertex>
-      vEmissiveMapUv.x += floor(10.*fract(dot(instanceMatrix[3].xz,vec2(.13,.027))))*.1;
-    `,
-    )
-  }
-  return mat
+
+type LightSpot = {
+  x: number
+  y: number
+  z: number
+  color: number
+  intensity: number
+  distance: number
+  priority: number
 }
+
 const cube = new T.BoxGeometry(),
   cylinder = new T.CylinderGeometry(0.76, 1, 1, 6)
-const concrete = new T.MeshLambertMaterial(),
+const concrete = new T.MeshStandardMaterial({ roughness: 0.9, metalness: 0.0 }),
   electric = new T.MeshBasicMaterial(),
-  asphalt = road(),
-  panel = block()
-const white = 0xb9c2c7,
-  iron = 0x323336
+  asphalt = road()
+const white = 0xbec8d0,
+  iron = 0x323438
+
+// Realistic muted European winter car paint finishes (silver, dark grey, black, navy, burgundy, white, slate)
+const carPaints = [0xa6adb5, 0x454c55, 0x20242a, 0x263b5a, 0x6e272e, 0xcccfd3, 0x56645e, 0x776856]
+const carNames = ['CarSedan', 'CarHatch', 'CarWagon', 'CarSUV', 'CarOldSedan', 'CarVan']
+const panelConcreteTints = [0xefeae2, 0xe2dcd2, 0xd8d3ca, 0xe8e2d8]
+const curbTints = [0xf2f0ec, 0xe4e2dc, 0xd8d5ce, 0xebe6dd, 0xcac8c4]
+const curbVariants = [
+  'CurbIntactA',
+  'CurbIntactA',
+  'CurbIntactB',
+  'CurbIntactB',
+  'CurbWorn',
+  'CurbWorn',
+  'CurbChipped',
+  'CurbBroken',
+  'CurbSunken',
+]
+
 class Batch {
   group = new T.Group()
   batches = new Map<
     string,
-    { geo: T.BufferGeometry; mat: T.Material; matrix: T.Matrix4[]; tint: T.Color[] }
+    { geo: T.BufferGeometry; mat: T.Material; matrix: T.Matrix4[]; tint: T.Color[]; castsShadow: boolean }
   >()
   add(
     g: T.BufferGeometry,
@@ -139,9 +102,11 @@ class Batch {
     d: number,
     a = 0,
     q?: T.Quaternion,
+    castsShadow = false,
   ) {
-    const k = g.uuid + m.uuid
-    if (!this.batches.has(k)) this.batches.set(k, { geo: g, mat: m, matrix: [], tint: [] })
+    const k = g.uuid + ':' + m.uuid + ':' + (castsShadow ? '1' : '0')
+    if (!this.batches.has(k))
+      this.batches.set(k, { geo: g, mat: m, matrix: [], tint: [], castsShadow })
     const b = this.batches.get(k)!
     b.matrix.push(
       new T.Matrix4().compose(
@@ -151,6 +116,37 @@ class Batch {
       ),
     )
     b.tint.push(new T.Color(c))
+  }
+  asset(
+    assets: WorldAssets,
+    key: string,
+    x: number,
+    y: number,
+    z: number,
+    yaw = 0,
+    sx = 1,
+    sy = 1,
+    sz = 1,
+    tint = 0xffffff,
+  ) {
+    const parts = assets[key]
+    if (!parts) return
+    for (const part of parts) {
+      this.add(
+        part.geo,
+        part.mat,
+        part.tintable ? tint : 0xffffff,
+        x,
+        y,
+        z,
+        sx,
+        sy,
+        sz,
+        yaw,
+        undefined,
+        part.castsShadow,
+      )
+    }
   }
   box(
     c: number,
@@ -163,7 +159,7 @@ class Batch {
     a = 0,
     m: T.Material = concrete,
   ) {
-    this.add(cube, m, c, x, y, z, w, h, d, a)
+    this.add(cube, m, c, x, y, z, w, h, d, a, undefined, m === concrete && h > 0.25)
   }
   rod(c: number, a: T.Vector3, b: T.Vector3, r: number) {
     const p = a.clone().lerp(b, 0.5)
@@ -182,89 +178,224 @@ class Batch {
     )
   }
   finish() {
-    for (const { geo, mat, matrix, tint } of this.batches.values()) {
+    for (const { geo, mat, matrix, tint, castsShadow } of this.batches.values()) {
       const mesh = new T.InstancedMesh(geo, mat, matrix.length)
       matrix.forEach((v, i) => {
         mesh.setMatrixAt(i, v)
         mesh.setColorAt(i, tint[i])
       })
+      mesh.receiveShadow = mat.name !== 'TwigsMat'
+      mesh.castShadow = castsShadow
       mesh.computeBoundingSphere()
       this.group.add(mesh)
     }
     return this.group
   }
 }
-function tree(B: Batch, o: Box, r: () => number) {
-  const { x, z } = o
-  if (o.style === 'spruce') {
-    const h = 6.5 + o.roll * 6.5
-    B.rod(0x3a2f29, new V(x, 0, z), new V(x, h * 0.4, z), 0.17)
-    B.add(spruce, needles, 0xffffff, x, 0, z, h * 1.05, h, h * 1.05, o.roll * 9)
-    return
-  }
-  const h = 5.5 + r() * 6
-  const trunk = new V(x, 0, z)
-  B.rod(0x37312f, trunk, new V(x + 0.23, h * 0.87, z), 0.15)
-  // Root flare with snow banked against it.
-  B.rod(0x37312f, trunk, new V(x + 0.02, 0.5, z), 0.22)
-  B.rod(white, trunk, new V(x, 0.16, z), 0.42)
-  function branch(p: T.Vector3, a: number, l: number, depth: number) {
-    const q = p.clone().add(new V(Math.sin(a) * l, 0.4 * l + r() * l, Math.cos(a) * l))
-    const t = 0.011 * depth ** 1.53
-    B.rod(0x2d292a, p, q, t)
-    if (depth === 3) {
-      const up = new V(0, t * 0.75, 0)
-      B.rod(white, p.clone().add(up), q.clone().add(up), t * 0.62)
-    }
-    if (depth > 1) for (const d of [-1, 1]) branch(q, a + d * r() * 1.39, l * 0.695, depth - 1)
-  }
-  for (const a of [x, x + Math.PI / 3, x + (Math.PI * 2) / 3])
-    B.add(crown, twigs, 0xd6d6da, x + 0.12, 0.716 * h, z, h * 0.96, h, 1, a)
-  for (let i = 0; i < 8; i++)
-    branch(new V(x + 0.11, h * (0.35 + 0.061 * i), z), i * 2.35, h * (0.106 + r() * 0.094), 3)
-}
-function building(prop: Prop, o: Box, r: () => number, near: Prop) {
-  if (o.style === 'town') return town(prop, o, near)
-  if (o.style === 'wood') return cottage(prop, o, near)
-  if (o.style === 'tower') return tower(prop, o)
-  const { w, d, h, side: s } = o,
-    front = (-s * w) / 2
-  prop(s < 0 ? 0xc2c9d1 : 0xe9ddd2, 0, h / 2, 0, w, h, d, panel, bays)
-  prop(0x47474a, 0, 0.47, 0, w + 0.22, 0.94, d + 0.12)
-  prop(white, 0, h + 0.13, 0, w + 0.46, 0.27, d + 0.42)
-  // The back row only shows through the fog.
-  if (d > 35) return
-  // The yard lane, the paths to the stairs and one path out to the pavement.
-  if (o.z < -55) {
-    prop(0xa4a9ae, front - s * (w / 2 - 3.2), 0.025, 0, 3.4, 0.05, 36, trodden)
-    prop(0xbcc1c6, front - s * 8, 0.03, 6, 16, 0.06, 1.9, trodden)
-  }
-  for (const dz of [-12, 0, 12]) {
-    prop(0xbcc1c6, front - s * 1.4, 0.03, dz, 2.8, 0.06, 1.9, trodden)
-    prop(0x302d2b, front, 1.18, dz, 0.26, 2.38, 1.75)
-    prop(iron, front - s * 0.67, 2.52, dz, 1.7, 0.185, 2.84)
-    prop(white, front - s * 0.67, 2.64, dz, 1.76, 0.11, 2.92)
-    prop(0xc18049, front - s * 0.141, 2.13, dz, 0.08, 0.23, 0.96, electric)
-    // Steps, a bin and a bench at each stair.
-    prop(0x6d6f72, front - s * 0.8, 0.09, dz, 1.5, 0.18, 2.4)
-    prop(0x3a4a44, front - s * 1.6, 0.42, dz + 2.1, 0.42, 0.84, 0.42)
-    prop(0x6a513c, front - s * 1.5, 0.46, dz - 2.5, 0.45, 0.07, 1.7)
-    for (const k of [-0.7, 0.7]) prop(0x55585b, front - s * 1.5, 0.22, dz - 2.5 + k, 0.4, 0.44, 0.09)
-  }
-  for (let j = 0; j < 8; j++)
-    for (const dz of [-9, 6]) {
-      const y = ((j + 0.26) * h) / 8
-      prop(0x746e64, front, y, dz, 2.1, h * 0.041, 5.746)
-      prop(white, front, y + h * 0.021, dz, 2.18, 0.081, 5.78)
-      prop(0x2f3035, front - s * 0.92, y + h * 0.044, dz, 0.08, h * 0.042, 0.09)
-    }
-  for (let i = 0; i < 4; i++) prop(iron, r() * 3, h + 0.5, r() * 13, 1.1, 1, 1.2)
-  // Roof aerials
-  for (const dz of [-8, 5]) {
-    prop(iron, -1, h + 1.7, dz, 0.05, 3.2, 0.05)
-    for (const y of [2.5, 2.9, 3.2]) prop(iron, -1, h + y, dz, 0.04, 0.04, 1.3)
+
+// Sagging overhead winter utility/power cable between two 3D points.
+function saggingCable(B: Batch, a: T.Vector3, b: T.Vector3, sag = 0.55) {
+  const segs = 4
+  let prev = a
+  for (let i = 1; i <= segs; i++) {
+    const t = i / segs
+    const cur = a.clone().lerp(b, t)
+    cur.y -= 4 * sag * t * (1 - t)
+    B.rod(0x1b1d22, prev, cur, 0.016)
+    prev = cur
   }
 }
+
+// Place a detailed 5-story or 9-story Soviet concrete panel block from Blender + courtyard dressing.
+function panelBuilding(
+  B: Batch,
+  fine: Batch,
+  assets: WorldAssets,
+  o: Box,
+  r: () => number,
+  lightSpots: LightSpot[],
+) {
+  const distFromRoad = Math.abs(o.x - line(-o.z))
+  const is9 = o.h >= 20
+  // Use ultra-lean Panel9Far LOD for deep background skyline rows (saves >120K triangles with zero visual loss!)
+  const variant =
+    distFromRoad > 40
+      ? 'Panel9Far'
+      : is9
+        ? o.roll < 0.5
+          ? 'Panel9A'
+          : 'Panel9B'
+        : o.roll < 0.5
+          ? 'Panel5A'
+          : 'Panel5B'
+  // Blender model front faces -X; rotate PI on left (-X) side of road so entrances face the street!
+  const faceYaw = o.yaw + (o.side < 0 ? Math.PI : 0)
+  const tint = panelConcreteTints[Math.floor(o.roll * 19) % panelConcreteTints.length]
+  B.asset(assets, variant, o.x, 0, o.z, faceYaw, 1, 1, 1, tint)
+
+  // Background skyline rows don't need close-up courtyard furniture or entrance point lights.
+  if (distFromRoad > 40) return
+
+  const len = is9 ? 30 : 28
+  const hw = is9 ? 6.3 : 6.1
+  const frame = { x: o.x, z: o.z, yaw: faceYaw }
+  const prop = props(fine, o.x, o.z, faceYaw)
+
+  // Continuous raised concrete-slab courtyard sidewalk running along the ENTIRE front of the panel block!
+  prop(0x6c7178, -hw - 1.5, -0.02, 0, 2.7, 0.22, len + 2.4)
+  prop(0xd2dae2, -hw - 1.5, 0.095, 0, 2.58, 0.015, len + 2.2, courtyardWalkMat)
+  // Low concrete walkway curb separating courtyard sidewalk from snow hills & parking lot
+  prop(0x8a8f96, -hw - 2.84, 0.06, 0, 0.16, 0.14, len + 2.4)
+
+  // Compacted snowy footpaths, warm entrance lamps, deluxe benches, bins & snow-covered hedges at both entrances
+  for (const dz of [-len * 0.25, len * 0.25]) {
+    // Trodden snowy footpath stepping off the courtyard walkway toward the parking lot / main street
+    prop(0xd8e0e8, -hw - 3.6, 0.036, dz, 1.8, 0.03, 2.0, trodden)
+
+    // Wall-mounted warm sodium entrance lamp right above the snow-laden stogelis canopy (Ref Image 2!)
+    const lampPt = world(frame, -hw - 0.85, dz - 0.78)
+    glow(fine.group, lampPt.x, 3.16, lampPt.z, 3.8, 0xffa64a, 0.76)
+    // Warm ground light pool under canopy & steps
+    const poolPt = world(frame, -hw - 1.4, dz)
+    fine.add(flat, spill, 0xff9a3c, poolPt.x, 0.106, poolPt.z, 8.8, 1, 8.8)
+    lightSpots.push({
+      x: lampPt.x,
+      y: 3.15,
+      z: lampPt.z,
+      color: 0xff9a3c,
+      intensity: 68,
+      distance: 16,
+      priority: 1,
+    })
+
+    // High-detail cast-iron & wood courtyard bench + trash bin + snow-blanketed hedges beside each entrance
+    const benchPt = world(frame, -hw - 2.15, dz + 2.65)
+    fine.asset(assets, 'CourtyardBenchDeluxe', benchPt.x, 0.09, benchPt.z, faceYaw)
+    const binPt = world(frame, -hw - 1.95, dz - 2.30)
+    fine.asset(assets, 'TrashBin', binPt.x, 0.09, binPt.z, faceYaw)
+    const hedgePt = world(frame, -hw - 3.55, dz + (dz > 0 ? 4.8 : -4.8))
+    fine.asset(assets, 'SnowHedge', hedgePt.x, 0, hedgePt.z, faceYaw)
+  }
+
+  // Sculpted 3D snowdrifts piled at building gable corners
+  for (const sy of [-1, 1]) {
+    const cornerPt = world(frame, -hw - 1.1, sy * (len * 0.5 + 0.6))
+    fine.asset(assets, 'SnowbankCorner', cornerPt.x, 0, cornerPt.z, faceYaw + sy * 0.4, 1.0, 0.9, 1.0)
+  }
+
+  // Dedicated courtyard parking lot (slushy asphalt, concrete curbs, wheel stops, bollards, connecting walkway & courtyard lamp!)
+  if (o.z < -18 && distFromRoad < 36) {
+    // Aligned with bayX = 16.2..17.2 m (for building at 29.8 m, hw = 6.2 -> padX = -hw - 7.1 puts pad at 16.5 m!)
+    const padX = -hw - 7.1
+    // Matte winter slushy parking lot asphalt pad
+    prop(0xffffff, padX, 0.024, 0, 8.2, 0.03, 27.6, parkingAsphalt)
+    // Raised concrete curbs along the building-side & ends of the courtyard parking pad
+    prop(0x82878e, padX + 4.15, 0.09, 0, 0.22, 0.18, 27.8)
+    for (const endZ of [-13.9, 13.9]) {
+      prop(0x82878e, padX, 0.09, endZ, 8.4, 0.18, 0.22)
+      const sbPt = world(frame, padX, endZ + Math.sign(endZ) * 1.05)
+      fine.asset(assets, 'SnowbankLong', sbPt.x, -0.02, sbPt.z, faceYaw + Math.PI / 2, 0.92, 1.0, 1.25)
+    }
+    // Precast concrete wheel-stop bumpers along the parking bays
+    for (const wz of [-10.5, -5.8, -1.2, 3.4, 8.2]) {
+      const wsPt = world(frame, padX + 2.65, wz)
+      fine.asset(assets, 'CourtyardWheelStop', wsPt.x, 0.03, wsPt.z, faceYaw)
+    }
+    // Concrete sidewalk bollards separating the courtyard parking bay from the snow-hill park & main sidewalk
+    for (let k = -3; k <= 3; k++) {
+      const bolPt = world(frame, padX - 4.25, k * 3.85)
+      fine.asset(assets, 'ConcreteBollard', bolPt.x, 0, bolPt.z, faceYaw)
+    }
+    // Connecting concrete-slab courtyard path from the main street sidewalk past the parking end to the building walkway!
+    for (const pathZ of [-15.8, 15.8]) {
+      prop(0x6c7178, padX - 3.0, -0.02, pathZ, 12.8, 0.18, 1.95)
+      prop(0xd2dae2, padX - 3.0, 0.075, pathZ, 12.6, 0.015, 1.82, courtyardWalkMat)
+    }
+    // Courtyard lamp pole casting warm sodium light across parked realistic snow-covered cars
+    const clPt = world(frame, padX + 4.45, r() < 0.5 ? -3.0 : 3.0)
+    fine.asset(assets, 'StreetlampCourtyard', clPt.x, 0, clPt.z, faceYaw)
+    const bulbPt = world({ x: clPt.x, z: clPt.z, yaw: faceYaw }, -0.38, 0)
+    glow(fine.group, bulbPt.x, 5.45, bulbPt.z, 5.8, 0xffa446, 0.72)
+    fine.add(flat, spill, 0xd87a30, bulbPt.x, 0.045, bulbPt.z, 15, 1, 15)
+    lightSpots.push({
+      x: bulbPt.x,
+      y: 5.3,
+      z: bulbPt.z,
+      color: 0xffa042,
+      intensity: 112,
+      distance: 22,
+      priority: 2,
+    })
+  }
+}
+
+// Place iconic "Lietuvos Spauda" or "Kebabai" roadside kiosk with warm glowing interior light & slush footprints!
+function placeKiosk(
+  B: Batch,
+  fine: Batch,
+  assets: WorldAssets,
+  o: Box,
+  lightSpots: LightSpot[],
+) {
+  const isKebab = o.style === 'kebabai'
+  const faceYaw = o.yaw + (o.side < 0 ? Math.PI : 0)
+  const frame = { x: o.x, z: o.z, yaw: faceYaw }
+  const prop = props(fine, o.x, o.z, faceYaw)
+
+  // Deeply grounded concrete plinth + interlocking brick (trinkelės) sidewalk plaza apron (zero floating gaps!)
+  prop(0x6e747c, -0.7, -0.02, 0, o.w + 3.1, 0.24, o.d + 2.7)
+  prop(0xc8d0d8, -0.7, 0.116, 0, o.w + 3.05, 0.014, o.d + 2.65, plazaPaving)
+  // Compacted slushy footsteps area right in front of the ordering hatch
+  prop(0x9ca4ad, -o.w * 0.5 - 1.15, 0.128, 0, 2.2, 0.012, o.d * 0.9, trodden)
+
+  // Blender Draco-compressed PBR Kiosk model sitting cleanly on sidewalk level (y = 0.12)
+  B.asset(assets, isKebab ? 'Kebabai' : 'Spauda', o.x, 0.12, o.z, faceYaw)
+
+  // Soft contact shade grounding the kiosk
+  prop(0xffffff, 0, 0.132, 0, o.w + 1.5, 1, o.d + 1.5, shade, flat)
+
+  // Warm interior glow spilling across the snowy sidewalk + subtle halos + balanced real PointLight!
+  const frontPt = world(frame, -o.w * 0.5 - 1.5, 0)
+  const lightPt = world(frame, -o.w * 0.5 - 2.35, 0)
+  fine.add(flat, spill, isKebab ? 0xffae4a : 0xffb85c, frontPt.x, 0.136, frontPt.z, 8.2, 1, 8.2)
+
+  if (isKebab) {
+    // Subtle red rooftop KEBABAI halo + red neon OPEN glow + gentle warm counter glow (no washout!)
+    const signPt = world(frame, -o.w * 0.5 - 0.06, 0)
+    glow(fine.group, signPt.x, 3.22, signPt.z, 3.6, 0xff3b28, 0.28)
+    const openPt = world(frame, -o.w * 0.5 - 0.14, 0.42)
+    glow(fine.group, openPt.x, 1.38, openPt.z, 1.25, 0xff2a1e, 0.44)
+    glow(fine.group, frontPt.x, 2.05, frontPt.z, 3.4, 0xffb347, 0.22)
+    lightSpots.push({
+      x: lightPt.x,
+      y: 2.95,
+      z: lightPt.z,
+      color: 0xffae4c,
+      intensity: 88,
+      distance: 19,
+      priority: 3,
+    })
+  } else {
+    // Warm cozy glow from Lietuvos Spauda magazine windows & crimson fascia (keeps text & magazines crisp!)
+    const winPt = world(frame, -o.w * 0.5 - 0.25, 0)
+    glow(fine.group, winPt.x, 1.85, winPt.z, 3.4, 0xffb85c, 0.22)
+    glow(fine.group, winPt.x, 2.78, winPt.z, 2.8, 0xff6e48, 0.20)
+    lightSpots.push({
+      x: lightPt.x,
+      y: 2.9,
+      z: lightPt.z,
+      color: 0xffb456,
+      intensity: 84,
+      distance: 19,
+      priority: 3,
+    })
+  }
+
+  // Snow-dusted flanking bush & sculpted corner snowdrift beside kiosk back edge
+  const driftPt = world(frame, o.w * 0.5 + 0.85, 0)
+  fine.asset(assets, 'SnowbankCorner', driftPt.x, 0, driftPt.z, faceYaw + 0.5, 0.85, 0.8, 0.85)
+}
+
 function hut(B: Batch, i: number, branch: number) {
   const { x, z } = site(i, branch)
   const label = ['DISPEČERINĖ', 'TP • 04', 'VAISTINĖ', 'MAISTO PREKĖS', 'TP • 19', 'EVAKUACIJA'][i]
@@ -322,7 +453,7 @@ function hut(B: Batch, i: number, branch: number) {
       electric,
     )
   B.box(0xff9f4b, x - 2.94, 2.32, z, 0.428, 0.059, 0.746, 0, electric)
-  glow(B.group, x - 3.23, 2.35, z, 3, 0xff9638, 0.58)
+  glow(B.group, x - 3.23, 2.35, z, 3.4, 0xff9a3c, 0.64)
   plane(
     B.group,
     sign(label, '#252828', '#f2d8ab', 6),
@@ -349,6 +480,7 @@ function hut(B: Batch, i: number, branch: number) {
     0.51,
   )
   if (!i) return
+  // Illuminated bus stop shelter with glowing ad frame (Ref Image 9!)
   B.box(iron, x - 5.01, 2.38, z + 7, 2.245, 0.164, 4.76)
   B.box(white, x - 5.01, 2.529, z + 7, 2.37, 0.173, 4.84)
   for (const j of [-2, 2]) B.box(iron, x - 4.19, 1.195, z + 7 + j, 0.089, 2.39, 0.089)
@@ -363,9 +495,10 @@ function hut(B: Batch, i: number, branch: number) {
     3.382,
     0.53,
     -Math.PI / 2,
-    0.58,
+    0.68,
   )
 }
+
 function depot(B: Batch) {
   B.box(0x675349, 0, 4.2, 22, 55, 8.4, 16)
   B.box(white, 0, 8.52, 22, 56, 0.3, 16.7)
@@ -414,6 +547,7 @@ function depot(B: Batch) {
     0.41,
   )
 }
+
 // Boxes placed in the frame of a point on the ground.
 const props =
   (B: Batch, x: number, z: number, a: number): Prop =>
@@ -430,44 +564,113 @@ const props =
       l,
       a + turn,
     )
-function details(B: Batch, s: number, b: number) {
+
+function details(B: Batch, assets: WorldAssets, s: number, b: number) {
   const x = line(s, b),
     z = -s,
     a = heading(s, b),
     bridge = s >= 1792 && s < 1888
   const prop = props(B, x, z, a)
+  const frame = { x, z, yaw: a }
+
   if (bridge) {
     for (const d of [-1, 1]) {
-      for (let j = 0; j < 16; j++) prop(0x235044, 7.636 * d, 0.73, -j * 2, 0.124, 1.44, 0.162)
-      for (const y of [0.42, 0.74, 1.04, 1.45]) prop(0x264f46, 7.64 * d, y, -15, 0.171, 0.09, 32)
-      prop(white, 7.64 * d, 1.534, -15, 0.194, 0.103, 32)
+      for (let j = 0; j < 16; j++) prop(0x235044, 6.8 * d, 0.73, -j * 2, 0.124, 1.44, 0.162)
+      for (const y of [0.42, 0.74, 1.04, 1.45]) prop(0x264f46, 6.8 * d, y, -15, 0.171, 0.09, 32)
+      prop(white, 6.8 * d, 1.534, -15, 0.194, 0.103, 32)
     }
     for (const d of [-1, 1]) {
-      // Wings at the abutments, lanterns along the parapet and stone plinths at the corners.
       for (const [from, dz] of [
         [river[0], 1],
         [river[1] - 32, -31],
       ])
         if (s === from) {
-          for (const y of [0.42, 0.74, 1.04, 1.45]) prop(0x264f46, 12.9 * d, y, dz, 10.4, 0.09, 0.171)
-          prop(white, 12.9 * d, 1.534, dz, 10.4, 0.103, 0.194)
-          for (let j = 0; j < 6; j++) prop(0x235044, (8.2 + j * 1.9) * d, 0.73, dz, 0.162, 1.44, 0.124)
-          prop(0x8b8983, 8.7 * d, 1.3, dz, 1.7, 2.6, 1.7)
-          prop(0xa5a39b, 8.7 * d, 2.7, dz, 2, 0.24, 2)
-          prop(white, 8.7 * d, 2.88, dz, 1.9, 0.14, 1.9)
+          for (const y of [0.42, 0.74, 1.04, 1.45]) prop(0x264f46, 12.4 * d, y, dz, 10.4, 0.09, 0.171)
+          prop(white, 12.4 * d, 1.534, dz, 10.4, 0.103, 0.194)
+          for (let j = 0; j < 6; j++) prop(0x235044, (7.4 + j * 1.9) * d, 0.73, dz, 0.162, 1.44, 0.124)
+          prop(0x8b8983, 7.8 * d, 1.3, dz, 1.7, 2.6, 1.7)
+          prop(0xa5a39b, 7.8 * d, 2.7, dz, 2, 0.24, 2)
+          prop(white, 7.8 * d, 2.88, dz, 1.9, 0.14, 1.9)
         }
       for (const dz of [-8, -24]) {
-        prop(0x1f3a33, 7.64 * d, 2.5, dz, 0.12, 2.2, 0.12)
-        prop(0xffd9a0, 7.64 * d, 3.75, dz, 0.3, 0.42, 0.3, electric)
-        prop(0x1f3a33, 7.64 * d, 4.02, dz, 0.42, 0.12, 0.42)
+        prop(0x1f3a33, 6.8 * d, 2.5, dz, 0.12, 2.2, 0.12)
+        prop(0xffd9a0, 6.8 * d, 3.75, dz, 0.3, 0.42, 0.3, electric)
+        prop(0x1f3a33, 6.8 * d, 4.02, dz, 0.42, 0.12, 0.42)
       }
-      // Piers with ice collars
-      prop(0x77756f, 5 * d, -3.1, -15, 5, 3.4, 2.6)
-      prop(white, 5 * d, -4.2, -15, 5.8, 0.3, 3.4)
+      prop(0x77756f, 4.2 * d, -3.1, -15, 5, 3.4, 2.6)
+      prop(white, 4.2 * d, -4.2, -15, 5.8, 0.3, 3.4)
     }
     return
   }
+
   const index = s / 32
+  const r = rng(4100 + Math.round(s) * 17 + b * 53)
+
+  // Natural winter street road objects aligned with the narrowed 6.4 m rutted snow road:
+  // potholes inside carved wheel ruts, manhole lids, curb storm drains, dirty gutter slush & SMĖLIS salt boxes!
+  if (s >= 16) {
+    // Two staggered cast-iron manhole lids peeking through the carved wheel ruts
+    for (const [mDz, mLane] of [
+      [-9, (index % 2 === 0 ? 0.68 : -0.68) + (r() - 0.5) * 0.35],
+      [-23, (index % 2 === 0 ? -1.92 : 1.92) + (r() - 0.5) * 0.35],
+    ]) {
+      const mh = world(frame, mLane, mDz)
+      const my = roadSnowProfile(mLane, s - mDz).y + 0.004
+      B.asset(assets, 'ManholeCover', mh.x, my, mh.z, a + r() * 3.14)
+    }
+    // Curb-side storm drain grates every 16 m + dirty frozen wheel-arch slush chunks along the curbs
+    for (const d of [-1, 1]) {
+      for (const dz of [-7, -23]) {
+        const dxG = d * (curb - 0.34)
+        const dg = world(frame, dxG, dz)
+        const dyG = Math.min(0.055, roadSnowProfile(dxG, s - dz).y)
+        B.asset(assets, 'DrainGrate', dg.x, dyG, dg.z, a)
+      }
+      // Dirty frozen slush/ice chunks kicked off wheel arches along both gutters
+      for (let k = 0; k < 3; k++) {
+        const dxS = d * (curb - 0.24 - r() * 0.34)
+        const dzS = -3 - r() * 26
+        const scPt = world(frame, dxS, dzS)
+        const sc = 0.65 + r() * 0.58
+        const syS = roadSnowProfile(dxS, s - dzS).y - 0.01
+        B.asset(assets, 'SlushChunk', scPt.x, syS, scPt.z, a + r() * 6.28, sc, sc * 0.85, sc)
+      }
+    }
+    // 2–3 weathered damp potholes sitting naturally inside the deep carved wheel grooves
+    for (let k = 0; k < 3; k++) {
+      if (r() < 0.78) {
+        const rutX = [0.64, -2.02, 2.02, -0.64][(Math.round(index) + k) % 4] + (r() - 0.5) * 0.28
+        const pz = -4 - k * 9.2 - r() * 3.5
+        const pPt = world(frame, rutX, pz)
+        const py = roadSnowProfile(rutX, s - pz).y + 0.002
+        const sc = 0.68 + r() * 0.48
+        B.asset(
+          assets,
+          r() < 0.55 ? 'RoadPotholeA' : 'RoadPotholeB',
+          pPt.x,
+          py,
+          pPt.z,
+          a + r() * 6.28,
+          sc,
+          1,
+          sc * (0.85 + r() * 0.35),
+        )
+      }
+    }
+    // Authentic blue Lithuanian "No Stopping" signs right beside the concrete curbs (Ref Image 6!)
+    if (index % 3 === 1 && !crossing(s) && !sites.some((st) => Math.abs(st.s - s) < 20)) {
+      const d = index % 2 === 0 ? 1 : -1
+      const signPt = world(frame, d * (curb + 0.58), -18)
+      B.asset(assets, 'SignNoStop', signPt.x, 0.16, signPt.z, a)
+    }
+    // Yellow Lithuanian municipal winter grit/salt box ("SMĖLIS") near crossings & bus stops
+    if ((crossing(s) || sites.some((st) => st.s === s && s > 0)) && r() < 0.85) {
+      const side = crossing(s) ? -1 : 1
+      const sbPt = world(frame, side * 6.1, crossing(s) ? 7.6 : 11.5)
+      B.asset(assets, 'SaltBin', sbPt.x, 0.16, sbPt.z, a + (side < 0 ? Math.PI : 0))
+    }
+  }
+
   if (s === 640 || s === 1280) {
     for (const d of [-1, 1]) {
       prop(0x604e3a, d * 0.31, 5.68, 0, 0.147, 0.13, 1.59)
@@ -475,17 +678,20 @@ function details(B: Batch, s: number, b: number) {
     }
     plane(B.group, sign('40', '#c79035', '#222', 1), x + 3.46, 4.27, z, 0.76, 0.76, 0, 0.51)
   }
+
   if (s > 0 && index % 5 === 3) {
     const back = crossing(s) ? 6.3 : 0
-    for (let j = -5; j <= 5; j++) prop(0xbdb9ad, j, 0.024, back, 0.474, 0.01, 2.44)
+    for (let j = -2.5; j <= 2.5; j += 1.0)
+      prop(0xbdb9ad, j, roadSnowProfile(j, s - back).y + 0.008, back, 0.44, 0.01, 2.35)
     for (const d of [-1, 1]) {
       const post = d < 0 ? 6.6 : 4.064
-      prop(iron, d * 6.5, post / 2, back + 2, 0.119, post, 0.113)
-      prop(0x101419, d * 6.5, 3.535, back + 2, 0.421, 1.25, 0.375)
+      const postX = d * (curb + 0.65)
+      prop(iron, postX, post / 2, back + 2, 0.119, post, 0.113)
+      prop(0x101419, postX, 3.535, back + 2, 0.421, 1.25, 0.375)
       for (let j = 0; j < 3; j++)
         prop(
           j === 1 ? 0xdd8a34 : 0x1e1a1b,
-          d * 6.5,
+          postX,
           3.903 - j * 0.362,
           back + 2.201,
           0.267,
@@ -493,6 +699,9 @@ function details(B: Batch, s: number, b: number) {
           0.058,
           j === 1 ? electric : concrete,
         )
+      // Blue Lithuanian Pedestrian Crossing road sign beside every crosswalk (Ref Image 9!)
+      const csPt = world(frame, d * (curb + 1.25), back + 3.2)
+      B.asset(assets, 'SignCrosswalk', csPt.x, 0.16, csPt.z, a)
     }
     const streets = [
       'Antakalnio g.',
@@ -505,8 +714,7 @@ function details(B: Batch, s: number, b: number) {
     plane(
       B.group,
       sign(streets[Math.min(5, Math.floor(s / 400))], '#234265', '#f1f0df', 6),
-      // Above the usual height of the chase camera.
-      x - 7.4,
+      x - 4.7,
       6.3,
       z + back + 2,
       3.36,
@@ -516,6 +724,7 @@ function details(B: Batch, s: number, b: number) {
     )
   }
 }
+
 function wall(prop: Prop) {
   for (let j = 0; j < 8; j++) {
     const dz = 11.13 - j * 3.18
@@ -524,43 +733,37 @@ function wall(prop: Prop) {
     prop(0x6e6c63, 0, 1.155, dz + 1.51, 0.374, 2.31, 0.172)
   }
 }
-function garage(prop: Prop) {
-  for (let j = 0; j < 5; j++) {
-    const dz = j * 3.44 - 6.88
-    prop(0x63544a, 0, 1.549, dz, 6.795, 3.096, 3.434)
-    prop(j % 2 ? 0x364243 : 0x514037, 3.457, 1.392, dz, 0.147, 2.784, 3.006)
-    prop(iron, 3.54, 1.392, dz, 0.043, 2.781, 0.052)
-    prop(white, 0, 3.191, dz, 7.024, 0.218, 3.452)
-  }
-}
-const paving = new T.MeshLambertMaterial({
+
+// Full PBR weathered concrete sidewalk tiles/slabs with normal & roughness maps
+const paving = new T.MeshStandardMaterial({
   vertexColors: true,
   side: T.DoubleSide,
-  map: canvas(512, 512, (g) => {
-    const r = rng(77)
-    g.fillStyle = '#d4d8dc'
-    g.fillRect(0, 0, 512, 512)
-    // Slabs showing through trodden snow.
-    for (let i = 0; i < 64; i++) {
-      const v = 120 + r() * 60
-      g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v + 6) + ',' + (r() < 0.4 ? 0.75 : 0.22) + ')'
-      g.fillRect((i % 8) * 64 + 2, Math.floor(i / 8) * 64 + 2, 60, 60)
-    }
-    for (let i = 0; i < 9000; i++) {
-      g.fillStyle = r() < 0.4 ? '#5a5c6426' : '#f4f6f833'
-      g.fillRect(r() * 512, r() * 512, r() * 9, r() * 13)
-    }
-    for (let i = 0; i < 46; i++) {
-      g.fillStyle = '#4d525b3c'
-      g.beginPath()
-      g.ellipse(r() * 512, r() * 512, 5, 14, r() * 0.7 - 0.35, 0, 7)
-      g.fill()
-    }
-  }),
+  map: trinkelesMap,
+  normalMap: trinkelesNormalMap,
+  normalScale: new T.Vector2(1.35, 1.35),
+  roughnessMap: trinkelesRoughMap,
+  roughness: 0.90,
+  metalness: 0.0,
 })
-paving.map!.wrapS = paving.map!.wrapT = T.RepeatWrapping
-paving.map!.repeat.set(0.25, 0.25)
-// Ice floes on dark water.
+const plazaTrinkMap = trinkelesMap.clone()
+plazaTrinkMap.repeat.set(2.2, 2.2)
+plazaTrinkMap.needsUpdate = true
+const plazaTrinkNormal = trinkelesNormalMap.clone()
+plazaTrinkNormal.repeat.set(2.2, 2.2)
+plazaTrinkNormal.needsUpdate = true
+const plazaTrinkRough = trinkelesRoughMap.clone()
+plazaTrinkRough.repeat.set(2.2, 2.2)
+plazaTrinkRough.needsUpdate = true
+const plazaPaving = new T.MeshStandardMaterial({
+  map: plazaTrinkMap,
+  normalMap: plazaTrinkNormal,
+  normalScale: new T.Vector2(1.2, 1.2),
+  roughnessMap: plazaTrinkRough,
+  roughness: 0.90,
+  metalness: 0.0,
+})
+
+// Ice floes on dark river water.
 const ice = canvas(1024, 512, (g) => {
   const r = rng(31)
   g.fillStyle = '#101c27'
@@ -582,215 +785,611 @@ const ice = canvas(1024, 512, (g) => {
 })
 ice.wrapS = ice.wrapT = T.RepeatWrapping
 ice.repeat.set(9, 1)
-// Kerb stones, pavement and the ploughed ridge as strips that follow the road edge exactly.
-function kerbs(start: number, b: number) {
-  const at: number[] = [],
-    tint: number[] = [],
-    uv: number[] = [],
-    inds: number[] = []
-  const stone = new T.Color(0x8d9094),
-    slab = new T.Color(0xa3adb5),
-    drift = new T.Color(0xbac3cb)
-  // Gaps for the crossing streets.
+
+// Place individual non-identical 1.0 m precast concrete curb stones (intact, worn, chipped, broken, sunken)
+// separating the narrowed snow-rutted road (dx = ±3.20 m) cleanly from the concrete-slab sidewalk!
+function placeCurbStones(B: Batch, assets: WorldAssets, start: number, b: number) {
   const street = (s: number) => {
     const c = Math.round((s - 96) / 160) * 160 + 96
     return crossing(c) ? Math.abs(s - c) : 99
   }
-  const open = (s: number) => s < 4 || street(s) < 5
   const other = (s: number, x: number) =>
-    s > 640 && s < 1280 && Math.abs(x - line(s, 1 - b)) < curb - 0.01
-  const ridge = (s: number, d: number) => {
-    const rough = 0.6 + 0.22 * Math.sin(s * 0.37 + d) + 0.18 * Math.sin(s * 0.83 + 2 * d)
-    const stop = Math.min(...sites.map((o) => Math.abs(o.s - s)))
-    const gap = s > 36 ? street(s) - 6 : s - 4
-    return 0.3 * rough * Math.min(1, Math.max(0, stop - 8) / 5) * Math.min(1, Math.max(0, gap) / 4)
-  }
-  // In the old town the pavement runs to the shop fronts, except at a stop or beside the other line.
-  const outer = (s: number, d: number) => {
-    if (district(s) !== 'town' || (d > 0 && sites.some((o) => Math.abs(o.s - s) < 14))) return 9.35
-    const gap = (line(s, 1 - b) - line(s, b)) * d
-    return Math.max(9.35, Math.min(17.4, gap > 0.1 ? gap / 2 : 17.4))
-  }
+    s > 640 && s < 1280 && Math.abs(x - line(s, 1 - b)) < curb + 0.1
+
   for (const d of [-1, 1]) {
-    const strips: [T.Color, number, (s: number) => [number, number][]][] = [
-      [
-        stone,
-        4,
-        () => [
-          [curb, 0],
-          [curb, 0.15],
-        ],
-      ],
-      [
-        stone,
-        4,
-        () => [
-          [curb, 0.15],
-          [curb + 0.22, 0.15],
-        ],
-      ],
-      [
-        slab,
-        36,
-        () => [
-          [curb + 0.22, 0.14],
-          [9.35, 0.12],
-        ],
-      ],
-      [
-        slab,
-        36,
-        (s) => [
-          [9.35, 0.12],
-          [outer(s, d), 0.12],
-          [outer(s, d), 0],
-        ],
-      ],
-      [
-        drift,
-        4,
-        (s) => {
-          const h = ridge(s, d),
-            y = s > 36 ? 0.13 : 0
-          return [
-            [curb + 0.34, y],
-            [curb + 0.6, y + h * 0.8],
-            [curb + 0.95, y + h],
-            [curb + 1.5, y],
-          ]
-        },
-      ],
-    ]
-    // The deck of the bridge over the river bed.
-    if (start + 64 > river[0] - 4 && start < river[1] + 4) {
-      const deck = (s: number, p: [number, number][]) =>
-        s >= river[0] - 2 && s <= river[1] + 2 ? p : p.map(([x]): [number, number] => [x, 0])
-      strips.push(
-        [
-          stone,
-          36,
-          (s) =>
-            deck(s, [
-              [9.35, 0.12],
-              [9.35, -0.4],
-            ]),
-        ],
-        [
-          new T.Color(0x2c5a4c),
-          36,
-          (s) =>
-            deck(s, [
-              [9.2, -0.4],
-              [9.2, -1.5],
-            ]),
-        ],
-        [
-          stone,
-          36,
-          (s) =>
-            deck(s, [
-              [9.2, -1.5],
-              [0, -1.6],
-            ]),
-        ],
-      )
+    for (let s = Math.max(14, start); s < start + 64; s += 1) {
+      if (street(s) < 5.2) continue
+      const sMid = s + 0.5
+      const cx = line(sMid, b)
+      const a = heading(sMid, b)
+      const wx = cx + d * (curb + 0.09)
+      if (other(sMid, wx)) continue
+      // Deterministic per-stone variety so consecutive curb blocks are never identical!
+      const hVal = Math.abs(Math.imul(s * 73856093 ^ (d * 19349663) ^ (b * 83492791), 0x5bd1e995))
+      const variant = curbVariants[hVal % curbVariants.length]
+      const tint = curbTints[(hVal >>> 7) % curbTints.length]
+      const yJitter = (((hVal >>> 13) & 31) / 31 - 0.5) * 0.012
+      const yawJitter = (((hVal >>> 18) & 15) / 15 - 0.5) * 0.022
+      // Blender curb front bevel faces -X -> rotate PI on left (-X) side so bevel & broken chips face the road!
+      const yaw = a + (d < 0 ? Math.PI : 0) + yawJitter
+      B.asset(assets, variant, wx, yJitter - b * 0.004, -sMid, yaw, 1, 1, 1, tint)
     }
-    for (const [color, first, section] of strips)
-      for (let s = start, joined = false; s <= start + 64; s += 2) {
-        const points = section(s),
-          x = line(s, b)
-        if (open(s) || s < first || other(s, x + d * curb)) {
-          joined = false
-          continue
-        }
-        const n = at.length / 3,
-          k = points.length
-        for (const [dx, y] of points) {
-          at.push(x + d * dx, y - b * 0.004, -s)
-          uv.push(dx + y, s)
-          tint.push(color.r, color.g, color.b)
-        }
-        if (joined)
-          for (let i = 0; i < k - 1; i++)
-            inds.push(n + i - k, n + i, n + i + 1, n + i - k, n + i + 1, n + i + 1 - k)
-        joined = true
-      }
   }
-  const g = new T.BufferGeometry()
-  g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
-  g.setAttribute('color', new T.Float32BufferAttribute(tint, 3))
-  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  g.setIndex(inds)
-  g.computeVertexNormals()
-  return new T.Mesh(g, paving)
 }
 
-// Both arms of a side street, with ploughed edges and a lamp each.
-function sideStreet(B: Batch, s: number, b: number) {
+// High-resolution 3D sculpted narrow winter snow road (curb = 3.2 m -> 6.4 m total width, ~2x narrower!)
+// featuring lumpy packed snow ridges, center snow spine, slushy gutter shoulders, and deep carved 3D tire grooves!
+function buildSnowRoad(start: number, b: number) {
+  const stepS = 0.8
+  const nS = 80 // 64 m / 0.8 m for crisp sculpted wheel ruts & zero straight faceting!
+  const fracCols = [
+    -1.0, -0.89, -0.78, -0.66, -0.54, -0.40, -0.25, -0.11, 0.0, 0.11, 0.25, 0.40, 0.54, 0.66, 0.78,
+    0.89, 1.0,
+  ]
+  const nX = fracCols.length
+
   const at: number[] = [],
     uv: number[] = [],
+    col: number[] = [],
+    inds: number[] = []
+
+  const cRut = new T.Color(0xa2a9b2)
+  const cSlush = new T.Color(0xc5c1bc)
+  const cSnow = new T.Color(0xf4f8fc)
+  const tmp = new T.Color()
+
+  for (let is = 0; is <= nS; is++) {
+    const s = start + is * stepS
+    const cx = line(s, b)
+    // Smooth depot apron flare for s < 14 so trolleybus 1615 & player spawn sit on the wide depot yard
+    const depotFlare = 1 - T.MathUtils.smoothstep(s, 7, 15)
+    const halfW = curb + 0.04 + depotFlare * 3.6
+    for (let ix = 0; ix < nX; ix++) {
+      const f = fracCols[ix]
+      const dx = f * halfW
+      const prof = roadSnowProfile(dx, s)
+      at.push(cx + dx, prof.y - b * 0.002, -s)
+      uv.push(0.5 + 0.5 * f, (s - start) / 16)
+
+      // Vertex color depth shading: AO darkening inside carved tire grooves + bright packed snow crests!
+      if (prof.snowCover < 0.45) {
+        tmp.lerpColors(cRut, cSlush, prof.snowCover / 0.45)
+      } else {
+        tmp.lerpColors(cSlush, cSnow, (prof.snowCover - 0.45) / 0.55)
+      }
+      // Subtle dirty slush darkening right at the curb gutter edge
+      if (Math.abs(f) > 0.86 && s > 12) tmp.multiplyScalar(0.86)
+      col.push(tmp.r, tmp.g, tmp.b)
+    }
+  }
+
+  for (let is = 0; is < nS; is++) {
+    for (let ix = 0; ix < nX - 1; ix++) {
+      const a = is * nX + ix
+      const c = a + 1
+      const e = a + nX
+      const f = e + 1
+      // Upward (+Y) front-face winding!
+      inds.push(a, c, e, c, f, e)
+    }
+  }
+
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  g.setAttribute('color', new T.Float32BufferAttribute(col, 3))
+  g.setIndex(inds)
+  g.computeVertexNormals()
+  const mesh = new T.Mesh(g, asphalt.material)
+  mesh.receiveShadow = true
+  mesh.renderOrder = 1
+  return mesh
+}
+
+// Weathered concrete-slab sidewalks directly behind the 3D concrete curbs (mesh 1)
+// PLUS a realistic 3D unevenly-cleaned sidewalk snow overlay (mesh 2) with shoveled channels,
+// unshoveled crusty snow patches, and discontinuous curb snow drifts leaving concrete curbs visible!
+function kerbs(start: number, b: number, solid: Box[]) {
+  const walkAt: number[] = [],
+    walkTint: number[] = [],
+    walkUv: number[] = [],
+    walkInds: number[] = []
+  const snowAt: number[] = [],
+    snowTint: number[] = [],
+    snowUv: number[] = [],
+    snowInds: number[] = []
+  const roadCars = solid.filter((o) => o.kind === 'car')
+
+  const stoneTop = new T.Color(0x9ea2a6),
+    slushFoot = new T.Color(0x69635d),
+    slushMid = new T.Color(0x989a9f),
+    slabClean = new T.Color(0xb4bbc3),
+    slabFrost = new T.Color(0xd2dce6),
+    driftCrest = new T.Color(0xeef5fc),
+    driftShadow = new T.Color(0x9db2c8)
+
+  const street = (s: number) => {
+    const c = Math.round((s - 96) / 160) * 160 + 96
+    return crossing(c) ? Math.abs(s - c) : 99
+  }
+  const open = (s: number) => s < 14 || street(s) < 5.2
+  const other = (s: number, x: number) =>
+    s > 640 && s < 1280 && Math.abs(x - line(s, 1 - b)) < curb + 0.05
+
+  const fbm = (s: number, d: number) =>
+    0.48 * Math.sin(s * 0.21 + d * 1.7) +
+    0.32 * Math.cos(s * 0.59 - d * 2.3) +
+    0.20 * Math.sin(s * 1.43 + d * 0.9)
+
+  const outer = (s: number, d: number) => {
+    if (district(s) !== 'town' || (d > 0 && sites.some((o) => Math.abs(o.s - s) < 14))) return 6.50
+    const gap = (line(s, 1 - b) - line(s, b)) * d
+    return Math.max(6.50, Math.min(14.6, gap > 0.1 ? gap / 2 : 14.6))
+  }
+
+  type ProfilePt = [number, number, T.Color, number?, number?]
+  const appendStrip = (
+    at: number[],
+    tint: number[],
+    uv: number[],
+    inds: number[],
+    uvScale: number,
+    stepS: number,
+    d: number,
+    first: number,
+    section: (s: number) => ProfilePt[],
+  ) => {
+    for (let s = start, joined = false; s <= start + 64 + 0.001; s += stepS) {
+      const points = section(s),
+        x = line(s, b)
+      if (open(s) || s < first || other(s, x + d * curb)) {
+        joined = false
+        continue
+      }
+      const n = at.length / 3,
+        k = points.length
+      for (const [dx, y, color, u, v] of points) {
+        at.push(x + d * dx, y - b * 0.004, -s)
+        uv.push(u !== undefined ? u : (dx + y) * uvScale, v !== undefined ? v : s * uvScale)
+        tint.push(color.r, color.g, color.b)
+      }
+      if (joined)
+        for (let i = 0; i < k - 1; i++)
+          if (d > 0) inds.push(n + i - k, n + i + 1, n + i, n + i - k, n + i + 1 - k, n + i + 1)
+          else inds.push(n + i - k, n + i, n + i + 1, n + i - k, n + i + 1, n + i + 1 - k)
+      joined = true
+    }
+  }
+
+  for (const d of [-1, 1]) {
+    // 1. Weathered concrete-slab sidewalk sitting cleanly right behind the proud 0.215 m 3D concrete curbs!
+    appendStrip(walkAt, walkTint, walkUv, walkInds, 1.0, 1.0, d, 14, (s) => {
+      const heave = 0.009 * Math.sin(s * 0.45 + d * 1.9) + 0.005 * Math.cos(s * 1.2)
+      const outX = outer(s, d)
+      return [
+        [curb + 0.18, 0.194 + heave, slabClean],
+        [curb + 1.15, 0.190 + heave * 0.6, slabClean],
+        [curb + 2.25, 0.188 + heave * 0.4, slabClean],
+        [6.50, 0.192 + heave * 0.8, slabFrost],
+        [outX, outX > 6.6 ? 0.180 : 0.04, slabFrost],
+        [outX, -0.06, driftShadow],
+      ]
+    })
+
+    // 2. Smoothly feathered, unevenly-cleaned 3D winter sidewalk snow overlay (starting behind the concrete curbs
+    // so intact, chipped & broken curb blocks stay clearly visible separating the road from the sidewalk!)
+    appendStrip(snowAt, snowTint, snowUv, snowInds, 0.28, 0.8, d, 14, (s) => {
+      const stop = Math.min(...sites.map((o) => Math.abs(o.s - s)))
+      const gap = Math.min(s - 14, street(s) - 5.4)
+      const endFade = Math.min(1, Math.max(0, stop - 6) / 5) * Math.min(1, Math.max(0, gap) / 3.5)
+
+      // Multi-scale uneven snow-clearing variation along the sidewalk:
+      // 1 = shoveled concrete slabs showing clearly (~30%); 0 = snowy sidewalk with trodden human boot-print trail (~70%)!
+      const cleanWave =
+        0.38 +
+        0.34 * Math.sin(s * 0.085 + d * 2.1) +
+        0.22 * Math.cos(s * 0.23 - d * 1.3) +
+        0.14 * Math.sin(s * 0.51 + d * 0.7)
+      const clean = T.MathUtils.clamp(cleanWave, 0, 1)
+      const pathOff = 0.28 * Math.sin(s * 0.17 + d * 1.5) + 0.13 * Math.cos(s * 0.41)
+      const pathCenter = curb + 1.75 + pathOff
+
+      // Discontinuous curb-edge snow drifts leaving ~65% of concrete curb stones proudly exposed!
+      const curbPileMask =
+        T.MathUtils.smoothstep(
+          0.5 + 0.45 * Math.sin(s * 0.14 - d * 1.2) + 0.25 * Math.cos(s * 0.37 + d),
+          0.56,
+          0.86,
+        ) * endFade
+
+      const cx = line(s, b)
+      const wz = -s
+      const cols = [
+        curb + 0.22,
+        curb + 0.52,
+        curb + 0.94,
+        curb + 1.38,
+        curb + 1.75,
+        curb + 2.14,
+        curb + 2.56,
+        curb + 2.98,
+        6.62,
+      ]
+      return cols.map((dx, idx): ProfilePt => {
+        const wx = cx + d * dx
+        // Clear snow smoothly around any roadside parked car so snow never clips into car bumpers!
+        let carClear = 1.0
+        for (const car of roadCars) {
+          const dc = Math.hypot(wx - car.x, wz - car.z)
+          if (dc < 3.4) {
+            carClear = Math.min(carClear, T.MathUtils.smoothstep(dc, 1.8, 3.4))
+          }
+        }
+        const distPath = Math.abs(dx - pathCenter)
+        const lump = 0.5 + 0.5 * fbm(s * 1.1 + idx * 1.3, d + idx)
+        const edgePile = idx === 0 ? 0.0 : idx === 1 ? 0.22 * curbPileMask * (0.6 + 0.5 * lump) : 0
+        const outerPile = idx >= 7 ? (0.08 + 0.20 * (0.55 + 0.5 * lump)) * endFade : 0
+        // Subtle 3D compacted walking trough down pathCenter flanked by thicker unshoveled snow!
+        const walkTrough = (1 - T.MathUtils.smoothstep(distPath, 0.18, 0.62)) * 0.022
+        const uncleanedBlanket = Math.max(0, (1 - clean) * (0.068 + 0.105 * lump) - walkTrough) * endFade
+        const shovelBank =
+          T.MathUtils.smoothstep(distPath, 0.54 + clean * 0.44, 1.28) * (0.065 + 0.10 * lump) * endFade
+        const totalSnow = Math.max(edgePile, outerPile, uncleanedBlanket + shovelBank * 0.72) * carClear
+
+        // Continuous smooth ramp through concrete slab plane (y=0.192) — ZERO hard zig-zag step edges!
+        const y = 0.168 + totalSnow
+        const col =
+          idx === 0
+            ? slushFoot
+            : idx === 1 && curbPileMask > 0.2
+              ? slushMid
+              : distPath < 0.68 && totalSnow > 0.032
+                ? driftCrest
+                : totalSnow > 0.12
+                  ? driftCrest
+                  : totalSnow > 0.05
+                    ? slabFrost
+                    : driftShadow
+        // Align u = 0.5 directly with pathCenter (3.4 m span) so the beaten boot-print trail follows the winding path!
+        const u = 0.5 + (dx - pathCenter) / 3.4
+        const v = s / 4.8
+        return [dx, y, col, u, v]
+      })
+    })
+
+    if (start + 64 > river[0] - 4 && start < river[1] + 4) {
+      const deck = (s: number, p: ProfilePt[]): ProfilePt[] =>
+        s >= river[0] - 2 && s <= river[1] + 2 ? p : p.map(([x, , c]): ProfilePt => [x, 0, c])
+      const green = new T.Color(0x2c5a4c)
+      appendStrip(walkAt, walkTint, walkUv, walkInds, 1.0, 1.0, d, 14, (s) =>
+        deck(s, [
+          [7.0, 0.15, stoneTop],
+          [7.0, -0.4, stoneTop],
+          [6.5, -0.4, green],
+          [6.5, -1.5, green],
+          [0, -1.6, stoneTop],
+        ]),
+      )
+    }
+  }
+
+  const group = new T.Group()
+  const buildMesh = (
+    at: number[],
+    tint: number[],
+    uv: number[],
+    inds: number[],
+    mat: T.Material,
+    cast = false,
+  ) => {
+    const g = new T.BufferGeometry()
+    g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
+    g.setAttribute('color', new T.Float32BufferAttribute(tint, 3))
+    g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+    g.setIndex(inds)
+    g.computeVertexNormals()
+    const m = new T.Mesh(g, mat)
+    m.receiveShadow = true
+    m.castShadow = cast
+    return m
+  }
+  if (walkInds.length) group.add(buildMesh(walkAt, walkTint, walkUv, walkInds, paving, false))
+  if (snowInds.length) {
+    const bank = buildMesh(snowAt, snowTint, snowUv, snowInds, sidewalkSnowMat, true)
+    bank.renderOrder = 2
+    group.add(bank)
+  }
+  return group
+}
+
+// High-resolution sculpted 3D courtyard snow hills & roadside topography (dx = 5.85..46 m)!
+// Builds unmistakable rolling winter snow hills (0.35..1.28 m tall) between sidewalks, playgrounds,
+// benches, trees, and panel buildings while keeping parking pads, courtyard walkways & kiosks clean!
+function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
+  const at: number[] = [],
+    uv: number[] = [],
+    col: number[] = [],
+    inds: number[] = []
+
+  if (start + 64 > river[0] - 4 && start < river[1] + 4) return null
+
+  const stepS = 1.6
+  const nS = 40
+  const dxCols = [
+    5.85, 6.45, 7.15, 8.0, 9.0, 10.2, 11.6, 13.2, 15.0, 17.2, 19.6, 22.4, 25.5, 29.0, 33.0, 38.0,
+    46.0,
+  ]
+  const nX = dxCols.length
+
+  const flatPads = solid.filter(
+    (o) =>
+      ['car', 'kiosk', 'building', 'garage', 'bench'].includes(o.kind) ||
+      ['swing', 'climber', 'sandbox', 'carpet', 'dumpster'].includes(o.style),
+  )
+  const moundAnchors = solid.filter((o) => ['tree', 'pole', 'wall'].includes(o.kind))
+
+  const cTrough = new T.Color(0x889fb8)
+  const cMid = new T.Color(0xc8d7e6)
+  const cCrest = new T.Color(0xf0f6fc)
+  const cGrit = new T.Color(0x888685)
+  const tmp = new T.Color()
+
+  const streetDist = (s: number) => {
+    const c = Math.round((s - 96) / 160) * 160 + 96
+    return crossing(c) ? Math.abs(s - c) : 99
+  }
+
+  for (const d of [-1, 1]) {
+    const baseVert = at.length / 3
+    for (let is = 0; is <= nS; is++) {
+      const s = start + is * stepS
+      const cx = line(s, b)
+      const wz = -s
+      const depotFade = T.MathUtils.smoothstep(s, 10, 20)
+      const crossFade = T.MathUtils.smoothstep(streetDist(s), 5.4, 9.4)
+      const stopDist = Math.min(...sites.map((st) => Math.abs(st.s - s)))
+      const stopFade = d > 0 ? T.MathUtils.smoothstep(stopDist, 6.0, 12.0) : 1.0
+      const townSidewalk = district(s) === 'town'
+      const edgeWave = 0.52 * Math.sin(s * 0.35 + d * 1.4) + 0.32 * Math.cos(s * 0.87 - d * 2.1)
+
+      for (let ix = 0; ix < nX; ix++) {
+        const dx = dxCols[ix]
+        const wx = cx + d * dx
+
+        const otherGap =
+          s > 640 && s < 1280 ? T.MathUtils.smoothstep(Math.abs(wx - line(s, 1 - b)), 6.6, 10.5) : 1.0
+        const innerStart = (townSidewalk ? 14.5 : 6.15) + edgeWave * 0.58
+        const innerFade = T.MathUtils.smoothstep(dx, innerStart, innerStart + 1.65)
+        const outerFade = 1.0 - T.MathUtils.smoothstep(dx, 38.0, 46.0)
+
+        let padMask = 1.0
+        for (const o of flatPads) {
+          if (o.kind === 'building') {
+            const dxB = Math.abs(wx - o.x) - o.w * 0.5
+            const dzB = Math.abs(wz - o.z) - o.d * 0.5
+            const bDist = Math.hypot(Math.max(0, dxB), Math.max(0, dzB))
+            if (bDist < 2.2) padMask = Math.min(padMask, T.MathUtils.smoothstep(bDist, 0.3, 2.2))
+
+            // Keep building-front courtyard sidewalk, parking lot & connecting paths clean and snow-free!
+            const distFromRoad = Math.abs(o.x - line(-o.z))
+            if (o.z < -18 && distFromRoad < 36) {
+              const hw = o.h >= 20 ? 6.3 : 6.1
+              // Building-front walkway (dx around o.x - o.side*(hw + 1.5))
+              const walkCx = o.x - o.side * (hw + 1.6)
+              const wDist = Math.hypot(
+                Math.max(0, Math.abs(wx - walkCx) - 1.6),
+                Math.max(0, Math.abs(wz - o.z) - (o.d * 0.5 + 1.6)),
+              )
+              if (wDist < 1.5) padMask = Math.min(padMask, T.MathUtils.smoothstep(wDist, 0.15, 1.5))
+
+              // Courtyard parking pad (padX = -hw - 7.1)
+              const padCx = o.x - o.side * (hw + 7.1)
+              const pDist = Math.hypot(
+                Math.max(0, Math.abs(wx - padCx) - 4.35),
+                Math.max(0, Math.abs(wz - o.z) - 14.1),
+              )
+              if (pDist < 1.8) padMask = Math.min(padMask, T.MathUtils.smoothstep(pDist, 0.2, 1.8))
+
+              // Two connecting cross-courtyard sidewalks at dz = ±15.8
+              for (const pathZ of [-15.8, 15.8]) {
+                const cpCx = o.x - o.side * (hw + 10.1)
+                const cpDist = Math.hypot(
+                  Math.max(0, Math.abs(wx - cpCx) - 6.6),
+                  Math.max(0, Math.abs(wz - (o.z + pathZ)) - 1.15),
+                )
+                if (cpDist < 1.4) padMask = Math.min(padMask, T.MathUtils.smoothstep(cpDist, 0.15, 1.4))
+              }
+            }
+          } else {
+            const distO = Math.hypot(wx - o.x, wz - o.z)
+            const rClear =
+              o.kind === 'car'
+                ? 2.85
+                : o.kind === 'kiosk'
+                  ? 2.75
+                  : o.kind === 'bench'
+                    ? 1.55
+                    : Math.max(o.w, o.d) * 0.56
+            const ramp = o.kind === 'bench' ? 1.4 : 1.7
+            if (distO < rClear + ramp) {
+              padMask = Math.min(padMask, T.MathUtils.smoothstep(distO, rClear, rClear + ramp))
+            }
+          }
+          if (padMask < 0.01) break
+        }
+        // Keep depot-exit resident parking pads clear at z = -15..-29
+        if (wz > -30 && wz < -15) {
+          for (const [px, pz, pw, pd] of [
+            [-14.8, -22.2, 4.0, 6.6],
+            [17.0, -22.5, 4.0, 6.6],
+          ]) {
+            const pDist = Math.hypot(Math.max(0, Math.abs(wx - px) - pw), Math.max(0, Math.abs(wz - pz) - pd))
+            if (pDist < 1.6) padMask = Math.min(padMask, T.MathUtils.smoothstep(pDist, 0.15, 1.6))
+          }
+        }
+
+        // Smooth natural 3D snow drifts banking around trees, swings, climbers, sandboxes, benches & poles!
+        let anchorDrift = 0
+        if (padMask > 0.12) {
+          for (const a of moundAnchors) {
+            const distA = Math.hypot(wx - a.x, wz - a.z)
+            if (distA < 3.6) {
+              const t = 1 - distA / 3.6
+              const boost = a.kind === 'tree' ? 0.36 : a.kind === 'bench' ? 0.16 : 0.24
+              anchorDrift = Math.max(anchorDrift, t * t * boost)
+            }
+          }
+        }
+
+        // Real rolling courtyard snow hills (broad hills + wind-carved sastrugi drifts — NEVER flat!)
+        const hillBroad =
+          0.5 +
+          0.5 *
+            Math.sin(wx * 0.13 + wz * 0.11 + d * 0.8) *
+            Math.cos(wx * 0.09 - wz * 0.14 - 0.5)
+        const w1 = Math.sin(wx * 0.23 + wz * 0.18) * Math.cos(wx * 0.15 - wz * 0.25)
+        const w2 = Math.sin(wx * 0.54 - wz * 0.46 + 1.3) * 0.45
+        const w3 = Math.cos(wx * 1.12 + wz * 0.94 - 0.7) * 0.22
+        const fbm = Math.max(0, Math.min(1, 0.5 + 0.5 * (w1 * 0.58 + w2 * 0.28 + w3 * 0.16)))
+
+        // Prominent courtyard snow hills rising in open yard spaces (dx = 7.5..24 m)
+        const courtyardHill =
+          T.MathUtils.smoothstep(dx, 7.2, 11.5) *
+          (1 - T.MathUtils.smoothstep(dx, 24.0, 34.0)) *
+          Math.pow(hillBroad, 1.35) *
+          0.92
+        const vergeRim = Math.exp(-((dx - 8.2) ** 2) / 3.8) * (0.24 + 0.20 * fbm)
+
+        const mask = depotFade * crossFade * stopFade * otherGap * innerFade * outerFade * padMask
+        const h = (0.06 + fbm * 0.46 + vergeRim + courtyardHill + anchorDrift) * mask
+
+        at.push(wx, mask > 0.02 ? h + 0.08 * Math.min(1, mask * 2.2) : -0.06, wz)
+        uv.push(wx * 0.22, wz * 0.22)
+
+        const crestT = T.MathUtils.clamp((h - 0.05) / 0.95, 0, 1)
+        if (crestT < 0.48) tmp.lerpColors(cTrough, cMid, crestT / 0.48)
+        else tmp.lerpColors(cMid, cCrest, (crestT - 0.48) / 0.52)
+        if (dx < 7.4) tmp.lerp(cGrit, 0.24 * (1 - Math.max(0, dx - 6.0) / 1.4))
+        col.push(tmp.r, tmp.g, tmp.b)
+      }
+    }
+
+    for (let is = 0; is < nS; is++) {
+      for (let ix = 0; ix < nX - 1; ix++) {
+        const a = baseVert + is * nX + ix
+        const c = a + 1
+        const e = a + nX
+        const f = e + 1
+        if (d > 0) inds.push(a, c, e, c, f, e)
+        else inds.push(a, e, c, c, e, f)
+      }
+    }
+  }
+
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  g.setAttribute('color', new T.Float32BufferAttribute(col, 3))
+  g.setIndex(inds)
+  g.computeVertexNormals()
+  const mesh = new T.Mesh(g, snowVergeMat)
+  mesh.receiveShadow = true
+  mesh.castShadow = true
+  mesh.renderOrder = 2
+  return mesh
+}
+
+// Both arms of a side street, with concrete curbs, snowdrifts, and arched streetlamps.
+function sideStreet(B: Batch, fine: Batch, assets: WorldAssets, s: number, b: number) {
+  const at: number[] = [],
+    uv: number[] = [],
+    col: number[] = [],
     inds: number[] = []
   const x = line(s, b)
-  // Near the fork an arm can meet the other line, whose road stays clear.
-  const beside = (at: number, room: number) =>
-    s > 640 && s < 1280 && Math.abs(at - line(s, 1 - b)) < room
+  const beside = (atX: number, room: number) =>
+    s > 640 && s < 1280 && Math.abs(atX - line(s, 1 - b)) < room
   for (const d of [-1, 1]) {
     const n = at.length / 3
     for (let i = 0; i <= 8; i++)
       for (let k = 0; k < 2; k++) {
-        at.push(x + d * (5 + i * 7), 0.005 - b * 0.002, -s + d * (k ? -4.2 : 4.2))
+        at.push(x + d * (curb - 0.1 + i * 7), 0.006 - b * 0.002, -s + d * (k ? -3.4 : 3.4))
         uv.push(k, (i * 7) / 16)
+        col.push(0.92, 0.94, 0.96)
       }
     for (let i = 0; i < 8; i++) {
       const v = n + i * 2
       inds.push(v, v + 2, v + 1, v + 1, v + 2, v + 3)
     }
     for (const e of [-1, 1]) {
+      const cx = x + d * 7.8
+      if (!beside(cx, 8.5)) {
+        fine.asset(assets, 'SnowbankCorner', cx, -0.02, -s + e * 4.8, d * 0.5 + e, 0.85, 0.8, 0.85)
+      }
       for (let i = 0; i < 8; i++) {
-        const at = x + d * (12.3 + i * 6.375)
-        if (beside(at, 12.5)) continue
-        B.box(0x8d9094, at, 0.07, -s + e * 4.3, 6.375, 0.15, 0.2)
-        B.box(0xb4bec7, at, 0.1, -s + e * 5, 6.375, 0.3, 1.1)
+        const atX = x + d * (9.2 + i * 6.375)
+        if (beside(atX, 9.5)) continue
+        B.box(0x8d9094, atX, 0.07, -s + e * 3.55, 6.375, 0.16, 0.2)
+        if (i % 2 === 0)
+          fine.asset(assets, 'SnowbankLong', atX, -0.02, -s + e * 4.5, Math.PI / 2, 0.72, 0.8, 0.95)
       }
     }
-    const px = x + d * 29,
-      pz = -s - d * 5.2
-    if (beside(px, 9)) continue
-    B.rod(0x666569, new V(px, 0, pz), new V(px, 6.6, pz), 0.1)
-    B.box(iron, px, 6.66, pz + d * 0.9, 0.4, 0.18, 2)
-    B.box(0xffdab1, px, 6.55, pz + d * 1.4, 0.3, 0.08, 0.8, 0, electric)
-    glow(B.group, px, 6.4, pz + d * 1.4, 7.2, 0xff9439, 0.5)
-    // No real light reaches this far from the line.
-    B.add(flat, spill, 0xb86428, px, 0.02, pz + d * 2, 19, 1, 17)
+    const px = x + d * 24,
+      pz = -s - d * 4.4
+    if (beside(px, 8)) continue
+    B.asset(assets, 'StreetlampMain', px, 0, pz, d > 0 ? Math.PI / 2 : -Math.PI / 2, 0.85, 0.85, 0.85)
+    glow(B.group, px, 7.45, pz + d * 2.4, 7.6, 0xff9a3c, 0.56)
+    glow(B.group, px, 7.45, pz + d * 2.4, 1.7, 0xffdba4, 0.88)
+    B.add(flat, spill, 0xd4762c, px, 0.025, pz + d * 2.5, 20, 1, 18)
   }
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  g.setAttribute('color', new T.Float32BufferAttribute(col, 3))
   g.setIndex(inds)
   g.computeVertexNormals()
   const mesh = new T.Mesh(g, asphalt.material)
+  mesh.receiveShadow = true
   mesh.renderOrder = 1
   B.group.add(mesh)
 }
-// Flat snow with the river bed cut across it. Small tiles keep the depth exact: one triangle
-// hundreds of metres long rounds differently from frame to frame and can cover the road.
+
+// Sculpted winter microdistrict snow terrain with subtle elevation changes outside flat road/yard corridors
+// and the river bed cut across it. Small tiles prevent depth-rounding road flicker.
 function terrain() {
   const at: number[] = [],
     uv: number[] = [],
     inds: number[] = []
-  const bed = [
+  const bed: [number, number][] = [
     [river[0] + 3, 0],
     [river[0] + 12, -5],
     [river[1] - 12, -5],
     [river[1] - 3, 0],
   ]
-  const rows = [...bed]
-  for (let s = -450; s <= 2650; s += 31) if (s < bed[0][0] - 1 || s > bed[3][0] + 1) rows.push([s, 0])
+  const rows: [number, number][] = [...bed]
+  for (let s = -450; s <= 2650; s += 20)
+    if (s < bed[0][0] - 1 || s > bed[3][0] + 1) rows.push([s, 0])
   rows.sort((a, b) => a[0] - b[0])
-  const across = 20
-  rows.forEach(([s, y], i) => {
+  const across = 38
+  rows.forEach(([s, baseY], i) => {
+    const cx0 = line(s, 0)
+    const cx1 = s > 640 && s < 1280 ? line(s, 1) : cx0
     for (let k = 0; k <= across; k++) {
-      at.push(-330 + (660 * k) / across, y, -s)
+      const wx = -330 + (660 * k) / across
+      let y = baseY
+      // Subtle winter snow embankment / sunken courtyard undulation well outside the flat road & building aprons
+      if (baseY === 0 && s > 20 && (s < river[0] - 12 || s > river[1] + 12)) {
+        const dRoad = Math.min(Math.abs(wx - cx0), Math.abs(wx - cx1))
+        // Flat across road, sidewalks, stop huts & front courtyards (0..38m), gentle sculpted winter hills beyond
+        const mask = T.MathUtils.smoothstep(dRoad, 38, 68)
+        if (mask > 0.001) {
+          const wave =
+            0.55 * Math.sin(wx * 0.045 + s * 0.031) +
+            0.35 * Math.cos(wx * 0.09 - s * 0.055) +
+            0.25
+          y = wave * mask
+        }
+      }
+      at.push(wx, y, -s)
       uv.push(k / across, (s + 450) / 3100)
       const v = i * (across + 1) + k,
         u = v - across - 1
@@ -801,43 +1400,101 @@ function terrain() {
   g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   g.setIndex(inds)
-  const flat = g.toNonIndexed()
-  flat.computeVertexNormals()
-  return flat
+  const flatGeo = g.toNonIndexed()
+  flatGeo.computeVertexNormals()
+  return flatGeo
 }
-function chunk(j: number, b: number) {
+
+function chunk(j: number, b: number, assets: WorldAssets) {
   const B = new Batch(),
     fine = new Batch(),
-    r = rng(1615 + j * 99 + b * 37)
+    r = rng(1615 + j * 99 + b * 37),
+    lightSpots: LightSpot[] = []
   const start = j * 64,
     solid = obstacles(j, b)
+
   for (const o of solid) {
     const prop = props(fine, o.x, o.z, o.yaw)
-    // Contact shade: spread beyond the footprint, and just above the pavement where there is one.
-    const spread = { car: 2, kiosk: 1.9, column: 1.5, tree: 1.7, garage: 2.2, building: 4.5 }[
-      o.kind as string
-    ]
+    const spread = { car: 1.9, column: 1.5, tree: 1.8, garage: 2.2, building: 4.2 }[o.kind as string]
     if (spread && o.d < 35) {
       const paved = o.kind === 'column' || (o.kind === 'tree' && district(-o.z) === 'town')
-      const y = paved || o.style === 'town' ? 0.142 : o.kind === 'building' ? 0.066 : 0.02
-      const grow = o.style === 'spruce' ? 4.6 : spread
+      const y = paved || o.style === 'town' ? 0.142 : o.kind === 'building' ? 0.052 : 0.025
+      const grow = o.style === 'spruce' ? 3.8 : spread
       prop(0xffffff, 0, y, 0, o.w + grow, 1, o.d + grow, shade, flat)
     }
-    // Light falling out of the two open shops and the kiosk window.
-    if (o.style === 'town')
+    if (o.style === 'town') {
       for (const i of o.roll < 0.5 ? [0] : [2]) {
         const dz = o.side * (i * 6.5 - 9.4)
         prop(0xffab5c, -o.side * 9.8, 0.15, dz, 7.5, 1, 8, spill, flat)
       }
-    if (o.kind === 'kiosk') prop(0xffb066, -o.side * 4.1, 0.15, 0, 5.5, 1, 6, spill, flat)
-    if (o.kind === 'building') building(props(B, o.x, o.z, o.yaw), o, r, prop)
-    if (o.kind === 'kiosk') kiosk(prop, o)
-    if (o.kind === 'column') column(prop)
-    if (o.kind === 'tree') tree(fine, o, r)
-    if (o.kind === 'car') car((g, m, c) => prop(c, 0, 0, 0, 1, 1, 1, m, g), o.roll)
-    if (o.kind === 'wall') wall(prop)
-    if (o.kind === 'garage') garage(prop)
-    if (o.style === 'picket')
+      town(props(B, o.x, o.z, o.yaw), o, prop)
+    } else if (o.style === 'wood') {
+      cottage(props(B, o.x, o.z, o.yaw), o, prop)
+    } else if (o.style === 'tower') {
+      tower(props(B, o.x, o.z, o.yaw), o)
+    } else if (o.kind === 'building') {
+      panelBuilding(B, fine, assets, o, r, lightSpots)
+    } else if (o.kind === 'kiosk') {
+      placeKiosk(B, fine, assets, o, lightSpots)
+    } else if (o.kind === 'column') {
+      column(prop)
+    } else if (o.kind === 'tree') {
+      const scale = 0.8 + o.roll * 0.36
+      const key =
+        o.style === 'spruce'
+          ? o.roll < 0.55
+            ? 'SpruceTall'
+            : 'SpruceMed'
+          : o.style === 'birch'
+            ? 'BirchTree'
+            : 'DeciduousTree'
+      fine.asset(assets, key, o.x, 0, o.z, o.roll * Math.PI * 2, scale, scale, scale)
+    } else if (o.kind === 'car') {
+      const cname = carNames[Math.floor(o.roll * 997) % carNames.length]
+      const paint = carPaints[Math.floor(o.roll * 131) % carPaints.length]
+      fine.asset(assets, cname, o.x, 0.015, o.z, o.yaw, 1, 1, 1, paint)
+    } else if (o.kind === 'wall') {
+      if (o.style === 'utility') {
+        fine.asset(assets, 'UtilityBox', o.x, 0, o.z, o.yaw + (o.side < 0 ? Math.PI : 0))
+        prop(0xffffff, 0, 0.025, 0, 1.8, 1, 2.2, shade, flat)
+      } else {
+        wall(prop)
+      }
+    } else if (o.kind === 'garage') {
+      // 5 weathered Soviet concrete/metal garage bays with thick snow roofs (Ref Image 1!)
+      const frame = { x: o.x, z: o.z, yaw: o.yaw }
+      for (let gIdx = 0; gIdx < 5; gIdx++) {
+        const dz = gIdx * 3.44 - 6.88
+        const pt = world(frame, 0, dz)
+        B.asset(assets, 'GarageUnit', pt.x, 0, pt.z, o.yaw + Math.PI)
+      }
+    } else if (o.kind === 'bench') {
+      // Bus-stop bench or ornate courtyard bench with snow pillows
+      const scaleZ = o.d > 2.6 ? 1.8 : 1.0
+      const by = Math.abs(o.x - line(-o.z)) < 7.8 ? 0.14 : 0.04
+      fine.asset(assets, 'CourtyardBenchDeluxe', o.x, by, o.z, o.yaw + (o.side < 0 ? Math.PI : 0), 1, 1, scaleZ)
+      const binPt = world({ x: o.x, z: o.z, yaw: o.yaw }, 0, o.d * 0.5 + 0.55)
+      fine.asset(assets, 'TrashBin', binPt.x, by, binPt.z, o.yaw)
+    } else if (o.style === 'swing') {
+      fine.asset(assets, 'CourtyardSwing', o.x, 0.0, o.z, o.yaw + (o.side < 0 ? Math.PI : 0))
+    } else if (o.style === 'climber') {
+      fine.asset(assets, 'CourtyardClimber', o.x, 0.0, o.z, o.yaw + (o.side < 0 ? Math.PI : 0))
+    } else if (o.style === 'sandbox') {
+      fine.asset(assets, 'CourtyardSandbox', o.x, 0.0, o.z, o.yaw)
+    } else if (o.style === 'carpet') {
+      fine.asset(assets, 'CourtyardCarpetRack', o.x, 0.0, o.z, o.yaw + (o.side < 0 ? Math.PI : 0))
+    } else if (o.style === 'dumpster') {
+      fine.asset(assets, 'DumpsterArea', o.x, 0, o.z, o.yaw + (o.side < 0 ? Math.PI : 0))
+      prop(0xffffff, 0, 0.022, 0, o.w + 1.4, 1, o.d + 1.4, shade, flat)
+    } else if (o.style === 'metal') {
+      const segs = Math.max(1, Math.round(o.d / 3.0))
+      const frame = { x: o.x, z: o.z, yaw: o.yaw }
+      for (let k = 0; k < segs; k++) {
+        const dz = (k - (segs - 1) / 2) * 3.0
+        const pt = world(frame, 0, dz)
+        fine.asset(assets, 'MetalRailing', pt.x, 0.08, pt.z, o.yaw)
+      }
+    } else if (o.style === 'picket') {
       for (let k = 0; k < 2; k++) {
         prop(0x59483a, 0, 0.36 + k * 0.5, 0, 0.05, 0.08, o.d)
         for (let i = k; i <= o.d * 4; i += 2)
@@ -851,184 +1508,329 @@ function chunk(j: number, b: number) {
             0.13,
           )
       }
-    else if (o.kind === 'fence') {
-      for (let k = 0; k < 8; k++) prop(iron, 0, 0.52, 10.5 - k * 3, 0.057, 1.04, 0.057)
-      for (const h of [0.48, 0.93]) prop(0x5d6164, 0, h, 0, 0.059, 0.059, 21.04)
-    }
-  }
-  if (!j) depot(B)
-  for (let i = 0; i < sites.length; i++)
-    if (sites[i].s === start || sites[i].s === start + 32) hut(B, i, b)
-  for (let s = start; s < start + 64; s += 4) {
-    const x = line(s, b),
-      z = -s,
-      x2 = line(s + 4, b),
-      a = heading(s + 2, b),
-      len = Math.hypot(x2 - x, 4)
-    for (const d of [-0.31, 0.31]) {
-      B.rod(0x1e1b19, new V(x + d, wireY(s), z), new V(x2 + d, wireY(s + 4), z - 4), 0.021)
-    }
-    if (s % 32 === 0) {
-      details(fine, s, b)
-      for (const d of [-1, 1]) {
-        const pole = solid.find((o) => o.kind === 'pole' && o.side === d && Math.abs(o.z - z) < 6)
-        if (!pole) continue
-        const { x: px, z: pz } = pole
-        const h = 8.36
-        B.rod(0x666569, new V(px, 0, pz), new V(px, h, pz), 0.122)
-        // Footing, inspection door, steel bands and snow at the base.
-        B.rod(0x55565a, new V(px, 0, pz), new V(px, 1.15, pz), 0.17)
-        B.rod(white, new V(px, 0.1, pz), new V(px, 0.24, pz), 0.36)
-        fine.box(0x3f4145, px - d * 0.13, 0.75, pz, 0.06, 0.42, 0.14)
-        for (const y of [2.6, 2.72, 6.55, 6.75]) fine.box(0x3a3b3f, px, y, pz, 0.23, 0.035, 0.23)
-        if (s % 96 === 0) {
-          fine.box(0xc9a13c, px - d * 0.13, 2.2, pz, 0.02, 0.34, 0.3)
-          fine.box(0x1c1c1e, px - d * 0.143, 2.2, pz, 0.01, 0.2, 0.06)
-        }
-        B.rod(iron, new V(px, 6.659, pz), new V(x, 5.93, z), 0.015)
-        B.rod(iron, new V(x + 0.31 * d, 5.66, z), new V(x + 0.31 * d, 5.99, z), 0.035)
-        if (d === (s % 64 === 0 ? -1 : 1)) {
-          B.rod(iron, new V(px, h - 0.397, pz), new V(px - d * 3, h + 0.3, pz), 0.065)
-          B.box(iron, px - d * 3, h + 0.32, pz, 0.983, 0.226, 0.459)
-          B.box(0xffdab1, px - d * 3, h + 0.182, pz, 0.832, 0.082, 0.364, 0, electric)
-          B.add(flat, pool, 0xe07a30, px - d * 3, 0.155, pz, 21, 1, 25)
-          B.box(white, px - d * 3, h + 0.46, pz, 0.9, 0.07, 0.4)
-          glow(B.group, px - d * 3, h + 0.077, pz, 8.6, 0xff9439, 0.58)
-          glow(B.group, px - d * 3, h + 0.08, pz, 1.9, 0xffce98, 0.89)
-        }
+    } else if (o.kind === 'fence') {
+      const segs = Math.max(1, Math.round(o.d / 3.0))
+      const frame = { x: o.x, z: o.z, yaw: o.yaw }
+      for (let k = 0; k < segs; k++) {
+        const dz = (k - (segs - 1) / 2) * 3.0
+        const pt = world(frame, 0, dz)
+        fine.asset(assets, 'MetalRailing', pt.x, 0.08, pt.z, o.yaw)
       }
     }
   }
-  const vertices: number[] = [],
-    uv: number[] = [],
-    inds: number[] = []
-  // Where the two lines overlap near the fork, the second lies 2 mm lower so they never compete.
-  for (let i = 0; i <= 32; i++) {
-    const s = start + i * 2
-    for (let k = 0; k < 2; k++) {
-      vertices.push(line(s, b) + (k ? 5.8 : -6.7), 0.009 - b * 0.002, -s)
-      uv.push(k, i / 8)
+
+  if (!j) depot(B)
+  for (let i = 0; i < sites.length; i++)
+    if (sites[i].s === start || sites[i].s === start + 32) hut(B, i, b)
+
+  // Contact wires, streetlamps, 3D sculpted roadside snowbanks, bushes & overhead cables
+  for (let s = start; s < start + 64; s += 4) {
+    const x = line(s, b),
+      z = -s,
+      x2 = line(s + 4, b)
+    for (const d of [-0.31, 0.31]) {
+      B.rod(0x1e1b19, new V(x + d, wireY(s), z), new V(x2 + d, wireY(s + 4), z - 4), 0.021)
     }
-    const v = i * 2
-    if (i) inds.push(v - 2, v - 1, v, v, v - 1, v + 1)
+
+    if (s % 32 === 0) {
+      details(fine, assets, s, b)
+      const a = heading(s, b)
+      const bridge = s >= river[0] && s < river[1]
+      const zone = district(s)
+      const nearStop = sites.some((st) => Math.abs(st.s - s) < 20)
+
+      // Dense zero-empty-space street verge dressing: courtyard snowy bushes, hedges & soft wind drifts!
+      // (Curb snowbanks are seamlessly sculpted in kerbs() with genuine snow normal maps & slush skirts!)
+      if (!bridge && s >= 16 && s < 2280 && !crossing(s)) {
+        const frame = { x, z, yaw: a }
+        for (const d of [-1, 1]) {
+          if (d === 1 && nearStop) continue
+          if (zone === 'panel') {
+            for (const dz of [-26, -15, -3]) {
+              for (const ring of [11.8, 20.5]) {
+                const bx = d * (ring + r() * 4.5)
+                const pt = world(frame, bx, dz + (r() - 0.5) * 4)
+                const busy = solid.some(
+                  (o) =>
+                    ['kiosk', 'car', 'garage', 'building', 'fence'].includes(o.kind) &&
+                    Math.hypot(o.x - pt.x, o.z - pt.z) < 4.5,
+                )
+                if (!busy) {
+                  const kind = r() < 0.56 ? 'SnowBush' : r() < 0.80 ? 'SnowHedge' : 'SnowDriftMound'
+                  const sc = 0.82 + r() * 0.45
+                  fine.asset(
+                    assets,
+                    kind,
+                    pt.x,
+                    kind === 'SnowDriftMound' ? -0.04 : 0,
+                    pt.z,
+                    a + r() * 6.28,
+                    sc,
+                    sc,
+                    sc,
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Depot exit side parking pads & courtyard dressing (s = 0, visible directly ahead in driver.jpg!)
+      if (s === 0 && b === 0) {
+        fine.add(cube, parkingAsphalt, 0xffffff, -14.8, 0.022, -22.2, 7.2, 0.03, 12.5)
+        fine.add(cube, parkingAsphalt, 0xffffff, 17.0, 0.022, -22.5, 7.2, 0.03, 12.5)
+        for (const [sx, sz, rot, key, sc] of [
+          [-9.0, -14.5, 0.2, 'SnowbankCorner', 1.0],
+          [9.2, -15.5, -0.3, 'SnowbankCorner', 1.0],
+          [-9.8, -26.5, 0.0, 'SnowBush', 1.15],
+          [11.0, -27.5, 1.2, 'SnowBush', 1.1],
+          [-19.8, -16.0, 0.4, 'SnowHedge', 1.05],
+          [21.5, -15.5, -0.4, 'SnowHedge', 1.05],
+          [-12.5, 7.5, 0.8, 'SnowDriftMound', 1.15],
+          [16.5, 6.5, 2.1, 'SnowDriftMound', 1.1],
+        ] as const) {
+          fine.asset(assets, key, sx, 0, sz, rot, sc, sc, sc)
+        }
+      }
+
+      // Streetlamp poles & trolleybus span wires
+      const polesAtS: Box[] = []
+      for (const d of [-1, 1]) {
+        const pole = solid.find((o) => o.kind === 'pole' && o.side === d && Math.abs(o.z - z) < 6)
+        if (!pole) continue
+        polesAtS.push(pole)
+        const { x: px, z: pz } = pole
+        const hasLamp = d === (s % 64 === 0 ? -1 : 1)
+
+        if (hasLamp) {
+          // Sculpted Blender arched concrete/steel streetlamp with glowing amber sodium luminaire & snow cap!
+          const lampYaw = d > 0 ? 0 : Math.PI
+          B.asset(assets, 'StreetlampMain', px, 0, pz, lampYaw)
+          const lx = px - d * 2.96
+          const ly = 8.65
+          // Layered volumetric sodium-vapor glow halo (silky atmospheric falloff, zero hard ring!)
+          glow(B.group, lx, ly, pz, 8.2, 0xff9a3c, 0.50)
+          glow(B.group, lx, ly, pz, 2.0, 0xffdfa8, 0.88)
+          // Additive warm ground pool for distant lamps beyond the active PointLight pool
+          B.add(flat, pool, 0xe88032, lx, 0.155, pz, 23, 1, 27)
+          lightSpots.push({
+            x: lx,
+            y: 7.85,
+            z: pz,
+            color: 0xff9a3c,
+            intensity: 225,
+            distance: 28,
+            priority: 2,
+          })
+        } else {
+          // Contact-line suspension pole with concrete footing & snow collar
+          B.rod(0x666569, new V(px, 0, pz), new V(px, 8.36, pz), 0.122)
+          B.rod(0x55565a, new V(px, 0, pz), new V(px, 1.15, pz), 0.17)
+          B.rod(white, new V(px, 0.1, pz), new V(px, 0.24, pz), 0.36)
+          fine.box(0x3f4145, px - d * 0.13, 0.75, pz, 0.06, 0.42, 0.14)
+        }
+        // Trolleybus overhead wire suspension cross-span
+        B.rod(iron, new V(px, 6.659, pz), new V(x, 5.93, z), 0.015)
+        B.rod(iron, new V(x + 0.31 * d, 5.66, z), new V(x + 0.31 * d, 5.99, z), 0.035)
+      }
+      // Subtle sagging overhead utility cable spanning across to roadside buildings / next pole
+      if (polesAtS.length === 2 && !bridge && s > 0) {
+        saggingCable(
+          fine,
+          new V(polesAtS[0].x, 7.25, polesAtS[0].z),
+          new V(polesAtS[1].x, 7.25, polesAtS[1].z),
+          0.42,
+        )
+      }
+    }
   }
-  const g = new T.BufferGeometry()
-  g.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
-  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  g.setIndex(inds)
-  g.computeVertexNormals()
-  // Draw the two large surfaces last among opaques. Let depth testing
-  // reject road fragments already hidden behind the bus and pavement.
-  const street = new T.Mesh(g, asphalt.material)
-  street.renderOrder = 1
-  B.group.add(street, kerbs(start, b))
-  for (const s of [start, start + 32]) if (crossing(s)) sideStreet(B, s, b)
+
+  // Individual non-identical 1.0 m intact, worn, chipped, cracked & broken 3D concrete curb stones!
+  placeCurbStones(fine, assets, start, b)
+
+  // Narrow 3D sculpted packed-snow winter road with deep carved wheel grooves + concrete sidewalks + courtyard snow hills!
+  const street = buildSnowRoad(start, b)
+  B.group.add(street, kerbs(start, b, solid))
+  const snowVerge = sculptedSnowVerge(start, b, solid)
+  if (snowVerge) B.group.add(snowVerge)
+  for (const s of [start, start + 32]) if (crossing(s)) sideStreet(B, fine, assets, s, b)
+
   const section = B.finish()
   const extra = fine.finish()
   extra.name = 'near'
   section.add(extra)
+  section.userData.lightSpots = lightSpots
   return section
 }
-// The far side of the city: roofs, church towers and the television tower, just visible through
-// the haze. It travels with the crew, so it needs no fog and only one draw call.
+
+// Distant mist-veiled Vilnius winter skyline silhouette (Neris valley hills, far panel estates, church spires, TV tower)
 function skyline() {
   const map = canvas(4096, 256, (g) => {
     const r = rng(1994),
       floor = 256
+
+    // 1. Soft distant wooded winter hills (Antakalnis / Sapieginė / Šeškinė ridges)
+    g.fillStyle = 'rgba(26, 39, 57, 0.44)'
+    g.beginPath()
+    g.moveTo(0, floor)
+    for (let x = 0; x <= 4096; x += 32) {
+      const th = (x / 4096) * Math.PI * 2
+      const hill =
+        28 +
+        14 * Math.sin(th * 3 + 0.6) +
+        9 * Math.cos(th * 7 - 1.2) +
+        5 * Math.sin(th * 13 + 2.1)
+      g.lineTo(x, floor - hill)
+    }
+    g.lineTo(4096, floor)
+    g.closePath()
+    g.fill()
+
+    // 2. Two misty depth bands of distant Soviet panel blocks softened into winter haze
     for (const [tone, low, high] of [
-      ['#21314580', 22, 74],
-      ['#1d2b3dcc', 10, 48],
+      ['rgba(26, 39, 56, 0.42)', 20, 66],
+      ['rgba(22, 33, 49, 0.62)', 12, 46],
     ] as const) {
       g.fillStyle = tone
-      for (let x = 0; x < 4096;) {
-        const w = 22 + r() * 74,
-          h = low + r() ** 2 * (high - low)
+      for (let x = 0; x < 4096; ) {
+        const w = 30 + r() * 78,
+          h = low + r() ** 1.8 * (high - low)
         g.fillRect(x, floor - h, w, h)
-        if (r() < 0.3) {
+        if (r() < 0.16) {
           g.beginPath()
           g.moveTo(x, floor - h)
-          g.lineTo(x + w / 2, floor - h - w * 0.3)
+          g.lineTo(x + w / 2, floor - h - w * 0.22)
           g.lineTo(x + w, floor - h)
           g.fill()
         }
-        x += w + r() * 22
+        x += w + r() * 18
       }
     }
-    for (let i = 0; i < 520; i++) {
-      g.fillStyle = r() < 0.7 ? '#c8915a66' : '#a9b9c455'
-      g.fillRect(r() * 4096, floor - 6 - r() ** 2 * 40, 2, 3)
+
+    // 3. Soft, mist-diffused distant warm city window specks (never sharp crisp dots)
+    for (let i = 0; i < 620; i++) {
+      const wx = r() * 4096,
+        wy = floor - 8 - r() ** 2.0 * 40
+      const rad = 2.5 + r() * 3.5
+      const gr = g.createRadialGradient(wx, wy, 0.4, wx, wy, rad)
+      gr.addColorStop(0, r() < 0.82 ? 'rgba(244, 172, 92, 0.28)' : 'rgba(176, 198, 224, 0.18)')
+      gr.addColorStop(1, 'rgba(244, 172, 92, 0)')
+      g.fillStyle = gr
+      g.fillRect(wx - rad, wy - rad, rad * 2, rad * 2)
     }
-    // Twin baroque towers and a domed one.
-    g.fillStyle = '#1b2838'
+
+    // 4. Subtle distant Vilnius baroque church towers veiled in mist
+    g.fillStyle = 'rgba(22, 34, 50, 0.54)'
     for (const x of [1500, 1530, 2640, 3370, 3398, 420]) {
-      g.fillRect(x, floor - 78, 15, 78)
+      g.fillRect(x, floor - 64, 13, 64)
       g.beginPath()
-      g.ellipse(x + 7.5, floor - 78, 9, 9, 0, Math.PI, 0)
+      g.ellipse(x + 6.5, floor - 64, 8, 8, 0, Math.PI, 0)
       g.fill()
-      g.fillRect(x + 4, floor - 97, 7, 16)
-      g.fillRect(x + 7, floor - 112, 1.6, 18)
+      g.fillRect(x + 3.5, floor - 80, 6, 14)
+      g.fillRect(x + 6, floor - 93, 1.5, 15)
     }
-    // The television tower: tapering shaft, round deck, stepped mast and warning lights.
-    const x = 2270
+
+    // 5. Distant Vilnius TV tower in Karoliniškės haze with softly diffused red aviation beacons
+    const x = 2310
+    g.fillStyle = 'rgba(22, 34, 50, 0.56)'
     g.beginPath()
-    g.moveTo(x - 13, floor)
-    g.lineTo(x - 4, floor - 122)
-    g.lineTo(x + 4, floor - 122)
-    g.lineTo(x + 13, floor)
+    g.moveTo(x - 10, floor)
+    g.lineTo(x - 3.2, floor - 96)
+    g.lineTo(x + 3.2, floor - 96)
+    g.lineTo(x + 10, floor)
     g.fill()
     g.beginPath()
-    g.ellipse(x, floor - 124, 17, 6, 0, 0, 7)
+    g.ellipse(x, floor - 98, 13, 4.8, 0, 0, Math.PI * 2)
     g.fill()
-    g.fillRect(x - 11, floor - 134, 22, 9)
-    g.fillRect(x - 3, floor - 182, 6, 50)
-    g.fillRect(x - 1.5, floor - 222, 3, 42)
-    g.fillStyle = '#e0a060aa'
-    for (let i = -5; i <= 5; i++) g.fillRect(x + i * 2.8 - 1, floor - 126, 1.6, 2)
-    for (const y of [222, 182, 150, 88]) {
-      g.fillStyle = '#ff3d2c44'
-      g.beginPath()
-      g.arc(x, floor - y, 5, 0, 7)
-      g.fill()
-      g.fillStyle = '#ff6a50'
-      g.fillRect(x - 1.5, floor - y - 1.5, 3, 3)
+    g.fillRect(x - 8, floor - 106, 16, 7)
+    g.fillRect(x - 2.2, floor - 144, 4.4, 38)
+    g.fillRect(x - 1.1, floor - 174, 2.2, 30)
+    for (const y of [174, 142, 114]) {
+      const bg = g.createRadialGradient(x, floor - y, 0.8, x, floor - y, 8)
+      bg.addColorStop(0, 'rgba(255, 108, 84, 0.62)')
+      bg.addColorStop(0.4, 'rgba(255, 62, 46, 0.20)')
+      bg.addColorStop(1, 'rgba(255, 62, 46, 0)')
+      g.fillStyle = bg
+      g.fillRect(x - 8, floor - y - 8, 16, 16)
     }
+
+    // 6. Soft vertical mist-veil wash along the lower horizon so the silhouette merges invisibly into FogExp2
+    const veil = g.createLinearGradient(0, floor - 72, 0, floor)
+    veil.addColorStop(0, 'rgba(35, 51, 72, 0)')
+    veil.addColorStop(0.65, 'rgba(35, 51, 72, 0.36)')
+    veil.addColorStop(1, 'rgba(35, 51, 72, 0.72)')
+    g.globalCompositeOperation = 'source-atop'
+    g.fillStyle = veil
+    g.fillRect(0, floor - 72, 4096, 72)
+    g.globalCompositeOperation = 'source-over'
   })
   map.wrapS = T.RepeatWrapping
   const mesh = new T.Mesh(
-    new T.CylinderGeometry(200, 200, 78, 48, 1, true),
+    new T.CylinderGeometry(230, 230, 74, 48, 1, true),
     new T.MeshBasicMaterial({
       map,
       side: T.BackSide,
       transparent: true,
+      opacity: 0.78,
       depthWrite: false,
       fog: false,
     }),
   )
-  mesh.position.y = 38
+  mesh.position.y = 33
   mesh.renderOrder = -1
   return mesh
 }
+
 export class City {
   far = skyline()
   sky = sky()
   chunks = new Map<string, T.Group>()
-  lamps = Array.from({ length: 4 }, () => new T.PointLight(0xff933d, 275, 24, 2))
+  // Priority-sorted pool of 10 real dynamic PointLights (illuminating nearby streetlamps, BOTH kiosks,
+  // apartment entrance canopies & courtyard parking lamps simultaneously, with real shadows on closest hero lamps!)
+  lamps = Array.from({ length: 10 }, (_, idx) => {
+    const l = new T.PointLight(0xff9a3c, 0, 28, 2)
+    if (idx < 2) {
+      l.castShadow = true
+      l.shadow.mapSize.set(512, 512)
+      l.shadow.camera.near = 0.6
+      l.shadow.camera.far = 28
+      l.shadow.bias = -0.002
+    }
+    return l
+  })
   ground = new T.Mesh(terrain(), snowfield)
   water = new T.Mesh(new T.PlaneGeometry(660, 84), new T.MeshLambertMaterial({ map: ice }))
+
   reflect(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, time = -1) {
     asphalt.reflect(renderer, this.scene, camera, this.ground, time)
   }
-  constructor(public scene: T.Scene) {
-    const ground = this.ground
-    ground.renderOrder = 2
+
+  constructor(
+    public scene: T.Scene,
+    public assets: WorldAssets,
+  ) {
+    this.ground.receiveShadow = true
+    this.ground.renderOrder = 2
     this.water.rotation.x = -Math.PI / 2
     this.water.position.set(0, -4.3, -(river[0] + river[1]) / 2)
-    scene.add(ground, this.water, this.far, this.sky, ...this.lamps)
+    scene.add(this.ground, this.water, this.far, this.sky, ...this.lamps)
   }
-  update(s: number, b: number, range: number) {
-    this.far.position.x = line(s, b)
-    this.far.position.z = -s
-    this.sky.position.copy(this.far.position).setY(0)
+
+  update(s: number, b: number, range: number, t = 0, storm = 0.38) {
+    const px = line(s, b)
+    const pz = -s
+    this.far.position.x = px
+    this.far.position.z = pz
+    const su = this.sky.userData.skyUniforms as
+      | { uTime: { value: number }; uStorm: { value: number }; uFogColor: { value: T.Color } }
+      | undefined
+    if (su) {
+      su.uTime.value = t
+      su.uStorm.value = storm
+      if (this.scene.fog) su.uFogColor.value.copy(this.scene.fog.color)
+    }
+
     const j = Math.floor(s / 64),
       active = new Set<string>()
     for (let i = j - range; i <= j + range; i++)
@@ -1036,26 +1838,59 @@ export class City {
         const key = i + ':' + side
         active.add(key)
         if (!this.chunks.has(key)) {
-          const group = chunk(i, side)
+          const group = chunk(i, side, this.assets)
           this.scene.add(group)
           this.chunks.set(key, group)
         }
       }
+
+    // Collect local light candidates from visible nearby chunks
+    const candidates: (LightSpot & { score: number; dist: number })[] = []
+    if (Math.abs(s) < 42) {
+      const dDepot = Math.hypot(1.9 - px, -10 - pz)
+      candidates.push({
+        x: 1.9,
+        y: 5.1,
+        z: -10,
+        color: 0xb9dbff,
+        intensity: 130,
+        distance: 22,
+        priority: 3,
+        dist: dDepot,
+        score: dDepot - 16,
+      })
+    }
+
     for (const [key, g] of this.chunks) {
       g.visible = active.has(key)
-      if (g.visible)
-        g.getObjectByName('near')!.visible =
-          Math.abs(Number(key.split(':')[0]) * 64 + 32 - s) < (range === 1 ? 77 : 126)
+      if (!g.visible) continue
+      const distChunk = Math.abs(Number(key.split(':')[0]) * 64 + 32 - s)
+      g.getObjectByName('near')!.visible = distChunk < (range === 1 ? 82 : 134)
+      if (distChunk < 110) {
+        const spots = (g.userData.lightSpots as LightSpot[] | undefined) || []
+        for (const sp of spots) {
+          const d = Math.hypot(sp.x - px, sp.z - pz)
+          if (d < 74) {
+            // Bias slightly in front of travel direction and prioritize kiosks & streetlamps
+            const aheadBonus = sp.z < pz ? 6 : 0
+            candidates.push({ ...sp, dist: d, score: d - sp.priority * 6 - aheadBonus })
+          }
+        }
+      }
     }
+
+    candidates.sort((a, c) => a.score - c.score)
     this.lamps.forEach((l, i) => {
-      const a = (Math.floor(s / 32) + i - 1) * 32
-      l.position.set(line(a, b) + (a % 64 === 0 ? -4 : 4), 7.66, -a)
-      // The service apron has its own cold floodlight beside the entrance.
-      if (a === -32) {
-        l.position.set(1.9, 5.1, -10)
-        l.color.setHex(0xb9dbff)
-      } else l.color.setHex(0xff9a4f)
-      l.intensity = (a === -32 ? 124 : 255) * Math.min(1, Math.max(0, 2 - Math.abs(a - s) / 32))
+      const sp = candidates[i]
+      if (!sp) {
+        l.intensity = 0
+        return
+      }
+      l.position.set(sp.x, sp.y, sp.z)
+      l.color.setHex(sp.color)
+      l.distance = sp.distance
+      const fadeIn = Math.min(1, Math.max(0, (70 - sp.dist) / 26))
+      l.intensity = sp.intensity * fadeIn
     })
   }
 }

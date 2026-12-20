@@ -1,22 +1,31 @@
 import type { Game } from '../shared/game.ts'
-import { position, nearby, driving } from '../shared/game.ts'
+import { position, nearby } from '../shared/game.ts'
 import { live } from '../shared/vehicle.ts'
 import { dist, site, clamp } from '../shared/route.ts'
+
 export class Sound {
   c?: AudioContext
   master!: GainNode
   noise!: AudioBuffer
+  snowCrunch!: AudioBuffer
+  winterAir!: AudioBuffer
   outside!: BiquadFilterNode
   source!: PannerNode
   tracks: Record<string, { g: GainNode; o: OscillatorNode | BiquadFilterNode }> = {}
   last?: Game
   stride = 0
+  lastWalk = 0
+  lastTickT = 0
+  stillFor = 0
+  stepSide = 1
+  stepCount = 0
   // The clip for the first time 1615 moves in a shift.
   clip?: AudioBuffer
   playing?: AudioBufferSourceNode
   departed?: boolean
   clock = 0
   volume = 0.64
+
   begin() {
     if (this.c) {
       void this.c.resume()
@@ -28,24 +37,82 @@ export class Sound {
     main.gain.value = this.volume
     const f = (this.outside = c.createBiquadFilter())
     f.type = 'lowpass'
-    f.frequency.value = 13000
+    f.frequency.value = 11000
     f.connect(main)
     this.source = c.createPanner()
     this.source.refDistance = 4
-    this.source.rolloffFactor = 1.35
+    this.source.rolloffFactor = 1.4
     this.source.connect(f)
+
     fetch('/departure.wav')
       .then((r) => r.arrayBuffer())
       .then((data) => c.decodeAudioData(data))
       .then((clip) => (this.clip = clip))
       .catch((e) => console.warn('departure.wav', e))
+
+    // Crisp noise buffer for short mechanical transients
     this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate)
     const data = this.noise.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+
+    // Granular cold-snow crunch buffer (3 s of stochastic ice-crystal micro-fractures + dry snow grain)
+    const crunchLen = c.sampleRate * 3
+    this.snowCrunch = c.createBuffer(1, crunchLen, c.sampleRate)
+    const crunch = this.snowCrunch.getChannelData(0)
+    let prev = 0,
+      clusterEnv = 0.4,
+      clusterHold = 0
+    for (let i = 0; i < crunchLen; i++) {
+      if (clusterHold <= 0) {
+        // Collapsing pockets of snow crust every ~4–16 ms
+        clusterHold = Math.floor(c.sampleRate * (0.004 + Math.random() * 0.012))
+        clusterEnv = 0.22 + Math.pow(Math.random(), 1.8) * 0.95
+      }
+      clusterHold--
+      const u = Math.random() * 2 - 1
+      // Impulsive micro-fracture crackle + dry crystalline shear
+      const snap = Math.sign(u) * Math.pow(Math.abs(u), 2.35) * 1.65
+      const fine = (Math.random() * 2 - 1) * 0.35
+      const raw = (snap + fine) * clusterEnv
+      const crisp = raw - prev * 0.62
+      prev = raw
+      crunch[i] = clamp(crisp, -1, 1)
+    }
+
+    // Smooth, hushed pink/brown-filtered winter air bed (5 s seamless loop, zero harsh static)
+    const airLen = c.sampleRate * 5
+    this.winterAir = c.createBuffer(1, airLen, c.sampleRate)
+    const air = this.winterAir.getChannelData(0)
+    let b0 = 0,
+      b1 = 0,
+      b2 = 0,
+      b3 = 0,
+      b4 = 0,
+      b5 = 0,
+      b6 = 0
+    for (let i = 0; i < airLen; i++) {
+      const white = Math.random() * 2 - 1
+      b0 = 0.99886 * b0 + white * 0.0555179
+      b1 = 0.99332 * b1 + white * 0.0750759
+      b2 = 0.969 * b2 + white * 0.153852
+      b3 = 0.8665 * b3 + white * 0.3104856
+      b4 = 0.55 * b4 + white * 0.5329522
+      b5 = -0.7616 * b5 - white * 0.016898
+      air[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.065
+      b6 = white * 0.115926
+    }
+    // Crossfade loop seam so there is never an audible click every 5 seconds
+    const fadeSamples = Math.floor(c.sampleRate * 0.25)
+    for (let i = 0; i < fadeSamples; i++) {
+      const t = i / fadeSamples
+      air[i] = air[i] * t + air[airLen - fadeSamples + i] * (1 - t)
+    }
+
     for (const name of [
       'traction',
       'overtones',
       'wind',
+      'frost',
       'tires',
       'hum',
       'breath',
@@ -55,12 +122,21 @@ export class Sound {
       const g = c.createGain()
       g.gain.value = 0
       let o: OscillatorNode | BiquadFilterNode
-      if (['wind', 'tires', 'breath'].includes(name)) {
+      if (['wind', 'frost', 'tires', 'breath'].includes(name)) {
         const n = c.createBufferSource()
-        n.buffer = this.noise
+        n.buffer = name === 'tires' ? this.noise : this.winterAir
         n.loop = true
         o = c.createBiquadFilter()
-        o.type = 'bandpass'
+        if (name === 'wind') {
+          o.type = 'lowpass'
+          o.Q.value = 0.65
+        } else if (name === 'frost') {
+          o.type = 'bandpass'
+          o.Q.value = 2.4
+        } else {
+          o.type = 'bandpass'
+          o.Q.value = 1.1
+        }
         n.connect(o)
         n.start()
       } else {
@@ -69,10 +145,17 @@ export class Sound {
         o.start()
       }
       o.connect(g)
-      g.connect(name === 'wind' ? f : ['hum', 'breath'].includes(name) ? main : this.source)
+      g.connect(
+        name === 'wind' || name === 'frost'
+          ? f
+          : ['hum', 'breath'].includes(name)
+            ? main
+            : this.source,
+      )
       this.tracks[name] = { g, o }
     }
   }
+
   // True once per shift. Someone who joins a bus already under way does not hear it late.
   departs(g: Game) {
     const moved = Math.abs(g.bus.travel) > 0.05
@@ -85,10 +168,12 @@ export class Sound {
     this.departed = this.departed || moved
     return first
   }
+
   silence() {
     this.playing?.stop()
     this.playing = undefined
   }
+
   // Straight to the master bus, so the whole crew hears it wherever they stand.
   depart() {
     if (!this.c || !this.clip) return
@@ -98,6 +183,7 @@ export class Sound {
     n.connect(this.master)
     n.start()
   }
+
   // A two-tone electric horn, held for as long as the simulation sounds it.
   honk() {
     if (!this.c) return
@@ -107,8 +193,8 @@ export class Sound {
     f.type = 'lowpass'
     f.frequency.value = 1900
     g.gain.setValueAtTime(0.0001, t)
-    g.gain.exponentialRampToValueAtTime(0.3, t + 0.03)
-    g.gain.setValueAtTime(0.3, t + 0.58)
+    g.gain.exponentialRampToValueAtTime(0.28, t + 0.03)
+    g.gain.setValueAtTime(0.28, t + 0.58)
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7)
     f.connect(g)
     g.connect(this.source)
@@ -121,6 +207,125 @@ export class Sound {
       o.stop(t + 0.7)
     }
   }
+
+  // Realistic multi-layer winter snow-crunch footstep (heel compression + granular crystal crunch +
+  // cold-snow forefoot squeak + light toe brush), or muffled rubber-floor step inside the bus.
+  footstep(inside: boolean, fast = false) {
+    this.stepCount++
+    if (!this.c || this.c.state === 'closed') return
+    const c = this.c,
+      t = c.currentTime
+    this.stepSide = -this.stepSide
+    const pitch = (this.stepSide < 0 ? 0.94 : 1.06) * (0.93 + Math.random() * 0.14)
+    const spd = fast ? 0.84 : 1.0
+    const amp = fast ? 1.16 : 1.0
+
+    if (inside) {
+      // Muffled rubber-floor boot thud + subtle sole scuff aboard trolleybus 1615
+      const off = Math.random() * 3.5
+      const thud = c.createBufferSource()
+      thud.buffer = this.winterAir
+      const lp = c.createBiquadFilter()
+      lp.type = 'lowpass'
+      lp.frequency.setValueAtTime(220 * pitch, t)
+      const g1 = c.createGain()
+      g1.gain.setValueAtTime(0.0001, t)
+      g1.gain.exponentialRampToValueAtTime(0.32 * amp, t + 0.008)
+      g1.gain.exponentialRampToValueAtTime(0.0001, t + 0.09 * spd)
+      thud.connect(lp)
+      lp.connect(g1)
+      g1.connect(this.master)
+      thud.start(t, off, 0.11)
+
+      const scuff = c.createBufferSource()
+      scuff.buffer = this.noise
+      const bp = c.createBiquadFilter()
+      bp.type = 'bandpass'
+      bp.frequency.setValueAtTime(680 * pitch, t + 0.012)
+      bp.Q.value = 1.4
+      const g2 = c.createGain()
+      g2.gain.setValueAtTime(0.0001, t + 0.012)
+      g2.gain.exponentialRampToValueAtTime(0.08 * amp, t + 0.024)
+      g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.08 * spd)
+      scuff.connect(bp)
+      bp.connect(g2)
+      g2.connect(this.master)
+      scuff.start(t + 0.012, Math.random() * 2.4, 0.09)
+      return
+    }
+
+    const off = Math.random() * 2.1
+
+    // 1. Soft packed-snow heel compression thump (gives weight without synthetic tone)
+    const thumpSrc = c.createBufferSource()
+    thumpSrc.buffer = this.winterAir
+    const thumpLP = c.createBiquadFilter()
+    thumpLP.type = 'lowpass'
+    thumpLP.frequency.setValueAtTime(215 * pitch, t)
+    thumpLP.frequency.exponentialRampToValueAtTime(108 * pitch, t + 0.09 * spd)
+    const thumpG = c.createGain()
+    thumpG.gain.setValueAtTime(0.0001, t)
+    thumpG.gain.exponentialRampToValueAtTime(0.32 * amp, t + 0.014)
+    thumpG.gain.exponentialRampToValueAtTime(0.0001, t + 0.095 * spd)
+    thumpSrc.connect(thumpLP)
+    thumpLP.connect(thumpG)
+    thumpG.connect(this.master)
+    thumpSrc.start(t, Math.random() * 3.8, 0.12)
+
+    // 2. Primary heel-strike granular snow crunch (pitch sweeps down as snow compacts beneath the boot)
+    const heelSrc = c.createBufferSource()
+    heelSrc.buffer = this.snowCrunch
+    const heelBP = c.createBiquadFilter()
+    heelBP.type = 'bandpass'
+    heelBP.Q.value = 1.55
+    heelBP.frequency.setValueAtTime(2250 * pitch, t + 0.005)
+    heelBP.frequency.exponentialRampToValueAtTime(1420 * pitch, t + 0.115 * spd)
+    const heelG = c.createGain()
+    heelG.gain.setValueAtTime(0.0001, t + 0.005)
+    heelG.gain.exponentialRampToValueAtTime(0.46 * amp, t + 0.022)
+    heelG.gain.setValueAtTime(0.34 * amp, t + 0.044 * spd)
+    heelG.gain.exponentialRampToValueAtTime(0.0001, t + 0.125 * spd)
+    heelSrc.connect(heelBP)
+    heelBP.connect(heelG)
+    heelG.connect(this.master)
+    heelSrc.start(t + 0.005, off, 0.14)
+
+    // 3. Forefoot roll / cold-snow crystalline crunch-squeak
+    const tFore = t + 0.046 * spd
+    const foreSrc = c.createBufferSource()
+    foreSrc.buffer = this.snowCrunch
+    const foreBP = c.createBiquadFilter()
+    foreBP.type = 'bandpass'
+    foreBP.Q.value = 2.25
+    foreBP.frequency.setValueAtTime(3550 * pitch, tFore)
+    foreBP.frequency.exponentialRampToValueAtTime(2480 * pitch, tFore + 0.115 * spd)
+    const foreG = c.createGain()
+    foreG.gain.setValueAtTime(0.0001, tFore)
+    foreG.gain.exponentialRampToValueAtTime(0.30 * amp, tFore + 0.024 * spd)
+    foreG.gain.exponentialRampToValueAtTime(0.0001, tFore + 0.12 * spd)
+    foreSrc.connect(foreBP)
+    foreBP.connect(foreG)
+    foreG.connect(this.master)
+    foreSrc.start(tFore, (off + 0.65) % 2.4, 0.14)
+
+    // 4. Subtle toe-lift loose powder brush
+    const tToe = t + 0.108 * spd
+    const toeSrc = c.createBufferSource()
+    toeSrc.buffer = this.snowCrunch
+    const toeHP = c.createBiquadFilter()
+    toeHP.type = 'bandpass'
+    toeHP.Q.value = 1.15
+    toeHP.frequency.setValueAtTime(2900 * pitch, tToe)
+    const toeG = c.createGain()
+    toeG.gain.setValueAtTime(0.0001, tToe)
+    toeG.gain.exponentialRampToValueAtTime(0.11 * amp, tToe + 0.018 * spd)
+    toeG.gain.exponentialRampToValueAtTime(0.0001, tToe + 0.075 * spd)
+    toeSrc.connect(toeHP)
+    toeHP.connect(toeG)
+    toeG.connect(this.master)
+    toeSrc.start(tToe, (off + 1.35) % 2.4, 0.09)
+  }
+
   fx(freq: number, vol = 0.14, len = 0.19, noise = false, delay = 0, local = false) {
     if (!this.c) return
     const c = this.c,
@@ -148,6 +353,7 @@ export class Sound {
       o.stop(t + len)
     }
   }
+
   update(g: Game, id: string, yaw: number, volume: number) {
     if (!this.c) return
     if (this.departs(g)) this.depart()
@@ -160,34 +366,65 @@ export class Sound {
       old = before?.bus
     const a = (key: string, f: number, v: number) => {
       const { g, o } = this.tracks[key]
-      g.gain.setTargetAtTime(v, t, 0.12)
-      o.frequency.setTargetAtTime(f, t, 0.074)
+      g.gain.setTargetAtTime(v, t, 0.22)
+      o.frequency.setTargetAtTime(f, t, 0.16)
     }
-    this.master.gain.setTargetAtTime(volume, t, 0.04)
-    this.outside.frequency.setTargetAtTime(p.inside ? 1650 : nearby(g, p) >= 0 ? 2850 : 15000, t, 0.08)
+    this.master.gain.setTargetAtTime(volume, t, 0.05)
+    // Quiet insulated cabin or sheltered interior vs. crisp hushed snowy street
+    this.outside.frequency.setTargetAtTime(p.inside ? 1150 : nearby(g, p) >= 0 ? 2200 : 10500, t, 0.12)
     c.listener.setPosition(point.x, 1.6, point.z)
     c.listener.setOrientation(-Math.sin(yaw), 0, -Math.cos(yaw), 0, 1, 0)
     this.source.setPosition(b.x, 1, b.z)
+
     const speed = Math.abs(b.v),
       on = live(b, g.grid),
-      gain = on ? 0.009 + clamp(b.acc, 0, 1) * 0.056 : 0
+      gain = on ? 0.004 + clamp(b.acc, 0, 1) * 0.044 : 0
+
+    // Slow, gentle breathing swells for silent winter night atmosphere (no harsh hiss or drones)
+    const breeze = 0.55 + 0.45 * Math.sin(g.time * 0.21) * Math.cos(g.time * 0.09)
+    const gust = 0.5 + 0.5 * Math.sin(g.time * 0.37 + 1.4)
+
     a('traction', 59 + speed * 21, gain)
-    a('overtones', 112 + speed * 35, gain * 0.39)
-    a('wind', 365 + Math.sin(g.time * 0.68) * 108, 0.084 + g.storm * 0.21)
-    a('tires', 560 + speed * 24, speed * 0.013)
-    a('tube', 101, b.cabin ? 0.012 : 0)
-    a('compressor', 48 + Math.sin(t * 21) * 2, b.power && g.time % 32 < 4 ? 0.06 : 0)
-    a('hum', 50, 0.06 / (1 + dist(point, site(nearby(g, p) < 0 ? 0 : nearby(g, p), b.branch))))
-    a('breath', 666, p.stamina < 62 || p.temp < 35 ? 0.064 * (1 + Math.sin(t * 3)) : 0)
-    if (p.walk - this.stride > 0.824) {
-      this.fx(p.inside ? 194 : 1050, 0.24, 0.31, true, 0, true)
-      this.fx(79, 0.04, 0.12, false, 0, true)
+    a('overtones', 112 + speed * 35, gain * 0.34)
+    // Hushed low winter air + delicate distant snowfall whisper in the trees
+    a('wind', 165 + breeze * 80 + g.storm * 120, (0.014 + g.storm * 0.048) * (0.72 + 0.28 * breeze))
+    a('frost', 780 + gust * 260, (0.004 + g.storm * 0.015) * gust)
+    a('tires', 490 + speed * 22, speed * 0.009)
+    a('tube', 101, b.cabin ? 0.002 : 0)
+    a('compressor', 48 + Math.sin(t * 18) * 1.5, b.power && g.time % 36 < 3.2 ? 0.015 : 0)
+    a('hum', 50, 0.006 / (1 + dist(point, site(nearby(g, p) < 0 ? 0 : nearby(g, p), b.branch)) * 0.8))
+    a('breath', 420, p.stamina < 58 || p.temp < 34.8 ? 0.018 * (1 + Math.sin(t * 2.8)) : 0)
+
+    // Realistic snow-crunch footsteps synchronized with walking & sprinting cadence
+    if (!before || p.walk < this.stride) {
       this.stride = p.walk
+      this.lastWalk = p.walk
+      this.lastTickT = t
+      this.stillFor = 0
+    } else {
+      const dtReal = Math.max(0, t - this.lastTickT)
+      const moved = p.walk - this.lastWalk
+      if (moved > 0.002) {
+        const fast = !p.inside && dtReal > 0.005 && moved / dtReal > 4.2
+        const stepDist = p.inside ? 0.86 : fast ? 1.16 : 0.90
+        if (this.stillFor > 0.32 && p.walk - this.stride < stepDist * 0.55) {
+          this.stride = p.walk - stepDist * 0.58
+        }
+        this.stillFor = 0
+        if (p.walk - this.stride >= stepDist) {
+          this.footstep(p.inside, fast)
+          this.stride = p.walk
+        }
+      } else {
+        this.stillFor += dtReal
+      }
+      this.lastWalk = p.walk
+      this.lastTickT = t
     }
     if (before && old) {
       if (old.doors !== b.doors) {
-        this.fx(1838, 0.36, 0.91, true)
-        this.fx(86, 0.23, 0.197, false, 0.491)
+        this.fx(1620, 0.24, 0.85, true)
+        this.fx(86, 0.16, 0.19, false, 0.49)
       }
       if (
         old.power !== b.power ||
@@ -195,32 +432,33 @@ export class Sound {
         old.cabin !== b.cabin ||
         old.glass !== b.glass
       ) {
-        this.fx(484, 0.26, 0.08, true)
-        this.fx(135, 0.2, 0.11)
+        this.fx(484, 0.2, 0.08, true)
+        this.fx(135, 0.15, 0.11)
       }
       if (b.horn > old.horn) this.honk()
-      if (old.v > 1 && b.v <= 1) this.fx(1456, 0.29, 0.69, true)
+      if (old.v > 1 && b.v <= 1) this.fx(1380, 0.2, 0.62, true)
       if (b.poles.some((v, i) => old.poles[i] !== v)) {
-        this.fx(3240, 0.6, 0.34, true)
-        this.fx(260, 0.16, 0.17)
+        this.fx(3120, 0.42, 0.3, true)
+        this.fx(260, 0.12, 0.16)
       }
       if (b.wipers && Math.floor(before.time * 1.6) !== Math.floor(g.time * 1.6))
-        this.fx(620, 0.105, 0.51, true)
+        this.fx(540, 0.065, 0.45, true)
       if (speed > 4 && Math.floor(old.travel / 12) !== Math.floor(b.travel / 12)) {
-        this.fx(93, 0.059, 0.19)
-        this.fx(1271, 0.065, 0.09, true)
+        this.fx(90, 0.04, 0.16)
+        this.fx(1120, 0.042, 0.08, true)
       }
       if (g.event && g.event !== before.event) {
-        if (g.event === 'radio') this.fx(1843, 0.213, 2.4, true, 0, true)
+        if (g.event === 'radio') this.fx(1640, 0.13, 2.2, true, 0, true)
         if (g.event === 'knock' || g.event === 'footsteps')
-          for (let j = 0; j < 3; j++) this.fx(112, 0.139, 0.24, false, j * 0.448)
+          for (let j = 0; j < 3; j++) this.fx(108, 0.11, 0.24, false, j * 0.448)
         if (g.event === 'alarm')
-          for (let j = 0; j < 7; j++) this.fx(j % 2 ? 697 : 511, 0.029, 0.84, false, j * 0.67, true)
-        if (g.event === 'dark') this.fx(221, 0.08, 1.6)
+          for (let j = 0; j < 7; j++) this.fx(j % 2 ? 697 : 511, 0.02, 0.8, false, j * 0.67, true)
+        if (g.event === 'dark') this.fx(210, 0.06, 1.5)
       }
     }
     this.last = g
   }
+
   stop() {
     this.master?.gain.setTargetAtTime(0, this.c!.currentTime, 0.05)
     this.silence()
@@ -228,5 +466,8 @@ export class Sound {
     this.clock = 0
     this.last = undefined
     this.stride = 0
+    this.lastWalk = 0
+    this.lastTickT = 0
+    this.stillFor = 0
   }
 }

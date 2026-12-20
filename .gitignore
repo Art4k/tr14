@@ -3,3 +3,4 @@ node_modules/
 dist/
 *.blend1
 .saves/
+blender_scripts/textures/

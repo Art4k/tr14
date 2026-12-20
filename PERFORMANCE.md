@@ -49,6 +49,32 @@ High | 3.5 ms | 3.8 ms
 
 Over the twelve route views on High, triangles rose by about 24 % and draws by about 7 % compared with the city districts alone. The HD 630 was not retested.
 
+## Winter microdistrict overhaul, 2026-12-20
+
+Re-measured the production build on the same Intel Core i3-7100 / Intel HD Graphics 630 (KBL GT2) Arch Linux machine using `sh tests/server-run.sh node tests/perf.mjs` (1920 × 1080 viewport, depot view, adaptive resolution off). World assets are Draco-compressed GLBs with embedded WebP textures (1.96 MB total across six packs), rendered with GPU `InstancedMesh`, deduplicated snow materials, lean `Panel9Far` background LOD, lightweight Lambert/Phong matte shaders, a 4-light priority pool, and quarter-resolution separable bloom on High/Ultra.
+
+Preset | Internal pixels | Mean FPS | 95th percentile frame | Calls | Triangles | Textures
+---|---|---:|---:|---:|---:|---:
+Low | 1075 × 604 | 36.6 | 33.4 ms | 307 | 234,097 | 72
+Medium | 1440 × 810 | 25.9 | 50.1 ms | 353 | 283,419 | 72
+High | 1920 × 1080 | 15.0 | 83.4 ms | 394 | 324,008 | 76
+Ultra | 2342 × 1317 | 10.6 | 116.7 ms | 394 | 324,008 | 76
+
+Low p95 frame time (33.4 ms) matches the pre-overhaul baseline on HD 630 despite dense 3D panel blocks, kiosks, courtyard parking, snowbanks, and winter foliage. Modern discrete/integrated GPUs maintain 60 FPS with adaptive resolution enabled.
+
+## Snowfall, road wear and sculpted snow verges polish, 2026-12-20
+
+Re-measured on the same Intel Core i3-7100 / Intel HD Graphics 630 (KBL GT2) Arch Linux machine using `sh tests/server-run.sh node tests/perf.mjs` (1920 × 1080 viewport, depot view, adaptive resolution off) after adding the upward-shifted 3-layer lamp-lit snowfall shader (early vertex culling), continuous 3D sculpted snow verges, separate normal-mapped ploughed curb snowbanks, and 3D road potholes/slush/salt bins. Switching distant terrain, foliage snow, and courtyard asphalt to lightweight `MeshLambertMaterial` while retaining normal-mapped relief on roadside snowbanks and `trinkelės` walkways recovered ~3× FPS over an intermediate all-Phong pass:
+
+Preset | Internal pixels | Mean FPS | 95th percentile frame | Calls | Triangles | Textures
+---|---|---:|---:|---:|---:|---:
+Low | 1075 × 604 | 32.2 | 50.0 ms | 311 | 246,051 | 74
+Medium | 1440 × 810 | 25.9 | 50.1 ms | 357 | 298,777 | 74
+High | 1920 × 1080 | 13.8 | 100.0 ms | 398 | 341,570 | 78
+Ultra | 2342 × 1317 | 10.8 | 116.7 ms | 398 | 341,570 | 78
+
+Medium (25.9 FPS, 50.1 ms p95) matches the pre-polish overhaul baseline and Ultra improved slightly (10.6 -> 10.8 FPS) with flicker-free `UnsignedByteType` MSAA + bloom targets.
+
 ## Network smoothness
 
 tests/wan.ts runs the real client link, command queue and simulation on a virtual clock with latency, jitter and stalls. The table compares the 2026-12-18 client with the 2026-12-19 rewrite. Stutter is the 99th percentile change of the drawn bus speed between consecutive 60 Hz frames. The bus travels at roughly 10 m/s. Response is the time from pressing forward to visible movement.

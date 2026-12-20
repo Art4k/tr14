@@ -12,7 +12,24 @@ export type Kind =
   | 'rail'
   | 'kiosk'
   | 'column'
-export type Style = '' | 'panel' | 'town' | 'wood' | 'tower' | 'picket' | 'spruce'
+export type Style =
+  | ''
+  | 'panel'
+  | 'town'
+  | 'wood'
+  | 'tower'
+  | 'picket'
+  | 'spruce'
+  | 'birch'
+  | 'spauda'
+  | 'kebabai'
+  | 'dumpster'
+  | 'utility'
+  | 'metal'
+  | 'swing'
+  | 'climber'
+  | 'sandbox'
+  | 'carpet'
 // Full width and depth in metres, rotated by yaw about the centre. h is the wall height of a
 // building. roll is a stable random 0 to 1.
 export type Box = Point & {
@@ -25,7 +42,8 @@ export type Box = Point & {
   side: number
   roll: number
 }
-export const curb = 5.8
+// Narrow two-lane winter residential road (6.4 m curb-to-curb, ~2x narrower than the old 12.5 m strip)
+export const curb = 3.2
 const hash = (...n: number[]) => {
   let h = 1615
   for (const v of n) {
@@ -34,8 +52,8 @@ const hash = (...n: number[]) => {
   }
   return (h >>> 0) / 4294967296
 }
-// Districts along the line: panel estates, the old town streets, timber Šnipiškės, then estates
-// again beyond the river.
+// Districts along the line: panel microdistricts (Antakalnis & Žirmūnai), Kalvarijų g.,
+// Šnipiškės, then dense panel microdistricts again beyond the river toward Saulėtekis.
 export const district = (s: number): Style =>
   s < 640 || s >= 1888 ? 'panel' : s < 1290 ? 'town' : 'wood'
 // The river bed lies between these two distances. The deck of the bridge spans it.
@@ -44,9 +62,20 @@ export const river = [1792, 1888]
 export const crossing = (s: number) =>
   s > 0 && s % 160 === 96 && !sites.some((o) => o.s === s) && (s < river[0] || s >= river[1])
 const forked = (s: number) => s > 640 && s < 1280
-// Scenery must leave room for both lines near the fork, for side streets and for stop buildings.
+// Scenery must leave room for both lines near the fork, for side streets, for stop buildings,
+// and for the depot apron / player spawn / menu camera sightline.
 function clear(o: Box, own: number) {
   const fixed = ['pole', 'bench', 'rail', 'car'].includes(o.kind)
+  // Keep depot spawn, kit, bus, rear collector drums & menu camera (-6.64, -12.4) completely unobstructed.
+  if (
+    o.kind !== 'pole' &&
+    o.z > -16 &&
+    o.z < 14 &&
+    Math.abs(o.x) < 10.5 &&
+    touches({ x: 0, z: -1, yaw: 0, w: 19, d: 28 }, o)
+  ) {
+    return false
+  }
   if (!fixed) {
     const first = Math.ceil((-o.z - 60) / 32) * 32
     for (const b of [0, 1])
@@ -54,14 +83,14 @@ function clear(o: Box, own: number) {
         if (crossing(s) && touches({ x: line(s, b), z: -s, yaw: 0, w: 124, d: 11 }, o)) return false
     for (const b of [0, 1])
       for (let i = 0; i < sites.length; i++)
-        if (touches({ ...site(i, b), w: 9, d: 13 }, o)) return false
+        if (touches({ ...site(i, b), w: 9.5, d: 13.5 }, o)) return false
   }
   for (const b of [0, 1])
     for (let i = 0; i <= 2; i++)
       for (let j = 0; j <= Math.ceil(o.d); j++) {
         const p = world(o, (i / 2 - 0.5) * o.w, (j / Math.ceil(o.d) - 0.5) * o.d)
         if (o.kind === 'car' && (b === own || !forked(-p.z))) continue
-        if (Math.abs(p.x - line(-p.z, b)) < curb + 0.4) return false
+        if (Math.abs(p.x - line(-p.z, b)) < curb + 0.45) return false
       }
   return true
 }
@@ -87,7 +116,7 @@ export function obstacles(j: number, b: number) {
     h = 0,
   ) => {
     const o = { kind, x, z, yaw, w, d, h, side, roll, style }
-    const loose = !['pole', 'bench', 'rail', 'car'].includes(kind)
+    const loose = !['pole', 'bench', 'rail'].includes(kind)
     if (clear(o, b) && !(loose && [...out, ...others].some((q) => touches(o, q)))) out.push(o)
   }
   for (const s of [j * 64, j * 64 + 32]) {
@@ -106,95 +135,189 @@ export function obstacles(j: number, b: number) {
       roll = 0,
       style: Style = '',
       h = 0,
+      turn = 0,
     ) => {
       const p = world({ x, z, yaw }, dx, dz)
-      put(kind, p.x, p.z, yaw, w, d, Math.sign(dx), roll, style, h)
+      put(kind, p.x, p.z, yaw + turn, w, d, Math.sign(dx) || 1, roll, style, h)
     }
+    if (!bridge && s > 0 && s % 128 === 0 && zone === 'panel') beside('garage', -15.0, 6.88, 7.0, 17.2)
     for (const d of [-1, 1]) {
       const r = (n: number) => hash(s, d, b, n)
       // Stops and side streets have their opening in line with the span, so the pole stands past it.
       const past = crossing(s) || (d > 0 && sites.some((o) => o.s === s)) ? 5.8 : 0
-      put('pole', line(s + past, b) + 7 * d, z - past, 0, 0.26, 0.26, d)
+      put('pole', line(s + past, b) + 6.45 * d, z - past, 0, 0.26, 0.26, d)
       const tree = (dx: number, dz: number, style: Style = '') =>
-        put('tree', x + d * dx, z - dz, 0, 0.32, 0.32, d, r(20 + dz), style)
+        put('tree', x + d * dx, z - dz, 0, 0.34, 0.34, d, r(20 + dz), style)
+
       if (bridge) {
-        beside('rail', 7.64 * d, -15, 0.2, 32)
-        // Stone plinths and short wings keep people off the banks.
-        if (s === river[0]) beside('rail', 8.7 * d, 1, 1.7, 1.7)
-        if (s === river[1] - 32) beside('rail', 8.7 * d, -31, 1.7, 1.7)
-        if (s === river[0]) beside('rail', 12.9 * d, 1, 10.4, 0.2)
-        if (s === river[1] - 32) beside('rail', 12.9 * d, -31, 10.4, 0.2)
-      } else if (s > 55 && s < 2300) {
+        beside('rail', 6.8 * d, -15, 0.2, 32)
+        if (s === river[0]) beside('rail', 7.8 * d, 1, 1.7, 1.7)
+        if (s === river[1] - 32) beside('rail', 7.8 * d, -31, 1.7, 1.7)
+        if (s === river[0]) beside('rail', 12.4 * d, 1, 10.4, 0.2)
+        if (s === river[1] - 32) beside('rail', 12.4 * d, -31, 10.4, 0.2)
+      } else if (s >= 32 && s < 2300) {
         if (zone === 'town') {
-          if (s < 1280) beside('building', 22.6 * d, 0, 12, 26, r(1), 'town', 13 + r(0) * 3.4)
-          if (s % 64 === 32) beside('column', 8.7 * d, 8, 1.3, 1.3)
-          tree(10.4 + r(2) * 2, 9 + r(3) * 3)
+          if (s < 1280) beside('building', 21.0 * d, 0, 12, 26, r(1), 'town', 13 + r(0) * 3.4)
+          // Second-row Soviet panel blocks rising behind the town rooftops
+          if (s % 64 === 0) beside('building', 54 * d, 4, 12.6, 30, r(31), 'panel', 26.8)
+          if (s % 64 === 32) beside('column', 7.4 * d, 8, 1.3, 1.3)
+          tree(9.2 + r(2) * 1.8, 9 + r(3) * 3, r(21) < 0.35 ? 'birch' : '')
+          if (r(22) < 0.5) tree(10.0 + r(4) * 1.5, -10 + r(5) * 4, 'spruce')
         } else if (zone === 'wood') {
           for (const [n, dz] of [
             [4, -8],
             [6, 8],
           ]) {
-            beside('building', (17.4 + r(n) * 3) * d, dz, 7.4 + r(n + 1), 9, r(n + 2), 'wood', 3.1)
-            beside('fence', 12.1 * d, dz + 2.9, 0.1, 10, 0, 'picket')
+            beside('building', (15.8 + r(n) * 3) * d, dz, 7.4 + r(n + 1), 9, r(n + 2), 'wood', 3.1)
+            beside('fence', 10.2 * d, dz + 2.9, 0.1, 10, 0, 'picket')
           }
           if (s % 64 === 32 && s < 1770)
-            beside('building', 50 * d, 4, 21, 21, r(1), 'tower', 44 + r(0) * 34)
-          tree(10.3 + r(2), 0.5 + r(3))
-          tree(27 + r(17) * 5, -3, 'spruce')
-          tree(26 + r(18) * 7, 13, 'spruce')
+            beside('building', 48 * d, 4, 21, 21, r(1), 'tower', 44 + r(0) * 34)
+          else if (s < 1770)
+            beside('building', 50 * d, -4, 12.6, 30, r(31), 'panel', 26.8)
+          tree(8.4 + r(2), 0.5 + r(3), r(24) < 0.5 ? 'birch' : '')
+          tree(25 + r(17) * 5, -3, 'spruce')
+          tree(24 + r(18) * 7, 13, 'spruce')
         } else {
-          if (s % 64 === 32)
-            beside('building', 30 * d, 0, 12 + r(0) * 3, 31, r(1), 'panel', r(1) < 0.5 ? 17 : 26)
-          else if (s !== river[1]) beside('building', 62 * d, 6, 13, 40, r(1), 'panel', 26)
-          tree(10 + r(2) * 6, 9)
-          tree(15 + r(3) * 3, 15, r(19) < 0.6 ? 'spruce' : '')
-          tree(19 + r(4) * 8, 21, 'spruce')
-          // Residents' cars along the yard lane.
-          if (s % 64 === 32 && !crossing(s))
-            for (const [n, dz] of [
-              [13, -11],
-              [14, -4],
-              [15, 9],
-            ])
-              if (r(n) < 0.6) beside('car', 20.2 * d, dz, 1.9, 4.6, r(n + 3))
+          // Dense Post-Soviet Lithuanian Microdistrict (Mikrorajonas) with deep living courtyards!
+          if (s % 64 === 32) {
+            // Front-row 5-story & 9-story Soviet panel blocks
+            const is9 = r(1) >= 0.48
+            beside('building', 29.8 * d, 0, 12.4, is9 ? 30 : 28, r(1), 'panel', is9 ? 26.8 : 15.6)
+            // Deep background 9-story block behind courtyard for dense skyline (Ref Image 1!)
+            beside('building', 63 * d, -8, 12.6, 30, r(33), 'panel', 26.8)
+          } else if (s !== river[1]) {
+            // Staggered / perpendicular courtyard wing blocks closer to the yard + deep second row (Ref Image 1!)
+            const is9 = r(1) >= 0.35
+            beside(
+              'building',
+              34.5 * d,
+              0,
+              12.4,
+              is9 ? 30 : 28,
+              r(1),
+              'panel',
+              is9 ? 26.8 : 15.6,
+              r(29) < 0.45 ? (Math.PI / 2) * d : 0,
+            )
+            beside('building', 64 * d, 8, 12.6, 30, r(34), 'panel', 26.8)
+          }
+
+          // Prominent landmark kiosks sitting directly beside the narrowed Antakalnis sidewalk!
+          if (s === 32 && b === 0) {
+            if (d === 1) beside('kiosk', 8.3, -10, 2.5, 3.3, 0.25, 'spauda')
+            if (d === -1) beside('kiosk', -8.4, -24, 2.5, 4.0, 0.75, 'kebabai')
+          }
+
+          // Lush evergreen spruces, frosted birches & deciduous trees framing sidewalks and snow hills
+          tree(8.2 + r(2) * 2.4, 8 + r(3) * 3, r(25) < 0.48 ? 'birch' : '')
+          tree(11.4 + r(3) * 3.0, -11 + r(4) * 4, r(19) < 0.65 ? 'spruce' : 'birch')
+          tree(20.5 + r(4) * 2.8, 16 + r(5) * 4, 'spruce')
+          tree(21.0 + r(6) * 2.4, -16 - r(7) * 3, 'spruce')
+
+          // Dedicated Courtyard Parking Lots & Angled/Parallel Bays right in front of panel blocks!
+          if (s % 64 === 32 && !crossing(s)) {
+            const angled = r(40) < 0.58
+            const slots = angled ? [-11.5, -7.2, -2.8, 1.8, 6.4, 11.0] : [-12.0, -5.4, 1.2, 7.8]
+            for (let k = 0; k < slots.length; k++) {
+              if (r(41 + k) < 0.82) {
+                const jx = (r(51 + k) - 0.5) * 0.5
+                const jz = (r(61 + k) - 0.5) * 0.42
+                const jyaw = (r(71 + k) - 0.5) * 0.14
+                const bayYaw = angled ? d * 0.52 + jyaw : (r(81 + k) < 0.5 ? 0 : Math.PI) + jyaw
+                const bayX = angled ? 16.2 * d + jx : 17.2 * d + jx
+                beside('car', bayX, slots[k] + jz, 1.88, 4.65, r(13 + k), '', 0, bayYaw)
+              }
+            }
+            // Courtyard life between sidewalk and parking lot: benches, swings, sandbox, climber, carpet rack!
+            if (!sites.some((st) => Math.abs(st.s - s) < 28)) {
+              beside('bench', 8.4 * d, 10.5, 0.7, 2.0, r(96))
+              if (r(97) < 0.55) beside('fence', 10.6 * d, -14.0, 2.8, 2.8, r(98), 'sandbox')
+              else beside('fence', 10.4 * d, -14.2, 0.9, 2.8, r(98), 'carpet')
+            }
+          } else if (!crossing(s) && s !== river[1] && !sites.some((st) => Math.abs(st.s - s) < 28)) {
+            // Communal Courtyard Park & Playground Zone + Secondary Parking Bay + Dumpster/Utility/Benches!
+            for (const [k, dz] of [
+              [0, -11.5],
+              [1, -5.2],
+              [2, 1.2],
+            ]) {
+              if (r(85 + k) < 0.72) {
+                const jyaw = (r(90 + k) - 0.5) * 0.15
+                beside('car', (17.8 + (r(95 + k) - 0.5) * 0.5) * d, dz, 1.88, 4.65, r(15 + k), '', 0, jyaw)
+              }
+            }
+            // Authentic post-Soviet courtyard playground & yard fixtures nestled among rolling snow hills
+            beside('fence', 11.4 * d, -2.2, 1.6, 3.5, r(86), 'swing')
+            beside('fence', 12.0 * d, 5.2, 1.0, 2.6, r(87), 'climber')
+            beside('fence', 11.8 * d, -9.8, 2.8, 2.8, r(84), 'sandbox')
+            if (r(88) < 0.58) beside('fence', 18.6 * d, 10.5, 2.3, 4.6, r(89), 'dumpster')
+            else beside('fence', 16.5 * d, 9.8, 0.9, 2.8, r(89), 'carpet')
+            if (r(92) < 0.48) beside('wall', 9.0 * d, -14.2, 0.8, 1.4, r(93), 'utility')
+            beside('bench', 8.0 * d, 3.6, 0.7, 2.0, r(95))
+            beside('bench', 8.0 * d, -6.5, 0.7, 2.0, r(91))
+          }
         }
+
+        // Kiosks ("Lietuvos Spauda" & "Kebabai") & side-street parking at crossings!
         if (crossing(s)) {
-          if (r(5) < 0.6) beside('kiosk', 11.8 * d, 9, 2.5, 3.2)
-          // Parked along the side street.
+          if (r(5) < 0.78) {
+            const kStyle: Style = (index + (d > 0 ? 1 : 0)) % 2 === 0 ? 'spauda' : 'kebabai'
+            beside('kiosk', 8.6 * d, 9.5, 2.5, kStyle === 'kebabai' ? 4.0 : 3.3, r(6), kStyle)
+          }
+          // Parked cars along both sides of the side street with realistic snow caps & slight jitter
           for (const [n, at] of [
-            [7, 15],
-            [8, 22],
-            [9, 34],
+            [7, 13.5],
+            [8, 20.0],
+            [9, 27.0],
+            [10, 34.5],
           ])
-            if (r(n) < 0.7) put('car', x + at * d, z + 2.9 * d, Math.PI / 2, 1.9, 4.6, d, r(n + 3))
+            if (r(n) < 0.74) {
+              const jyaw = (r(n + 11) - 0.5) * 0.1
+              put('car', x + at * d, z + 2.9 * d, Math.PI / 2 + jyaw, 1.88, 4.65, d, r(n + 3))
+            }
         }
-      } else if (s < 55) {
-        put('building', x + d * 38, z, 0, 12 + r(0) * 3, 31, d, r(1), 'panel', r(1) < 0.5 ? 17 : 26)
-        tree(17, 5)
+      } else if (s < 32) {
+        // Antakalnis depot microdistrict surroundings (keeps depot apron & menu camera clear!)
+        const is9 = r(1) >= 0.45
+        put('building', x + d * 32, z - 2, 0, 12.4, is9 ? 30 : 28, d, r(1), 'panel', is9 ? 26.8 : 15.6)
+        put('building', x + d * 62, z + 4, 0, 12.6, 30, d, r(31), 'panel', 26.8)
+        tree(16.5, 5, 'spruce')
+        tree(20.5, -10, 'birch')
         if (s >= 0) {
-          tree(11.4, 15)
-          put('fence', x + d * 9, z - 17.5, 0, 0.08, 21.1, d)
+          tree(9.4, 17, 'spruce')
+          tree(12.2, 23, 'birch')
+          // Courtyard metal railing along depot exit approach (solid fence preserved for tests)
+          put('fence', x + d * 6.8, z - 21.5, 0, 0.12, 12.0, d, 0, 'metal')
+          // Parked residents' cars & courtyard benches visible right ahead of the depot
+          if (d === -1) {
+            put('car', x - 14.5, z - 19.5, 0.42, 1.88, 4.65, -1, 0.22)
+            put('car', x - 14.8, z - 24.5, 0.48, 1.88, 4.65, -1, 0.67)
+            put('bench', x - 10.6, z - 16.5, 0, 0.7, 2.0, -1, 0.3)
+          } else {
+            put('car', x + 16.8, z - 20.0, -0.46, 1.88, 4.65, 1, 0.84)
+            put('car', x + 17.2, z - 25.0, -0.40, 1.88, 4.65, 1, 0.41)
+            put('fence', x + 12.2, z - 16.2, 0, 0.9, 2.8, 1, 0.5, 'carpet')
+          }
         }
       }
     }
     if (bridge || s < 0) continue
-    if (index % 3 === 2 && zone === 'panel') beside('wall', -11.22, -11.1, 0.36, 25.6)
-    if (s > 0 && s % 128 === 0 && zone === 'panel') beside('garage', -15, 6.88, 7, 17.2)
-    if (index % 3 === 1 || s === 0 || (zone === 'town' && index % 2)) {
-      // Parked along the kerb. Keep the passenger side free around stops.
+    if (index % 6 === 5 && zone === 'panel') beside('wall', -10.8, -11.1, 0.36, 25.6)
+    if (index % 2 === 1 || s === 0 || (zone === 'town' && index % 2)) {
+      // Roadside parallel parked cars tucked into snowy curb layby pockets along the narrow road.
       const at = s === 0 ? -7 : s + 13,
         a = heading(at, b)
       const stop = s === 0 || sites.some((o) => Math.abs(o.s - at) < 40)
       const side = stop || hash(s, b, 4) > 0.5 ? -1 : 1
-      // Skip the steep bends where a parked car would narrow the lane too far.
       if (Math.cos(a) > 0.86)
         put(
           'car',
-          line(at, b) + side * (curb - 1.06 / Math.cos(a)),
+          line(at, b) + side * (curb + 0.88 / Math.cos(a)),
           -at,
-          a,
-          1.9,
-          4.6,
+          a + (hash(s, b, 9) - 0.5) * 0.06,
+          1.88,
+          4.65,
           side,
           hash(s, b, 5),
         )

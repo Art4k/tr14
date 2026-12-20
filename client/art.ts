@@ -53,18 +53,26 @@ export function plane(
   return m
 }
 export function fade() {
-  return canvas(128, 128, (g) => {
-    const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64)
-    for (const [f, a] of [
-      [0, 1],
-      [0.12, 0.68],
-      [0.35, 0.27],
-      [0.73, 0.062],
-      [1, 0],
-    ])
-      grad.addColorStop(f, 'rgba(255,255,255,' + a + ')')
-    g.fillStyle = grad
-    g.fillRect(0, 0, 128, 128)
+  const n = 256
+  return canvas(n, n, (g) => {
+    const img = g.createImageData(n, n)
+    const r = rng(404)
+    const half = (n - 1) * 0.5
+    for (let y = 0; y < n; y++) {
+      const dy = (y - half) / half
+      for (let x = 0; x < n; x++) {
+        const dx = (x - half) / half
+        const dist = Math.hypot(dx, dy)
+        // Smooth continuous Mie-scattering atmospheric falloff (zero concentric gradient rings!)
+        const edge = Math.max(0, 1 - T.MathUtils.smoothstep(dist, 0.72, 0.99))
+        const core = Math.exp(-dist * dist * 16.5) * 0.62
+        const haze = Math.pow(Math.max(0, 1 - dist), 3.1) * 0.38
+        const alpha = Math.max(0, Math.min(1, (core + haze) * edge))
+        const a8 = Math.max(0, Math.min(255, Math.round(alpha * 255 + (r() - 0.5) * 0.9)))
+        img.data.set([255, 255, 255, a8], (y * n + x) * 4)
+      }
+    }
+    g.putImageData(img, 0, 0)
   })
 }
 export function beam(o: T.Object3D, a: T.Vector3, b: T.Vector3) {

@@ -1,0 +1,505 @@
+#!/usr/bin/env python3
+"""Generate winter foliage, sculpted 3D snowbanks, and Lithuanian urban street props.
+
+Exports:
+  1. public/assets/foliage.glb      (Spruces, Birches, Deciduous trees, Snow bushes/hedges, 3D snowbanks)
+  2. public/assets/urban_props.glb  (Streetlamps, benches, bins, dumpster enclosures, utility boxes,
+                                     bollards, metal railings, blue Lithuanian road signs, manholes,
+                                     storm drains, and Soviet perimeter garage bays)
+"""
+
+from __future__ import annotations
+
+import math
+import random
+import sys
+from pathlib import Path
+
+import bmesh
+import bpy
+from mathutils import Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common import (
+    add_box,
+    add_cylinder,
+    add_quad,
+    add_snow_pillow,
+    export_glb,
+    finalize_mesh,
+    make_pbr_material,
+    make_snow_material,
+    pil_uv,
+    reset_scene,
+)
+
+
+# ---------------------------------------------------------------------------
+# FOLIAGE & SCULPTED 3D SNOWBANKS (public/assets/foliage.glb)
+# ---------------------------------------------------------------------------
+def build_spruce(
+    name: str,
+    height: float,
+    base_radius: float,
+    tiers: int,
+    seed: int,
+    mat_bark: bpy.types.Material,
+    mat_bough: bpy.types.Material,
+    mat_snow: bpy.types.Material,
+) -> None:
+    rng = random.Random(seed)
+    bm_tr = bmesh.new()
+    bm_bg = bmesh.new()
+    bm_sn = bmesh.new()
+
+    uv_dark_bark = pil_uv(264, 8, 504, 504, 512, 512)
+    add_cylinder(bm_tr, 0.0, 0.0, height * 0.44, 0.19, 0.04, height * 0.88, segments=8, uv_rect=uv_dark_bark)
+    # No blocky square root pyramid — terrain snow verge organically banks around the spruce trunk!
+
+    uv_b = bm_bg.loops.layers.uv.verify()
+    n_radial = 8
+    for t in range(tiers):
+        k = t / max(1, tiers - 1)
+        z_low = 0.45 + k * (height - 1.05)
+        reach = base_radius * ((1.0 - k * 0.90) ** 0.86) + 0.18
+        turn = rng.random()
+        # Dense overlapping drooping conical bough skirt
+        ring_in = []
+        ring_mid = []
+        ring_out = []
+        for i in range(n_radial + 1):
+            a = (i / n_radial) * math.pi * 2.0
+            sway = 1.0 + 0.16 * math.sin(a * 3.0 + t * 1.9) + 0.08 * math.cos(a * 5.0 - t)
+            ca, sa = math.cos(a), math.sin(a)
+            ring_in.append(bm_bg.verts.new((ca * 0.10, sa * 0.10, z_low + 0.92 * (1.0 - k * 0.35))))
+            ring_mid.append(bm_bg.verts.new((ca * reach * 0.58 * sway, sa * reach * 0.58 * sway, z_low + 0.32 * (1.0 - k * 0.25))))
+            ring_out.append(bm_bg.verts.new((ca * reach * sway, sa * reach * sway, z_low - 0.34 * (1.0 - k * 0.45))))
+        for i in range(n_radial):
+            u0 = turn + (i / n_radial) * max(0.45, 1.2 - k * 0.7)
+            u1 = turn + ((i + 1) / n_radial) * max(0.45, 1.2 - k * 0.7)
+            for ra, rb, va, vb in ((ring_in, ring_mid, 1.0, 0.45), (ring_mid, ring_out, 0.45, 0.0)):
+                f = bm_bg.faces.new((ra[i], ra[i + 1], rb[i + 1], rb[i]))
+                f.smooth = True
+                for loop, uv in zip(f.loops, [(u0, va), (u1, va), (u1, vb), (u0, vb)]):
+                    loop[uv_b].uv = uv
+        # Sculpted 3D snow clusters resting on every other spruce bough tier (gives iconic heavy white spruce look!)
+        if t % 2 == 0 and t < tiers - 1:
+            for k_s in range(5):
+                ang = (k_s / 5.0) * math.pi * 2.0 + t * 0.75
+                sr = reach * 0.58
+                add_snow_pillow(
+                    bm_sn,
+                    math.cos(ang) * sr,
+                    math.sin(ang) * sr,
+                    z_low + 0.18,
+                    reach * 0.54,
+                    reach * 0.44,
+                    0.18 * (1.0 - k * 0.45),
+                    0,
+                    nx=2,
+                    ny=2,
+                    seed=seed + t * 23 + k_s,
+                    skirt_drop=0.05,
+                )
+
+    finalize_mesh(f"{name}_Trunk", bm_tr, [mat_bark])
+    finalize_mesh(f"{name}_Boughs", bm_bg, [mat_bough])
+    finalize_mesh(f"{name}_Snow", bm_sn, [mat_snow])
+
+
+def build_winter_tree(
+    name: str,
+    height: float,
+    is_birch: bool,
+    seed: int,
+    mat_bark: bpy.types.Material,
+    mat_twigs: bpy.types.Material,
+    mat_snow: bpy.types.Material,
+) -> None:
+    rng = random.Random(seed)
+    bm_tr = bmesh.new()
+    bm_tw = bmesh.new()
+    bm_sn = bmesh.new()
+
+    uv_bark = pil_uv(8, 8, 248, 504, 512, 512) if is_birch else pil_uv(264, 8, 504, 504, 512, 512)
+
+    def add_limb_seg(p0: Vector, p1: Vector, r0: float, r1: float, snow_top: bool = True) -> None:
+        mid = (p0 + p1) * 0.5
+        diff = p1 - p0
+        dlen = diff.length
+        if dlen < 0.05:
+            return
+        # Orient Z-axis cylinder along diff
+        q = Vector((0.0, 0.0, 1.0)).rotation_difference(diff.normalized())
+        e = q.to_euler()
+        add_cylinder(bm_tr, mid.x, mid.y, mid.z, r0, r1, dlen, segments=7, rot_x=e.x, rot_y=e.y, rot_z=e.z, uv_rect=uv_bark)
+        if snow_top and abs(diff.z / dlen) < 0.82:
+            up = Vector((0.0, 0.0, r0 * 0.72))
+            smid = mid + up
+            add_cylinder(bm_sn, smid.x, smid.y, smid.z, r0 * 0.65, r1 * 0.65, dlen * 0.92, segments=5, rot_x=e.x, rot_y=e.y, rot_z=e.z)
+
+    # Gently curving segmented trunk + root snow mound
+    p_base = Vector((0.0, 0.0, 0.0))
+    p_mid = Vector((rng.uniform(-0.18, 0.18), rng.uniform(-0.18, 0.18), height * 0.36))
+    p_top = Vector((p_mid.x + rng.uniform(-0.22, 0.22), p_mid.y + rng.uniform(-0.22, 0.22), height * 0.74))
+    r_base = 0.16 if is_birch else 0.23
+    add_limb_seg(p_base, p_mid, r_base, r_base * 0.72, snow_top=False)
+    add_limb_seg(p_mid, p_top, r_base * 0.72, r_base * 0.34, snow_top=False)
+
+    # Primary & secondary spreading frosted branches
+    n_main = 6 if is_birch else 8
+    for i in range(n_main):
+        t_h = 0.36 + (i / n_main) * 0.44
+        origin = p_base.lerp(p_top, t_h)
+        ang = i * 2.39996 + rng.uniform(-0.25, 0.25)
+        spread = height * (0.24 if is_birch else 0.34) * (1.0 - (t_h - 0.35) * 0.6)
+        rise = height * rng.uniform(0.18, 0.30)
+        end = origin + Vector((math.cos(ang) * spread, math.sin(ang) * spread, rise))
+        add_limb_seg(origin, end, r_base * 0.38, r_base * 0.15, snow_top=True)
+        for sgn in (-1, 1):
+            sub_ang = ang + sgn * rng.uniform(0.42, 0.82)
+            sub_end = end + Vector((math.cos(sub_ang) * spread * 0.55, math.sin(sub_ang) * spread * 0.55, rise * 0.55))
+            add_limb_seg(end, sub_end, r_base * 0.15, 0.025, snow_top=True)
+
+    # 8 crossed frosted twig canopy cards (two nested shells with slight scale/height variation for crown volume).
+    # Birch uses the drooping left half of the twig atlas, broadleaf trees the spreading right half.
+    uv_crown = (0.0, 0.0, 0.5, 1.0) if is_birch else (0.5, 0.0, 1.0, 1.0)
+    for k in range(8):
+        shell = 1.0 if k < 5 else 0.78
+        cw = height * (0.92 if is_birch else 1.14) * shell * rng.uniform(0.94, 1.06)
+        ch = height * 0.88 * (1.0 if k < 5 else 0.86)
+        cz = height * (0.58 if k < 5 else 0.62)
+        a = (k % 5) * (math.pi / 5.0) + (math.pi / 10.0 if k >= 5 else 0.0) + rng.uniform(-0.12, 0.12)
+        ox, oy = rng.uniform(-0.26, 0.26), rng.uniform(-0.26, 0.26)
+        dx, dy = math.cos(a) * cw * 0.5, math.sin(a) * cw * 0.5
+        add_quad(
+            bm_tw,
+            (ox - dx, oy - dy, cz - ch * 0.5),
+            (ox + dx, oy + dy, cz - ch * 0.5),
+            (ox + dx, oy + dy, cz + ch * 0.5),
+            (ox - dx, oy - dy, cz + ch * 0.5),
+            uv_rect=uv_crown,
+        )
+
+    finalize_mesh(f"{name}_Trunk", bm_tr, [mat_bark])
+    finalize_mesh(f"{name}_Canopy", bm_tw, [mat_twigs])
+    finalize_mesh(f"{name}_Snow", bm_sn, [mat_snow])
+
+
+def build_bushes_and_snowbanks(
+    mat_twigs: bpy.types.Material,
+    mat_bough: bpy.types.Material,
+    mat_snow: bpy.types.Material,
+) -> None:
+    # 1. SnowBush: lush organic frosted winter shrub (dense twig crown + low bumpy snow cushion — no smooth cone!)
+    bm_tw = bmesh.new()
+    bm_sn = bmesh.new()
+    rng_b = random.Random(71)
+    for k in range(5):
+        a = k * (math.pi / 5.0) + rng_b.uniform(-0.15, 0.15)
+        ox, oy = rng_b.uniform(-0.22, 0.22), rng_b.uniform(-0.22, 0.22)
+        dx, dy = math.cos(a) * 1.15, math.sin(a) * 1.15
+        add_quad(bm_tw, (ox - dx, oy - dy, 0.02), (ox + dx, oy + dy, 0.02), (ox + dx, oy + dy, 1.55), (ox - dx, oy - dy, 1.55), uv_rect=(0.5, 0.0, 1.0, 1.0))
+    # Subtle natural snow patches nestled into shrub base & foliage
+    add_snow_pillow(bm_sn, 0.0, 0.0, 0.0, 1.75, 1.65, 0.32, 0, nx=5, ny=5, seed=71)
+    add_snow_pillow(bm_sn, 0.28, -0.20, 0.16, 1.05, 0.95, 0.24, 0, nx=4, ny=4, seed=72)
+    finalize_mesh("SnowBush_Twigs", bm_tw, [mat_twigs])
+    finalize_mesh("SnowBush_Snow", bm_sn, [mat_snow])
+
+    # 2. SnowHedge: trimmed courtyard hedge heavily covered in sculpted snow (Reference Image 1!)
+    bm_hb = bmesh.new()
+    bm_hs = bmesh.new()
+    add_box(bm_hb, 0.0, 0.0, 0.42, 1.05, 3.2, 0.84, uv_rect=(0.0, 0.55, 1.0, 1.0))
+    add_snow_pillow(bm_hs, 0.0, 0.0, 0.78, 1.24, 3.36, 0.34, 0, nx=4, ny=7, seed=73)
+    add_snow_pillow(bm_hs, 0.0, 0.0, 0.0, 1.58, 3.65, 0.24, 0, nx=4, ny=6, seed=74)
+    finalize_mesh("SnowHedge_Body", bm_hb, [mat_bough])
+    finalize_mesh("SnowHedge_Snow", bm_hs, [mat_snow])
+
+    # 3. High-detail smooth sculpted 3D Snowbanks & Snowdrifts (organic wind ripples, zero low-poly facets!)
+    for sname, sx, sy, sh, nx, ny, seed in [
+        ("SnowbankLong", 2.1, 6.4, 0.52, 7, 14, 81),
+        ("SnowbankCorner", 3.5, 3.2, 0.62, 8, 8, 82),
+        ("SnowDriftMound", 4.8, 4.0, 0.44, 8, 8, 83),
+    ]:
+        bm = bmesh.new()
+        add_snow_pillow(bm, 0.0, 0.0, 0.0, sx, sy, sh, 0, nx=nx, ny=ny, seed=seed)
+        add_snow_pillow(bm, sx * 0.14, sy * 0.14, 0.0, sx * 0.76, sy * 0.62, sh * 0.72, 0, nx=6, ny=8, seed=seed + 9)
+        finalize_mesh(f"{sname}_Snow", bm, [mat_snow])
+
+
+def build_foliage_glb() -> None:
+    reset_scene()
+    mat_bark = make_pbr_material("BarkMat", albedo="bark_albedo.png", roughness_val=0.92)
+    mat_bough = make_pbr_material("SpruceMat", albedo="spruce_bough_rgba.png", roughness_val=0.82, alpha_mode="CLIP", alpha_clip=0.38, double_sided=True)
+    mat_twigs = make_pbr_material("TwigsMat", albedo="winter_twigs_rgba.png", roughness_val=0.84, alpha_mode="CLIP", alpha_clip=0.34, double_sided=True)
+    mat_snow = make_snow_material("FoliageSnow")
+
+    build_spruce("SpruceTall", height=10.8, base_radius=2.45, tiers=13, seed=101, mat_bark=mat_bark, mat_bough=mat_bough, mat_snow=mat_snow)
+    build_spruce("SpruceMed", height=7.4, base_radius=1.95, tiers=10, seed=102, mat_bark=mat_bark, mat_bough=mat_bough, mat_snow=mat_snow)
+    build_winter_tree("BirchTree", height=9.4, is_birch=True, seed=103, mat_bark=mat_bark, mat_twigs=mat_twigs, mat_snow=mat_snow)
+    build_winter_tree("DeciduousTree", height=10.2, is_birch=False, seed=104, mat_bark=mat_bark, mat_twigs=mat_twigs, mat_snow=mat_snow)
+    build_bushes_and_snowbanks(mat_twigs, mat_bough, mat_snow)
+    export_glb("foliage.glb")
+
+
+# ---------------------------------------------------------------------------
+# URBAN STREET PROPS, STREETLAMPS, SIGNS & GARAGES (public/assets/urban_props.glb)
+# ---------------------------------------------------------------------------
+def build_urban_props_glb() -> None:
+    reset_scene()
+    mat_prop = make_pbr_material(
+        "UrbanPropMat",
+        albedo="urban_props_albedo.png",
+        rough="urban_props_rough.png",
+        normal="urban_props_normal.png",
+        emissive="urban_props_emissive.png",
+        roughness_val=0.72,
+        metallic_val=0.22,
+        emission_strength=2.1,
+        normal_strength=1.1,
+    )
+    mat_snow = make_snow_material("PropSnow")
+
+    # UVs in urban_props_*.png (1024x1024)
+    uv_sign_cross = pil_uv(10, 10, 246, 246, 1024, 1024)
+    uv_sign_nostop = pil_uv(262, 6, 506, 250, 1024, 1024)
+    uv_garage_door = pil_uv(518, 6, 1018, 250, 1024, 1024)
+    uv_util = pil_uv(6, 262, 506, 506, 1024, 1024)
+    uv_manhole = pil_uv(518, 262, 762, 506, 1024, 1024)
+    uv_drain = pil_uv(774, 262, 1018, 506, 1024, 1024)
+    uv_wood = pil_uv(6, 518, 506, 762, 1024, 1024)
+    uv_concrete = pil_uv(6, 774, 250, 1018, 1024, 1024)
+    uv_saltbin = pil_uv(262, 774, 506, 1018, 1024, 1024)
+    uv_lamp = pil_uv(518, 518, 762, 762, 1024, 1024)
+    uv_dumpster = pil_uv(774, 518, 1018, 1018, 1024, 1024)
+    uv_iron = pil_uv(518, 774, 762, 1018, 1024, 1024)
+
+    # 1. StreetlampMain (8.8 m arched streetlamp like Image 9 — arm extends toward -X!)
+    bm, bms = bmesh.new(), bmesh.new()
+    add_cylinder(bm, 0.0, 0.0, 0.60, 0.19, 0.16, 1.20, segments=8, uv_rect=uv_concrete)
+    add_cylinder(bm, 0.0, 0.0, 4.40, 0.14, 0.08, 7.60, segments=8, uv_rect=uv_concrete)
+    # Curved segmented gooseneck arm reaching -2.9 m over the street
+    arm_pts = [
+        (0.0, 8.10), (-0.18, 8.52), (-0.55, 8.84), (-1.18, 8.98), (-2.05, 8.94), (-2.85, 8.86)
+    ]
+    for (x0, z0), (x1, z1) in zip(arm_pts, arm_pts[1:]):
+        p0, p1 = Vector((x0, 0.0, z0)), Vector((x1, 0.0, z1))
+        mid = (p0 + p1) * 0.5
+        diff = p1 - p0
+        q = Vector((0.0, 0.0, 1.0)).rotation_difference(diff.normalized())
+        e = q.to_euler()
+        add_cylinder(bm, mid.x, 0.0, mid.z, 0.048, 0.042, diff.length + 0.04, segments=6, rot_x=e.x, rot_y=e.y, rot_z=e.z, uv_rect=uv_iron)
+    # Cobra-head luminaire + glowing warm amber sodium lens + snow cap!
+    add_box(bm, -2.96, 0.0, 8.85, 0.92, 0.40, 0.19, uv_rect=uv_iron)
+    add_box(bm, -2.98, 0.0, 8.74, 0.74, 0.30, 0.08, uv_rect=uv_lamp)
+    add_snow_pillow(bms, -2.96, 0.0, 8.94, 0.90, 0.38, 0.10, 0, nx=3, ny=2, seed=201)
+    finalize_mesh("StreetlampMain_Body", bm, [mat_prop])
+    finalize_mesh("StreetlampMain_Snow", bms, [mat_snow])
+
+    # 2. StreetlampCourtyard (5.6 m footpath / yard lamp pole like Image 7!)
+    bm, bms = bmesh.new(), bmesh.new()
+    add_cylinder(bm, 0.0, 0.0, 2.80, 0.10, 0.065, 5.60, segments=8, uv_rect=uv_iron)
+    add_box(bm, -0.32, 0.0, 5.58, 0.78, 0.28, 0.15, uv_rect=uv_iron)
+    add_box(bm, -0.38, 0.0, 5.49, 0.58, 0.22, 0.07, uv_rect=uv_lamp)
+    add_snow_pillow(bms, -0.32, 0.0, 5.66, 0.76, 0.28, 0.09, 0, nx=2, ny=2, seed=203)
+    finalize_mesh("StreetlampCourtyard_Body", bm, [mat_prop])
+    finalize_mesh("StreetlampCourtyard_Snow", bms, [mat_snow])
+
+    # 3. CourtyardBench (1.9 m classic wooden-slat + concrete-leg bench with snow)
+    bm, bms = bmesh.new(), bmesh.new()
+    for dy in (-0.74, 0.74):
+        add_box(bm, 0.0, dy, 0.24, 0.52, 0.10, 0.48, uv_rect=uv_concrete)
+        add_box(bm, 0.22, dy, 0.62, 0.07, 0.06, 0.52, rot_y=0.16, uv_rect=uv_iron)
+    for sx in (-0.16, 0.0, 0.16):
+        add_box(bm, sx, 0.0, 0.49, 0.12, 1.88, 0.045, uv_rect=uv_wood)
+    for bz in (0.68, 0.84):
+        add_box(bm, 0.24, 0.0, bz, 0.045, 1.88, 0.12, rot_y=0.16, uv_rect=uv_wood)
+    add_snow_pillow(bms, -0.02, 0.0, 0.51, 0.46, 1.84, 0.12, 0, nx=2, ny=4, seed=205)
+    add_snow_pillow(bms, 0.25, 0.0, 0.90, 0.12, 1.84, 0.08, 0, nx=2, ny=4, seed=206)
+    finalize_mesh("CourtyardBench_Body", bm, [mat_prop])
+    finalize_mesh("CourtyardBench_Snow", bms, [mat_snow])
+
+    # 4. TrashBin (hooded municipal bin)
+    bm, bms = bmesh.new(), bmesh.new()
+    add_cylinder(bm, 0.0, 0.0, 0.40, 0.20, 0.23, 0.74, segments=10, uv_rect=uv_dumpster)
+    add_cylinder(bm, 0.0, 0.0, 0.90, 0.26, 0.20, 0.12, segments=10, uv_rect=uv_iron)
+    for sy in (-0.21, 0.21):
+        add_box(bm, 0.0, sy, 0.78, 0.04, 0.03, 0.22, uv_rect=uv_iron)
+    add_snow_pillow(bms, 0.0, 0.0, 0.96, 0.44, 0.44, 0.09, 0, nx=2, ny=2, seed=207)
+    finalize_mesh("TrashBin_Body", bm, [mat_prop])
+    finalize_mesh("TrashBin_Snow", bms, [mat_snow])
+
+    # 5. DumpsterArea (4.6 m x 2.3 m fenced courtyard garbage container area with 2 dumpsters!)
+    bm, bms = bmesh.new(), bmesh.new()
+    # Concrete pad
+    add_box(bm, 0.0, 0.0, 0.04, 2.30, 4.60, 0.08, uv_rect=uv_concrete)
+    # 3-sided corrugated metal fence enclosure (open on -X front for access)
+    add_box(bm, 1.08, 0.0, 0.88, 0.08, 4.50, 1.66, uv_rect=uv_garage_door)
+    for sy in (-2.24, 2.24):
+        add_box(bm, 0.0, sy, 0.88, 2.20, 0.08, 1.66, uv_rect=uv_garage_door)
+    for sx, sy in [(-1.08, -2.24), (-1.08, 2.24), (1.08, -2.24), (1.08, 2.24), (1.08, 0.0)]:
+        add_box(bm, sx, sy, 0.92, 0.10, 0.10, 1.78, uv_rect=uv_iron)
+    # 2 green wheeled municipal dumpsters inside
+    for dy in (-1.05, 1.05):
+        add_box(bm, 0.12, dy, 0.68, 1.08, 1.38, 1.06, uv_rect=uv_dumpster)
+        add_box(bm, 0.12, dy, 1.24, 1.14, 1.44, 0.14, uv_rect=uv_iron)
+        add_snow_pillow(bms, 0.12, dy, 1.31, 1.10, 1.38, 0.16, 0, nx=3, ny=3, seed=208 + int(dy * 10))
+    add_snow_pillow(bms, 1.08, 0.0, 1.71, 0.24, 4.56, 0.12, 0, nx=2, ny=5, seed=209)
+    finalize_mesh("DumpsterArea_Body", bm, [mat_prop])
+    finalize_mesh("DumpsterArea_Snow", bms, [mat_snow])
+
+    # 6. UtilityBox (electrical / telecom transformer cabinet on concrete plinth)
+    bm, bms = bmesh.new(), bmesh.new()
+    add_box(bm, 0.0, 0.0, 0.16, 0.78, 1.36, 0.32, uv_rect=uv_concrete)
+    add_box(bm, 0.0, 0.0, 0.98, 0.68, 1.26, 1.34, face_uvs={"-x": uv_util, "+x": uv_util}, uv_rect=uv_iron)
+    add_box(bm, 0.0, 0.0, 1.68, 0.76, 1.34, 0.08, uv_rect=uv_iron)
+    add_snow_pillow(bms, 0.0, 0.0, 1.72, 0.74, 1.32, 0.14, 0, nx=2, ny=3, seed=210)
+    finalize_mesh("UtilityBox_Body", bm, [mat_prop])
+    finalize_mesh("UtilityBox_Snow", bms, [mat_snow])
+
+    # 7. ConcreteBollard
+    bm, bms = bmesh.new(), bmesh.new()
+    add_cylinder(bm, 0.0, 0.0, 0.36, 0.17, 0.13, 0.72, segments=8, uv_rect=uv_concrete)
+    add_snow_pillow(bms, 0.0, 0.0, 0.72, 0.28, 0.28, 0.09, 0, nx=2, ny=2, seed=211)
+    finalize_mesh("ConcreteBollard_Body", bm, [mat_prop])
+    finalize_mesh("ConcreteBollard_Snow", bms, [mat_snow])
+
+    # 8. MetalRailing (3.0 m low tubular courtyard fence)
+    bm, bms = bmesh.new(), bmesh.new()
+    for dy in (-1.42, 0.0, 1.42):
+        add_cylinder(bm, 0.0, dy, 0.42, 0.032, 0.032, 0.84, segments=6, uv_rect=uv_iron)
+    for hz in (0.34, 0.78):
+        add_box(bm, 0.0, 0.0, hz, 0.05, 3.00, 0.05, uv_rect=uv_iron)
+    add_snow_pillow(bms, 0.0, 0.0, 0.80, 0.10, 2.96, 0.06, 0, nx=2, ny=5, seed=212)
+    finalize_mesh("MetalRailing_Body", bm, [mat_prop])
+    finalize_mesh("MetalRailing_Snow", bms, [mat_snow])
+
+    # 9. Lithuanian Road Signs (Crosswalk & No Stopping — Images 6 & 9!)
+    for sname, uv_face, is_round in [
+        ("SignCrosswalk", uv_sign_cross, False),
+        ("SignNoStop", uv_sign_nostop, True),
+    ]:
+        bm, bms = bmesh.new(), bmesh.new()
+        add_cylinder(bm, 0.0, 0.0, 1.52, 0.038, 0.035, 3.04, segments=8, uv_rect=uv_iron)
+        if is_round:
+            cyl_faces = add_cylinder(
+                bm, 0.0, -0.05, 2.68, 0.34, 0.34, 0.036, segments=24, rot_x=math.pi / 2, uv_rect=uv_iron
+            )
+            # Map radial circular UVs strictly inside the red circle [272..496, 16..240] directly onto the
+            # closed manifold front cylinder cap (ZERO black square, ZERO normal-flip risk!)
+            uv_layer = bm.loops.layers.uv.verify()
+            uc = 384.0 / 1024.0
+            vc = 1.0 - 128.0 / 1024.0
+            ru = 108.0 / 1024.0
+            rv = 108.0 / 1024.0
+            for f in cyl_faces:
+                if f.normal.y < -0.9:
+                    f.smooth = False
+                    for loop in f.loops:
+                        co = loop.vert.co
+                        dx = co.x / 0.34
+                        dz = (co.z - 2.68) / 0.34
+                        loop[uv_layer].uv = (uc + dx * ru, vc + dz * rv)
+            add_snow_pillow(bms, 0.0, -0.05, 3.00, 0.30, 0.10, 0.055, 0, nx=2, ny=2, seed=213)
+        else:
+            add_box(bm, 0.0, -0.04, 2.68, 0.68, 0.04, 0.68, face_uvs={"-y": uv_face, "+y": uv_face}, uv_rect=uv_iron)
+            add_snow_pillow(bms, 0.0, -0.04, 3.02, 0.56, 0.14, 0.07, 0, nx=2, ny=2, seed=213)
+        finalize_mesh(f"{sname}_Body", bm, [mat_prop])
+        finalize_mesh(f"{sname}_Snow", bms, [mat_snow])
+
+    # 10. ManholeCover (concrete collar + cast-iron lid) & DrainGrate (curb catch basin)
+    bm = bmesh.new()
+    add_cylinder(bm, 0.0, 0.0, 0.008, 0.56, 0.52, 0.016, segments=16, uv_rect=uv_concrete)
+    add_cylinder(bm, 0.0, 0.0, 0.016, 0.42, 0.41, 0.014, segments=16, uv_rect=uv_manhole)
+    finalize_mesh("ManholeCover_Body", bm, [mat_prop])
+
+    bm = bmesh.new()
+    add_box(bm, 0.0, 0.0, 0.009, 0.62, 0.78, 0.018, uv_rect=uv_concrete)
+    add_box(bm, 0.0, 0.0, 0.017, 0.48, 0.64, 0.012, uv_rect=uv_drain)
+    finalize_mesh("DrainGrate_Body", bm, [mat_prop])
+
+    # 10b. Flush Natural Road Potholes (weathered crumbling asphalt lip + glossy wet slush puddle center!)
+    mat_puddle = make_pbr_material(
+        "RoadPuddleMat",
+        base_color=(0.07, 0.085, 0.11, 1.0),
+        roughness_val=0.06,
+        metallic_val=0.22,
+    )
+    mat_pot_rim = make_pbr_material(
+        "RoadPotholeRimMat",
+        base_color=(0.24, 0.25, 0.27, 1.0),
+        roughness_val=0.86,
+        metallic_val=0.0,
+    )
+    mat_slush = make_pbr_material(
+        "RoadSlushMat",
+        base_color=(0.34, 0.32, 0.30, 1.0),
+        roughness_val=0.88,
+        metallic_val=0.0,
+    )
+    for pname, rx, ry, seed in [("RoadPotholeA", 0.56, 0.76, 301), ("RoadPotholeB", 0.42, 0.60, 302)]:
+        rng_p = random.Random(seed)
+        bm_rim = bmesh.new()
+        bm_wet = bmesh.new()
+        uv_r = bm_rim.loops.layers.uv.verify()
+        uv_w = bm_wet.loops.layers.uv.verify()
+        n_seg = 16
+        outer_v, inner_v, wet_v = [], [], []
+        wet_center = bm_wet.verts.new((0.0, 0.0, 0.005))
+        for i in range(n_seg):
+            a = (i / n_seg) * math.pi * 2.0
+            rad_j = 0.76 + 0.34 * math.sin(a * 3.0 + seed) + 0.14 * rng_p.random()
+            ox, oy = math.cos(a) * rx * rad_j, math.sin(a) * ry * rad_j
+            ix, iy = ox * 0.74, oy * 0.74
+            outer_v.append(bm_rim.verts.new((ox, oy, 0.001)))
+            inner_v.append(bm_rim.verts.new((ix, iy, 0.011)))
+            wet_v.append(bm_wet.verts.new((ix * 1.04, iy * 1.04, 0.006)))
+        for i in range(n_seg):
+            j = (i + 1) % n_seg
+            f = bm_rim.faces.new((outer_v[i], outer_v[j], inner_v[j], inner_v[i]))
+            f.smooth = True
+            for loop in f.loops:
+                loop[uv_r].uv = (0.12, 0.88)
+            fw = bm_wet.faces.new((wet_center, wet_v[i], wet_v[j]))
+            fw.smooth = True
+            for loop in fw.loops:
+                loop[uv_w].uv = (0.5, 0.5)
+        finalize_mesh(f"{pname}_Rim", bm_rim, [mat_pot_rim])
+        finalize_mesh(f"{pname}_Wet", bm_wet, [mat_puddle])
+
+    # 10c. Dirty frozen road-slush chunks dropped from car wheel arches along gutters
+    bm_sc = bmesh.new()
+    add_snow_pillow(bm_sc, 0.0, 0.0, 0.0, 0.52, 0.68, 0.14, 0, nx=5, ny=5, seed=310)
+    add_snow_pillow(bm_sc, 0.34, -0.22, 0.0, 0.32, 0.38, 0.10, 0, nx=4, ny=4, seed=311)
+    finalize_mesh("SlushChunk_Slush", bm_sc, [mat_slush])
+
+    # 10d. Iconic Lithuanian yellow winter grit/salt box ("SMĖLIS") placed near sidewalks & crossings
+    bm, bms = bmesh.new(), bmesh.new()
+    add_box(bm, 0.0, 0.0, 0.42, 0.84, 1.18, 0.84, face_uvs={"-x": uv_saltbin, "+x": uv_saltbin, "-y": uv_saltbin, "+y": uv_saltbin}, uv_rect=uv_saltbin)
+    add_box(bm, 0.0, 0.0, 0.87, 0.90, 1.24, 0.09, uv_rect=uv_saltbin)
+    add_snow_pillow(bms, 0.0, 0.0, 0.91, 0.88, 1.20, 0.14, 0, nx=4, ny=5, seed=315)
+    finalize_mesh("SaltBin_Body", bm, [mat_prop])
+    finalize_mesh("SaltBin_Snow", bms, [mat_snow])
+
+    # 11. GarageUnit (6.8 m x 3.44 m Soviet perimeter concrete garage bay with steel doors — Image 1!)
+    bm, bms = bmesh.new(), bmesh.new()
+    add_box(bm, 0.0, 0.0, 1.54, 6.80, 3.44, 3.08, uv_rect=uv_concrete)
+    # Recessed dark door opening & double weathered steel garage doors on -X (or +X)
+    add_box(bm, -3.42, 0.0, 1.38, 0.10, 2.94, 2.62, face_uvs={"-x": uv_garage_door}, uv_rect=uv_iron)
+    add_box(bm, 3.42, 0.0, 1.38, 0.10, 2.94, 2.62, face_uvs={"+x": uv_garage_door}, uv_rect=uv_iron)
+    # Concrete roof coping + thick sculpted winter snow
+    add_box(bm, 0.0, 0.0, 3.16, 7.06, 3.50, 0.18, uv_rect=uv_concrete)
+    add_snow_pillow(bms, 0.0, 0.0, 3.25, 7.02, 3.46, 0.24, 0, nx=4, ny=3, seed=220)
+    finalize_mesh("GarageUnit_Body", bm, [mat_prop])
+    finalize_mesh("GarageUnit_Snow", bms, [mat_snow])
+
+    export_glb("urban_props.glb")
+
+
+def main() -> None:
+    build_foliage_glb()
+    build_urban_props_glb()
+
+
+if __name__ == "__main__":
+    main()

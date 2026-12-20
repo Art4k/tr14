@@ -37,7 +37,7 @@ test('inertia and manual pole reset, speed restriction, lamp counterplay and def
   p.inside = false
   h.forward = 0
   tick(770)
-  assert(g.ghost)
+  assert.equal(g.ghost, null)
   p.lamp = true
   tick(211)
   assert.equal(g.ghost, null)

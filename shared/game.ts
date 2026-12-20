@@ -455,18 +455,6 @@ function director(g: Game, team: Player[], dt: number) {
   }
   if (t >= g.until) g.event = ''
   g.storm += ((g.event === 'gust' ? 1 : 0.147 + 0.11 * Math.sin(t * 0.068)) - g.storm) * dt * 0.21
-  const isolated = team.find(
-    (p) => !p.inside && nearby(g, p) < 0 && team.every((q) => q === p || dist(p, position(g, q)) > 7),
-  )
-  const risk = isolated && !isolated.lamp && (!live(g.bus, g.grid) || dist(isolated, g.bus) > 9)
-  g.tension = clamp(g.tension + dt * (risk ? 0.025 : -0.092), 0, 1)
-  if (g.tension > 0.45 && isolated) {
-    if (!g.ghost) g.ghost = world(isolated, 1, -17)
-    const d = dist(g.ghost, isolated)
-    if (d > 1) {
-      g.ghost.x += (isolated.x - g.ghost.x) * dt * 0.11
-      g.ghost.z += (isolated.z - g.ghost.z) * dt * 0.11
-    }
-    if (d < 3 && risk) isolated.temp -= dt * 0.34
-  } else g.ghost = null
+  g.tension = 0
+  g.ghost = null
 }

@@ -13,7 +13,8 @@ import {
   type Game,
   type Player,
 } from '../shared/game.ts'
-import { clamp, dist, site, sites, world, type Point } from '../shared/route.ts'
+import { clamp, dist, line, site, sites, world, type Point } from '../shared/route.ts'
+import { curb } from '../shared/obstacles.ts'
 import { by } from './ui.ts'
 import { esc, pref } from './text.ts'
 type Scene = Awaited<ReturnType<typeof makeScene>>
@@ -131,7 +132,7 @@ export class Playing {
     this.lastT = t
     bus.lod(dist(loc, b))
     city.reflect(renderer, camera)
-    city.update(s, route, pref.quality === 0 ? 1 : pref.quality > 1 ? 3 : 2)
+    city.update(s, route, pref.quality === 0 ? 1 : pref.quality > 1 ? 3 : 2, t, g.storm)
     if (g.event === 'dark') city.lamps[1].intensity = 0
     const yaw = p.inside ? b.yaw + this.yaw : this.yaw
     const running = Math.abs(b.v) > 0.08
@@ -237,11 +238,6 @@ export class Playing {
       a.pose(q.walk, sit, driving(g, q), t)
       if (!this.external || q.id !== id) label(pt, y + 2, q.name + (q.down ? ' ✚' : ''), q.down > 0)
     }
-    if (g.ghost) {
-      const a = this.actor('echo', 0x101419)
-      a.group.position.set(g.ghost.x, 0, g.ghost.z)
-      a.group.lookAt(loc.x, 0, loc.z)
-    }
     for (let i = 0; i < 2; i++) {
       const a = this.actor('rescued' + i, i ? 0x383d44 : 0x844237),
         o = site(i + 2, route),
@@ -262,11 +258,22 @@ export class Playing {
       this.lastDistance = p.walk
       const m = this.trails[this.cursor++ % this.trails.length],
         pt = world({ ...loc, yaw }, this.cursor % 2 ? 0.103 : -0.103, 0)
+      const onSidewalk = -pt.z > 14 && Math.abs(pt.x - line(-pt.z, route)) > curb + 0.15 && Math.abs(pt.x - line(-pt.z, route)) < 6.6
       m.visible = true
       m.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ')
-      m.position.set(pt.x, 0.023, pt.z)
+      m.position.set(pt.x, onSidewalk ? 0.215 : 0.032, pt.z)
     }
-    winter.update(t, g.storm, s, route, bus.root, b.lights, renderer.domElement.height, pref.quality)
+    winter.update(
+      t,
+      g.storm,
+      s,
+      route,
+      bus.root,
+      b.lights,
+      renderer.domElement.height,
+      pref.quality,
+      city.lamps,
+    )
     if (driving(g, p) && !this.external) {
       // Stagger the two mirrors so a driving frame adds at most one view.
       const tick = this.frames++ % (pref.quality > 1 ? 6 : 12)

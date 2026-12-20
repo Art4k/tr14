@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { canvas, rng } from './art.ts'
+import { curb } from '../shared/obstacles.ts'
 
-// Seamless noise across 16 m road tiles. The same compacted snow mask
-// controls the albedo, roughness and the visibility of the reflected scene.
+// Seamless multi-octave noise across 16 m road tiles.
 export function noise(w: number, h: number, random: () => number) {
   const field = new Float32Array(w * h)
   for (const [nx, ny, weight] of [
@@ -28,71 +28,279 @@ export function noise(w: number, h: number, random: () => number) {
   }
   return field
 }
+
+// Deterministic 3D packed-snow elevation & deep carved tire-rut groove profile across the narrow road!
+// dx is lateral offset from road centerline (-curb .. +curb), s is distance along route in metres.
+export function roadSnowProfile(dx: number, s: number) {
+  // Flat damp apron right inside the depot yard (s < 12), ramping organically into packed snow road
+  const snowZone = T.MathUtils.smoothstep(s, 6, 18)
+  // Gentle natural organic sway of the carved tire ruts along the street
+  const swayR = 0.13 * Math.sin(s * 0.055) + 0.06 * Math.cos(s * 0.14 + 0.7)
+  const swayL = 0.12 * Math.sin(s * 0.052 + 0.9) - 0.05 * Math.cos(s * 0.13)
+
+  // Deep tire tracks carved down to slush/asphalt in both lanes (realistic European vehicle track gauge)
+  const gR1 = Math.exp(-((dx - (0.64 + swayR)) ** 2) / 0.115)
+  const gR2 = Math.exp(-((dx - (2.06 + swayR)) ** 2) / 0.135)
+  const gL1 = Math.exp(-((dx - (-0.64 + swayL)) ** 2) / 0.115)
+  const gL2 = Math.exp(-((dx - (-2.06 + swayL)) ** 2) / 0.135)
+  const groove = Math.min(1, Math.max(gR1, gR2, gL1, gL2) * 1.18)
+
+  // Lumpy packed winter snow undulations (multi-octave FBM so packed snow is NEVER flat!)
+  const fbm =
+    0.5 +
+    0.26 * Math.sin(dx * 2.1 + s * 0.42) * Math.cos(dx * 1.3 - s * 0.29) +
+    0.16 * Math.sin(dx * 4.4 - s * 0.95 + 1.1) +
+    0.10 * Math.cos(dx * 7.8 + s * 1.85)
+
+  // Raised center snow spine & between-wheel packed snow berms, dipping gently at the gutter so the
+  // full 16-20 cm vertical concrete curb face (and broken chunks/joints) remain crisply visible!
+  const centerCrown = Math.exp(-(dx * dx) / 0.34) * 0.048
+  const midBerm = Math.exp(-((Math.abs(dx) - 1.35) ** 2) / 0.22) * 0.036
+  const gutterShoulder = Math.exp(-((Math.abs(dx) - 2.68) ** 2) / 0.14) * 0.032
+  const curbDrop = T.MathUtils.smoothstep(Math.abs(dx), curb - 0.36, curb)
+  // Slight pushed-up slush/snow lips right on the edges of the deep tire grooves!
+  const rutShoulder = Math.max(0, groove * (1 - groove) * 4.0) * 0.026
+
+  const snowDepth =
+    (0.052 + centerCrown + midBerm + gutterShoulder + 0.048 * fbm + rutShoulder) *
+    (1 - groove * 0.90) *
+    (1 - curbDrop * 0.72)
+  const y = 0.008 + snowDepth * snowZone
+  const snowCover = T.MathUtils.clamp(
+    (1 - groove * 1.12) * snowZone + (fbm - 0.5) * 0.24 * snowZone - curbDrop * 0.35,
+    0,
+    1,
+  )
+  return { y, groove: groove * snowZone, snowCover, fbm }
+}
+
 export function road() {
-  const w = 768,
+  const w = 1024,
     h = 1024,
     r = rng(423)
   const field = noise(w, h, r)
+  const dirtField = noise(w, h, rng(817))
+  const fineSnow = noise(w, h, rng(929))
   const surface = new Uint8ClampedArray(w * h * 4)
+
+  // Procedural baked potholes sitting right inside the carved tire ruts
+  const potholes = Array.from({ length: 10 }, (_, idx) => {
+    const lanePick = [0.64, 2.06, -0.64, -2.06][idx % 4]
+    const px = ((lanePick / (curb * 2)) + 0.5) * w + (r() - 0.5) * 28
+    return {
+      x: px,
+      y: ((idx + 0.35 + r() * 0.42) / 10) * h,
+      rx: 18 + r() * 24,
+      ry: 22 + r() * 30,
+      phase: r() * 6.28,
+    }
+  })
+
+  // Darker weathered asphalt patch repairs peeking through tire grooves
+  const patches = Array.from({ length: 5 }, (_, idx) => ({
+    x: 120 + r() * 720,
+    y: ((idx + 0.25) / 5) * h,
+    pw: 70 + r() * 110,
+    ph: 80 + r() * 130,
+  }))
+
   const map = canvas(w, h, (g) => {
     const img = g.createImageData(w, h)
     for (let y = 0; y < h; y++) {
-      const drift = 4 * Math.sin((y * Math.PI) / 512) + 2 * Math.sin((y * Math.PI) / 128)
+      const sTile = (y / h) * 16
+      const sway = 0.09 * Math.sin((y / h) * Math.PI * 2) + 0.04 * Math.cos((y / h) * Math.PI * 4)
       for (let x = 0; x < w; x++) {
         const i = w * y + x,
           patch = field[i] - 0.5,
+          dirtN = dirtField[i],
+          snowGrain = fineSnow[i] - 0.5,
           grain = r() - 0.5
-        const lane = Math.abs(x - 384 + drift)
-        const tire = Math.abs(lane - 116)
-        const track = Math.exp(-((tire - 62) ** 2) / 326)
-        const edge = Math.pow(lane / 384, 5)
-        const crust = T.MathUtils.smoothstep(
-          patch * 1.52 + edge + 0.15 - track * 0.28 + grain * 0.29,
-          0.16,
-          0.68,
+
+        // Map texture x (0..w) directly to real road lateral coordinate (-curb .. +curb)!
+        const dx = (x / w - 0.5) * (curb * 2)
+        const absDx = Math.abs(dx)
+
+        // Deep carved wheel ruts matching roadSnowProfile(dx, s)
+        const gR1 = Math.exp(-((dx - (0.64 + sway)) ** 2) / 0.115)
+        const gR2 = Math.exp(-((dx - (2.06 + sway)) ** 2) / 0.135)
+        const gL1 = Math.exp(-((dx - (-0.64 + sway * 0.7)) ** 2) / 0.115)
+        const gL2 = Math.exp(-((dx - (-2.06 + sway * 0.7)) ** 2) / 0.135)
+        const groove = Math.min(1, Math.max(gR1, gR2, gL1, gL2) * 1.18)
+        const rutWall = Math.max(0, groove * (1 - groove) * 4.0)
+
+        const centerSpine = Math.exp(-(dx * dx) / 0.42) * 0.62
+        const gutterSnow = Math.pow(absDx / curb, 3.0) * 0.95
+
+        // Natural packed winter snow covers ~65-75% of the road, broken deeply along the tire grooves!
+        let snowPack = T.MathUtils.smoothstep(
+          0.56 + patch * 0.95 + snowGrain * 0.42 + centerSpine + gutterSnow - groove * 1.12 + grain * 0.12,
+          0.18,
+          0.66,
         )
-        const stripe = y % 512 < 231 && Math.abs(x - 383) < 4 && grain + patch > -0.19
-        const v =
-          63 + crust * 108 + patch * 58 + edge * 27 + grain * 43 - 18 * track + (stripe ? 84 : 0)
-        img.data[i * 4] = v - 4
-        img.data[i * 4 + 1] = v
-        img.data[i * 4 + 2] = v + 6
+
+        // Dirty brown-grey road slush & salt grit churned into rut walls & gutter edges
+        const gutterDirt = T.MathUtils.smoothstep(absDx, curb * 0.68, curb) * (0.45 + 0.55 * dirtN)
+        const slushWall = rutWall * (0.55 + 0.45 * dirtN)
+        const dirt = Math.min(1, gutterDirt + slushWall * 0.85)
+
+        let inPatch = 0
+        for (const pa of patches) {
+          if (x > pa.x && x < pa.x + pa.pw && y > pa.y && y < pa.y + pa.ph) {
+            inPatch = 1
+            break
+          }
+        }
+
+        // Baked potholes peeking through the carved wheel ruts
+        let potDepth = 0,
+          potRimX = 0,
+          potRimY = 0
+        for (const ph of potholes) {
+          const pdx = x - ph.x
+          let pdy = y - ph.y
+          if (pdy > h * 0.5) pdy -= h
+          if (pdy < -h * 0.5) pdy += h
+          if (Math.abs(pdx) > ph.rx * 1.5 || Math.abs(pdy) > ph.ry * 1.5) continue
+          const ang = Math.atan2(pdy, pdx)
+          const jag = 1 + 0.22 * Math.sin(ang * 3 + ph.phase) + 0.12 * Math.cos(ang * 5 - ph.phase)
+          const rn = Math.hypot(pdx / (ph.rx * jag), pdy / (ph.ry * jag))
+          if (rn < 1.22) {
+            if (rn < 0.85) {
+              potDepth = Math.max(potDepth, 1 - rn / 0.85)
+              snowPack *= 0.08
+            } else {
+              const rim = 1 - Math.abs(rn - 0.96) / 0.26
+              if (rim > 0) {
+                potRimX += (pdx / (ph.rx + 1)) * rim * 68
+                potRimY += (pdy / (ph.ry + 1)) * rim * 68
+              }
+            }
+          }
+        }
+
+        // Subtle worn center dashed road marking barely peeking through snow gaps
+        const stripe =
+          sTile % 8 < 3.2 && Math.abs(dx) < 0.075 && snowPack < 0.45 && patch + grain > -0.18 && !inPatch
+
+        // Base coarse damp asphalt underneath (dark charcoal grey, NOT black glass)
+        const asphaltV = 48 - inPatch * 8 + patch * 24 + grain * 26 + (stripe ? 76 : 0)
+        // Packed snowy surface (bright frosty winter white-blue with subtle lumpy shadow grain)
+        const snowV = 194 + snowGrain * 42 + patch * 28 + grain * 18
+
+        let rr = asphaltV * (1 - snowPack) + (snowV - 6) * snowPack
+        let gg = (asphaltV + 2) * (1 - snowPack) + (snowV + 1) * snowPack
+        let bb = (asphaltV + 6) * (1 - snowPack) + (snowV + 12) * snowPack
+
+        // Blend realistic muddy brown-grey winter slush & sand/salt grit along rut lips and curbs!
+        if (dirt > 0.02) {
+          const dMix = dirt * (0.38 + 0.36 * snowPack)
+          rr = rr * (1 - dMix) + 86 * dMix
+          gg = gg * (1 - dMix) + 78 * dMix
+          bb = bb * (1 - dMix) + 70 * dMix
+        }
+        // Damp dark slush/water inside potholes
+        if (potDepth > 0.01) {
+          const pMix = Math.min(1, potDepth * 1.3)
+          rr = rr * (1 - pMix) + 28 * pMix
+          gg = gg * (1 - pMix) + 32 * pMix
+          bb = bb * (1 - pMix) + 38 * pMix
+        }
+
+        img.data[i * 4] = Math.max(0, Math.min(255, rr))
+        img.data[i * 4 + 1] = Math.max(0, Math.min(255, gg))
+        img.data[i * 4 + 2] = Math.max(0, Math.min(255, bb))
         img.data[i * 4 + 3] = 255
-        const grainScale = 31 + crust * 50
+
+        // ULTRA-REALISTIC MATTE WINTER ROAD ROUGHNESS (no glossy mirror sheen!):
+        // Packed snow: 0.90..0.97, slush walls: 0.76..0.88, damp gritty asphalt inside carved ruts: 0.62..0.76
+        let roughVal =
+          0.66 +
+          0.30 * snowPack +
+          0.12 * slushWall +
+          0.08 * dirt +
+          0.07 * patch +
+          0.05 * grain -
+          0.06 * groove
+        if (potDepth > 0.05) roughVal = Math.min(roughVal, 0.38 + (1 - potDepth) * 0.16)
+
+        // Deep normal-map slopes for carved groove walls + lumpy snow grain + tire tread ripples!
+        const treadRipple = groove * Math.sin(y * 0.9 + x * 0.08) * 18
+        const snowSlopeX =
+          (field[y * w + ((x + 3) % w)] - field[y * w + ((x - 3 + w) % w)]) * (75 + 110 * snowPack)
+        const snowSlopeY =
+          (field[((y + 3) % h) * w + x] - field[((y - 3 + h) % h) * w + x]) * (75 + 110 * snowPack)
+        // Lateral groove-wall normal slope so tire grooves visually carve deep shadows!
+        const gSlopeX =
+          -2 * (dx - (0.64 + sway)) / 0.115 * gR1 +
+          -2 * (dx - (2.06 + sway)) / 0.135 * gR2 +
+          -2 * (dx - (-0.64 + sway * 0.7)) / 0.115 * gL1 +
+          -2 * (dx - (-2.06 + sway * 0.7)) / 0.135 * gL2
+
         surface.set(
           [
-            128 + grainScale * grain,
-            128 + (r() - 0.5) * grainScale * 1.46,
-            249,
-            255 * (0.24 + 0.52 * crust + 0.17 * edge + 0.09 * grain + 0.18 * patch),
+            Math.max(0, Math.min(255, 128 + snowSlopeX + gSlopeX * 18 + grain * 24 + potRimX)),
+            Math.max(0, Math.min(255, 128 + snowSlopeY + treadRipple + (r() - 0.5) * 28 + potRimY)),
+            240,
+            Math.max(58, Math.min(248, 255 * roughVal)),
           ],
           i * 4,
         )
       }
     }
     g.putImageData(img, 0, 0)
-    for (let j = 0; j < 3900; j++) {
-      const x = r() * w,
-        y = r() * h
-      g.fillStyle = r() < 0.5 ? '#15192032' : '#cbd2d91c'
-      g.fillRect(x, y, r() * 2, 3 + r() * 83)
+
+    // Longitudinal tire tread striations, slush tracks & grit streaks carved along the grooves!
+    for (let j = 0; j < 5600; j++) {
+      const lanePick = [0.64, 2.06, -0.64, -2.06][j % 4]
+      const nearRut = r() < 0.72
+      const x = nearRut
+        ? ((lanePick / (curb * 2)) + 0.5) * w + (r() - 0.5) * 145
+        : r() * w
+      const y = r() * h
+      g.fillStyle = r() < 0.42 ? '#1e232a36' : r() < 0.75 ? '#5c524730' : '#dde6f028'
+      g.fillRect(x, y, 1.2 + r() * 3.0, 6 + r() * 110)
+    }
+    // Weathered tar-sealed winter asphalt cracks peeking through the carved grooves
+    g.strokeStyle = '#12151a78'
+    g.lineWidth = 2.0
+    for (let c = 0; c < 44; c++) {
+      let cx = 64 + r() * (w - 128),
+        cy = r() * h
+      g.beginPath()
+      g.moveTo(cx, cy)
+      for (let s = 0; s < 7; s++) {
+        cx += (r() - 0.5) * 52
+        cy += (r() - 0.18) * 38
+        g.lineTo(cx, cy)
+      }
+      g.stroke()
     }
   })
+
   const normalMap = new T.DataTexture(new Uint8Array(surface.buffer), w, h)
   for (const texture of [map, normalMap]) {
     texture.wrapS = texture.wrapT = T.RepeatWrapping
-    texture.anisotropy = 4
+    texture.anisotropy = 8
     texture.generateMipmaps = true
     texture.magFilter = T.LinearFilter
     texture.minFilter = T.LinearMipmapLinearFilter
     texture.needsUpdate = true
   }
   normalMap.flipY = true
-  const mat = new T.MeshStandardMaterial({ map, normalMap, roughness: 0.4 })
+
+  const mat = new T.MeshStandardMaterial({
+    map,
+    normalMap,
+    normalScale: new T.Vector2(1.45, 1.45),
+    roughness: 0.78,
+    metalness: 0.02,
+    vertexColors: true,
+  })
   const target = new T.WebGLRenderTarget(640, 360)
   const mirror = new T.PerspectiveCamera()
   const projection = { value: new T.Matrix4() },
     enabled = { value: false }
+
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.streetReflection = { value: target.texture }
     shader.uniforms.reflectStreet = enabled
@@ -119,20 +327,23 @@ export function road() {
         .replace(
           '#include <opaque_fragment>',
           `
-      if (reflectStreet) {
+      if (reflectStreet && streetUv.w > 0.05) {
         vec2 screen = .5+.5*streetUv.xy/streetUv.w;
-        vec2 shake = (asphalt.xy-.5)*vec2(.14,.66);
+        vec2 shake = (asphalt.xy-.5)*vec2(.12,.45);
+        vec2 sampleUv = clamp(screen + shake, vec2(0.002), vec2(0.998));
+        float edgeFade = smoothstep(0.0, 0.30, screen.y) * smoothstep(1.0, 0.72, screen.y)
+                       * smoothstep(0.0, 0.08, screen.x) * smoothstep(1.0, 0.92, screen.x);
         float glancing = 1.-max(0.,dot(normal,normalize(vViewPosition)));
-        float wet = (1.-smoothstep(.26,.65,asphalt.a)) * (.11+.57*glancing*glancing);
-        vec3 reflection = texture2D(streetReflection,screen+shake).rgb;
+        // Subtle damp-slush reflection ONLY inside dark bare tire grooves/puddles (0 on packed snow!)
+        float wet = (1.-smoothstep(.42,.64,asphalt.a)) * (.02+.10*glancing*glancing) * edgeFade;
+        vec3 reflection = texture2D(streetReflection,sampleUv).rgb;
         outgoingLight = mix(outgoingLight, reflection, wet);
       }
       #include <opaque_fragment>
     `,
         )
   }
-  // Reproject the last view between updates. The slow menu orbit needs only
-  // a few refreshes per second. No second scene draw on the driving presets.
+
   let last = -1
   function reflect(
     renderer: T.WebGLRenderer,

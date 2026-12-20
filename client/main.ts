@@ -18,6 +18,7 @@ async function boot() {
     audio = new Sound(),
     voice = new Voice(net)
   const ui = new UI(net, audio, voice)
+  if (location.search.includes('world=')) by('ui').style.display = 'none'
   const v = await makeScene(),
     game = new Playing(v)
   game.reset()
@@ -32,13 +33,14 @@ async function boot() {
     frameTime = 0,
     wasPlaying = false,
     hudTime = 0
+  let needsResize = false
   const resize = () => {
     scale = pref.scale
-    v.size(scale)
+    needsResize = true
   }
   ui.onDisplay = resize
   window.onresize = resize
-  resize()
+  v.size(scale)
   const focused = () => !ui.panel && net.current?.phase === 'play'
   const actions: Record<string, string> = {
     KeyP: 'power',
@@ -112,6 +114,7 @@ async function boot() {
       return
     }
     if (!focused()) return
+    if (!audio.c || audio.c.state !== 'running') audio.begin()
     held.add(k)
     e.preventDefault()
     press(k)
@@ -121,6 +124,7 @@ async function boot() {
   let drag = false
   by('ui').addEventListener('mousedown', (e) => {
     if (!focused() || e.button !== 0) return
+    if (!audio.c || audio.c.state !== 'running') audio.begin()
     if (game.look) {
       net.act(game.look)
       return
@@ -191,11 +195,22 @@ async function boot() {
     e.preventDefault()
     location.reload()
   })
-  let wasDriver = false
+  let wasDriver = false,
+    pendingScale: number | null = null,
+    lastResizeAt = 0
   v.renderer.setAnimationLoop((now) => {
     const dt = now - last
     last = now
     frameTime += 0.08 * (dt - frameTime)
+    // Apply any display or adaptive resolution change BEFORE rendering so the canvas is NEVER wiped black after drawing!
+    if (needsResize || pendingScale !== null) {
+      if (pendingScale !== null) {
+        scale = pendingScale
+        pendingScale = null
+      }
+      needsResize = false
+      v.size(scale)
+    }
     const g = net.current
     if (g && g.phase !== 'lobby' && g.players[net.id]) {
       pump()
@@ -206,7 +221,7 @@ async function boot() {
       const driver = driving(g, p)
       if (!wasDriver && driver && g.bus.assist !== pref.assist) net.act('assist')
       wasDriver = driver
-      audio.update(g, net.id, game.yaw + (p.inside ? g.bus.yaw : 0), pref.volume)
+      audio.update(model, net.id, game.yaw + (p.inside ? model.bus.yaw : 0), pref.volume)
       if (now - hudTime > 84) {
         ui.hud(g, g.players[net.id], game.look)
         voice.update(g)
@@ -226,16 +241,16 @@ async function boot() {
       lastTime = now
       frames = 0
       const info = v.renderer.info
-      if (pref.dynamic && wasPlaying && now > 3600) {
-        const target = pref.quality === 0 ? 54 : 34
+      if (pref.dynamic && wasPlaying && now > 4200 && now - lastResizeAt > 3500) {
+        const target = pref.quality === 0 ? 52 : 34
         const next = clamp(
-          scale + (fps < target * 0.85 ? -0.065 : fps > target * 1.16 ? 0.025 : 0),
+          scale + (fps < target * 0.82 ? -0.06 : fps > target * 1.18 ? 0.03 : 0),
           Math.min(0.5, pref.scale),
           pref.scale,
         )
-        if (Math.abs(next - scale) > 0.004) {
-          scale = next
-          v.size(scale)
+        if (Math.abs(next - scale) > 0.025) {
+          pendingScale = next
+          lastResizeAt = now
         }
       }
       const stats = [
