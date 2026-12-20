@@ -116,7 +116,7 @@ test('the bus gathers speed gently and tops out at 50 km/h', () => {
   assert(Math.max(...at) <= topSpeed && Math.max(...at) > 13)
   assert.equal(b.body, 100)
 })
-test('several people fit beside the driver and work the switches, the partition stays shut', () => {
+test('several people fit beside the driver while only the driver works the switches, the partition stays shut', () => {
   const { g, b, p } = bus(130)
   b.v = 5
   const crew: Player[] = ['q', 'r'].map((id, i) => {
@@ -134,9 +134,33 @@ test('several people fit beside the driver and work the switches, the partition 
   go(-1, 0, 40)
   for (const q of crew) assert(q.z < -4.5 && q.x < 0, JSON.stringify(q))
   assert(dist(position(g, crew[0]), position(g, p)) < 0.8)
-  action(g, crew[0], 'lights')
-  action(g, crew[1], 'horn')
-  assert(b.lights && b.horn > 0 && b.driver === 'p')
+  b.v = 0
+  for (const act of ['power', 'lights', 'cabin', 'heat', 'wipers', 'glass', 'horn', 'assist', 'doors']) {
+    action(g, crew[0], act)
+    action(g, crew[1], act)
+  }
+  assert(b.power && !b.lights && !b.cabin && !b.heat && !b.wipers && !b.glass && b.horn === 0 && b.assist && !b.doors)
+  action(g, crew[0], 'exit')
+  assert(!b.doors)
+  const outsider = (g.players.s = newPlayer('s', 's', 3))
+  Object.assign(outsider, world(b, 2.4, -4.57), { inside: false })
+  action(g, outsider, 'interact')
+  assert(!b.doors)
+  action(g, p, 'lights')
+  action(g, p, 'horn')
+  action(g, p, 'heat')
+  action(g, p, 'cabin')
+  action(g, p, 'wipers')
+  action(g, p, 'glass')
+  action(g, p, 'doors')
+  assert(b.lights && b.horn > 0 && b.heat && b.cabin && b.wipers && b.glass && b.doors && b.driver === 'p')
+  b.doors = false
+  b.driver = ''
+  action(g, outsider, 'interact')
+  assert(b.doors)
+  b.driver = 'p'
+  b.doors = false
+  b.v = 5
   go(0, -1, 60)
   assert(crew.every((q) => q.z < -4))
 })

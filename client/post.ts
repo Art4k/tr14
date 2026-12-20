@@ -124,8 +124,8 @@ export function collection(B: Batch, assets: WorldAssets, i: number, b: number, 
     for (const side of [-1, 1]) {
       B.box(0x6a6b69, end, 0.55, z + side * 3.44, 1, 1.44, 4.8)
       B.box(0xc8d4e5, end, 1.32, z + side * 3.44, 1.09, 0.12, 4.84)
-      B.asset(assets, 'SpruceMed', end + dir * 2.9, -0.08, z + side * 3.89, 0.8, 1.15, 1.12, 1.1)
-      B.asset(assets, 'BirchTree', end + dir * 4.8, -0.08, z + side * 2.7, 0.2, 0.9, 1, 0.85)
+      B.asset(assets, 'SpruceB', end + dir * 2.9, -0.08, z + side * 3.89, 0.8, 1.02, 1.0, 0.98)
+      B.asset(assets, 'FirB', end + dir * 4.8, -0.08, z + side * 2.7, 0.2, 0.96, 1.02, 0.94)
       for (let step = 0; step < 5; step++) {
         if (side === 1)
           B.box(

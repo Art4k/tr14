@@ -219,6 +219,15 @@ export class UI {
     const g = this.net.current!,
       p = g.players[this.net.id],
       k = context(g, p)
+    if (k === 'closed') {
+      this.notify(
+        tr(
+          'Doors closed · only the driver controls doors [O]',
+          'Durys uždarytos · duris valdo tik vairuotojas [O]',
+        ),
+      )
+      return
+    }
     if (k === 'store') {
       this.show('store')
       return
@@ -512,9 +521,15 @@ export class UI {
           ['E Q', tr('Use / stand · leave at a door', 'Veiksmas / atsistoti · išlipti')],
           ['W S A D', tr('Accelerate · brake · steer', 'Greitis · stabdis · vairas')],
           ['R+W Space', tr('Reverse · emergency brake', 'Atbulinė eiga · stabdys')],
-          ['P O H', tr('Power · doors · heat', 'Tinklas · durys · šildymas')],
-          ['L N C', tr('Headlights · cabin light · horn', 'Žibintai · salono šviesa · signalas')],
-          ['K J V', tr('Wipers · heat glass · camera', 'Valytuvai · stiklo šildymas · kamera')],
+          ['P O H', tr('Driver: power · doors · heat', 'Vairuotojas: tinklas · durys · šildymas')],
+          [
+            'L N C',
+            tr('Driver: headlights · cabin light · horn', 'Vairuotojas: žibintai · salonas · signalas'),
+          ],
+          [
+            'K J V',
+            tr('Driver: wipers · heat glass · camera', 'Vairuotojas: valytuvai · stiklas · kamera'),
+          ],
           ['F Tab M', tr('Torch · pack · map', 'Žibintas · kuprinė · žemėlapis')],
           ['T G B', tr('Chat · signal · voice', 'Žinutės · žyma · balsas')],
           ['Esc F3', tr('Menu · performance', 'Meniu · našumas')],
@@ -630,16 +645,19 @@ export class UI {
       : this.until > t
         ? esc(this.toast)
         : prompt && prompt !== 'down' && (!driver || look || Math.abs(b.v) < 0.1)
-          ? keys(look ? 'LMB' : 'E') +
-            (found ? tr('Take: ', 'Paimti: ') + named(found) : term(prompt)) +
-            (p.inside &&
-            !driver &&
-            !look &&
-            p.seat < 0 &&
-            Math.abs(b.v) < 0.08 &&
-            doors.some((z) => Math.abs(p.z - z) < 1.55)
-              ? ' &nbsp; ' + keys('Q') + tr('Exit', 'Išlipti')
-              : '')
+          ? !look && prompt === 'closed'
+            ? term('closed')
+            : keys(look ? 'LMB' : 'E') +
+              (found ? tr('Take: ', 'Paimti: ') + named(found) : term(prompt)) +
+              (p.inside &&
+              !driver &&
+              !look &&
+              p.seat < 0 &&
+              b.doors &&
+              Math.abs(b.v) < 0.08 &&
+              doors.some((z) => Math.abs(p.z - z) < 1.55)
+                ? ' &nbsp; ' + keys('Q') + tr('Exit', 'Išlipti')
+                : '')
           : ''
     const clock = driver
       ? '<span class="big">' +

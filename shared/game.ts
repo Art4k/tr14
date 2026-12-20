@@ -112,9 +112,8 @@ export const fresh = () => ({
 export type Game = ReturnType<typeof fresh>
 export const position = (g: Game, p: Player) => (p.inside ? world(g.bus, p.x, p.z) : p)
 export const driving = (g: Game, p: Player) => g.bus.driver === p.id
-// Anyone standing at the front can reach the switches, not only the driver.
-export const atControls = (g: Game, p: Player) =>
-  driving(g, p) || (p.inside && p.seat < 0 && !p.down && p.z < -3.09)
+// Only the seated driver can operate the cab switches and doors.
+export const atControls = (g: Game, p: Player) => driving(g, p)
 export const branch = (g: Game) => Math.max(0, g.bus.branch)
 export const nearby = (g: Game, p: Player) => hut(position(g, p), branch(g))
 export const atStop = (g: Game) => sites.findIndex((o) => Math.abs(o.s + g.bus.z) < 29)
@@ -153,7 +152,8 @@ export function context(g: Game, p: Player) {
     if (p.seat >= 0) return 'stand'
     if (p.z < -3.09) return b.driver ? 'occupied' : 'drive'
     if (Math.abs(p.z) < 0.645 && p.x <= 0.12) return 'store'
-    if (doors.some((z) => Math.abs(p.z - z) < 0.721) && p.x > -0.15) return 'exit'
+    if (doors.some((z) => Math.abs(p.z - z) < 0.721) && p.x > -0.15)
+      return b.doors ? 'exit' : 'closed'
     return 'sit'
   }
   if (!g.picked && dist(p, { x: 2.86, z: -4.41 }) < 2.13) return 'kit'
@@ -169,7 +169,7 @@ export function context(g: Game, p: Player) {
   if (!b.poles.every(Boolean) && dist(q, { x: 0, z: 6 }) < 2.61) return 'poles'
   if (b.fault && dist(q, { x: -1.54, z: -0.65 }) < 2.27) return 'repair'
   if (q.x > 0.88 && q.x < 3.92 && doors.some((z) => Math.abs(q.z - z) < 1.86))
-    return b.doors ? 'enter' : 'open'
+    return b.doors ? 'enter' : b.driver ? 'closed' : 'open'
   return ''
 }
 export function canStore(g: Game, p: Player) {
@@ -274,12 +274,12 @@ export function action(g: Game, p: Player, a: string, n = 0) {
     return
   }
   if (a === 'power' && !g.picked) return
-  if (a === 'doors' && stopped && (p.inside || context(g, p) === 'open' || context(g, p) === 'enter')) {
-    b.doors = !b.doors
+  if (a === 'doors') {
+    if (stopped && driving(g, p)) b.doors = !b.doors
     return
   }
   if (
-    atControls(g, p) &&
+    driving(g, p) &&
     ['power', 'lights', 'cabin', 'heat', 'wipers', 'glass', 'assist', 'horn'].includes(a)
   ) {
     if (a === 'horn') {
@@ -348,7 +348,7 @@ export function action(g: Game, p: Player, a: string, n = 0) {
     if (it) p.inv.push(it)
   }
   if (!stopped) return
-  if (k === 'open') b.doors = true
+  if (k === 'open' && !b.driver) b.doors = true
   if (k === 'enter' && b.open > 0.7) {
     const q = local(b, p)
     const z = doors.reduce((a, v) => (Math.abs(a - q.z) < Math.abs(v - q.z) ? a : v))
@@ -365,11 +365,7 @@ export function action(g: Game, p: Player, a: string, n = 0) {
     p.yaw = 0
   }
   if (k === 'exit') {
-    if (!b.doors) {
-      b.doors = true
-      return
-    }
-    if (b.open < 0.65) return
+    if (!b.doors || b.open < 0.65) return
     const z = doors.reduce((a, v) => (Math.abs(a - p.z) < Math.abs(v - p.z) ? a : v))
     Object.assign(p, world(b, 2.31, z))
     p.inside = false

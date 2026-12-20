@@ -112,13 +112,13 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
   }
 
   if (name === 'SpruceMat' || name === 'TwigsMat') {
-    // Keep conifer fronds and frosted twigs as full PBR MeshStandardMaterial so needle/twig
-    // normal maps catch warm sodium streetlamps and cold moonlight naturally.
-    raw.alphaTest = name === 'SpruceMat' ? 0.36 : 0.32
-    raw.roughness = name === 'SpruceMat' ? 0.86 : 0.88
+    // Keep conifer fronds and twigs as full PBR MeshStandardMaterial so needle normal maps
+    // catch warm sodium streetlamps and cold moonlight naturally.
+    raw.alphaTest = name === 'SpruceMat' ? 0.26 : 0.32
+    raw.roughness = name === 'SpruceMat' ? (raw.roughnessMap ? 1.0 : 0.88) : 0.88
     raw.metalness = 0.0
     raw.normalScale.set(name === 'SpruceMat' ? 1.25 : 1.15, name === 'SpruceMat' ? 1.25 : 1.15)
-    raw.envMapIntensity = name === 'SpruceMat' ? 0.6 : 0.55
+    raw.envMapIntensity = name === 'SpruceMat' ? 0.58 : 0.55
     raw.side = T.DoubleSide
     return raw
   }

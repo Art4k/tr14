@@ -143,6 +143,8 @@ async function trip(c) {
   }
   await key('e')
   await key('e')
+  await key('e')
+  await wait(() => c.g.bus.driver === c.id, 'drive')
   await key('p')
   await key('l')
   await key('h')
@@ -150,8 +152,6 @@ async function trip(c) {
   await key('j')
   await key('m')
   await cmd('route:0')
-  await key('e')
-  await wait(() => c.g.bus.driver === c.id, 'drive')
   await key('o')
   await wait(() => c.g.bus.open === 0, 'close')
   assert(c.g.bus.poles.every(Boolean))
@@ -180,9 +180,9 @@ async function trip(c) {
     await p.keyboard.up('w')
     await stopped()
     console.log('Station', i, Math.round(-c.g.bus.z), 'm · temp', c.me.temp)
-    await key('e')
     await key('o')
     await delay(800)
+    await key('e')
     await key('q')
     await wait(() => !c.me.inside, 'disembark')
     if (box) {
@@ -299,9 +299,25 @@ try {
     await d.walk(2.36, -4.58)
     await Promise.all([a.key('e'), d.key('e')])
     assert(a.me.inside && d.me.inside)
-    await a.key('p')
-    await a.key('l')
-    await a.key('h')
+    await Promise.all([a.key('e'), d.key('e')])
+    assert([a.id, d.id].includes(a.g.bus.driver))
+    const driver = a.g.bus.driver === a.id ? a : d,
+      other = driver === a ? d : a
+    if (!other.me.inside) await other.key('e')
+    await other.key('p')
+    await other.key('l')
+    await other.key('h')
+    await other.key('o')
+    await delay(220)
+    assert(
+      !driver.g.bus.power &&
+        !driver.g.bus.lights &&
+        !driver.g.bus.heat &&
+        driver.g.bus.doors,
+    )
+    await driver.key('p')
+    await driver.key('l')
+    await driver.key('h')
     await a.key('m')
     await a.snap('map')
     await a.cmd('mark:7')
@@ -312,11 +328,6 @@ try {
     await a.cmd('route:0')
     await wait(() => d.g.bus.branch === 0, 'direct')
     assert.deepEqual(d.g.bus.poles, [true, true])
-    await Promise.all([a.key('e'), d.key('e')])
-    assert([a.id, d.id].includes(a.g.bus.driver))
-    const driver = a.g.bus.driver === a.id ? a : d,
-      other = driver === a ? d : a
-    if (!other.me.inside) await other.key('e')
     await other.walk(0, 0.1)
     await other.key('i')
     await other.cmd('store')
@@ -418,6 +429,7 @@ try {
     await a.cmd('solo')
     await wait(() => a.solo && a.g.phase === 'play', 'solo')
     await delay(400)
+    await a.key('e')
     await a.key('e')
     await a.key('e')
     await a.key('p')

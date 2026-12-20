@@ -2,7 +2,7 @@ import * as T from 'three'
 import { rng, fade } from './art.ts'
 import { site, sites, elevation } from '../shared/route.ts'
 
-// Heavy, multi-layered realistic winter snowfall (38,000 GPU points in a single draw call)
+// Heavy, multi-layered realistic winter snowfall (96,000 GPU points in a single draw call)
 // with organic swirling gusts, depth-layered flake sizes, soft bokeh discs, and real dynamic
 // warm golden-amber illumination inside streetlamp, kiosk, and bus headlight cones!
 export class Winter {
@@ -20,7 +20,7 @@ export class Winter {
       g = new T.BufferGeometry(),
       a: number[] = [],
       seed: number[] = []
-    const total = 38000
+    const total = 96000
     for (let i = 0; i < total; i++) {
       a.push(r(), r(), r())
       seed.push(r(), r())
@@ -54,22 +54,22 @@ export class Winter {
         varying float streak;
         varying vec3 tint;
         void main() {
-          // 3 overlapping depth curtains: close soft foreground flakes, dense mid snowfall, deep storm veil
+          // 3 overlapping depth curtains: dense foreground flakes, heavy mid snowfall, deep storm veil
           float layer = aSeed.x;
-          float size = layer < 0.24
-            ? mix(6.5, 14.5, layer / 0.24)
-            : layer < 0.70
-              ? mix(14.5, 30.0, (layer - 0.24) / 0.46)
-              : mix(30.0, 52.0, (layer - 0.70) / 0.30);
+          float size = layer < 0.30
+            ? mix(5.5, 12.5, layer / 0.30)
+            : layer < 0.74
+              ? mix(12.5, 25.5, (layer - 0.30) / 0.44)
+              : mix(25.5, 44.0, (layer - 0.74) / 0.26);
 
           float phase = position.z * 117.0 + aSeed.y * 6.2831;
-          float fallSpeed = mix(1.15, 2.55, aSeed.y) * (1.0 + wind * 0.48);
+          float fallSpeed = mix(1.45, 3.10, aSeed.y) * (1.0 + wind * 0.55);
           // Realistic slanted winter drift + organic turbulent eddies & side-to-side flutter
-          float driftX = t * (0.85 + wind * 2.35)
-            + sin(phase + t * 0.92) * (0.68 + wind * 0.42)
-            + sin(t * 0.39 + position.y * 5.2 + aSeed.x * 9.0) * 1.15;
-          float driftZ = t * (0.30 + wind * 0.70)
-            + cos(phase * 1.19 + t * 0.76) * (0.58 + wind * 0.36);
+          float driftX = t * (1.05 + wind * 2.65)
+            + sin(phase + t * 1.05) * (0.78 + wind * 0.48)
+            + sin(t * 0.44 + position.y * 5.2 + aSeed.x * 9.0) * 1.25;
+          float driftZ = t * (0.36 + wind * 0.78)
+            + cos(phase * 1.19 + t * 0.84) * (0.64 + wind * 0.40);
           float fallY = -t * fallSpeed;
 
           // Shift vertical wrap upward so ~90% of flakes stay above ground instead of wasted underground!
@@ -91,7 +91,7 @@ export class Winter {
           }
 
           float distCam = length(rel);
-          float edgeFade = (1.0 - smoothstep(0.26, 0.52, distCam / size)) * smoothstep(0.28, 1.35, distCam);
+          float edgeFade = (1.0 - smoothstep(0.28, 0.50, distCam / size)) * smoothstep(0.24, 1.05, distCam);
           if (edgeFade < 0.02) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             gl_PointSize = 0.0;
@@ -102,7 +102,7 @@ export class Winter {
           float headBeam = clamp(1.0 - length(vec3(abs(b.x) - 0.712, b.y - 0.85, b.z + 8.5) * vec3(0.18, 0.28, 0.08)), 0.0, 1.0) * light;
 
           // Keep unlit snowflakes dim against the #070b14 night sky so sodium-lit flakes stand out naturally.
-          vec3 litColor = vec3(0.32, 0.40, 0.54);
+          vec3 litColor = vec3(0.42, 0.50, 0.66);
           float lampBoost = 0.0;
           for (int i = 0; i < 8; i++) {
             float power = lampPos[i].w;
@@ -110,23 +110,23 @@ export class Winter {
               vec3 d = v - lampPos[i].xyz;
               float distSq = dot(d, d);
               float cone = power / (1.0 + distSq * 0.018);
-              litColor += lampCol[i] * cone * 1.42;
-              lampBoost += cone * 0.76;
+              litColor += lampCol[i] * cone * 1.65;
+              lampBoost += cone * 0.92;
             }
           }
           litColor = mix(litColor, vec3(1.0, 0.91, 0.74), clamp(headBeam * 1.75, 0.0, 0.95));
-          tint = clamp(litColor, 0.0, 1.65);
+          tint = clamp(litColor, 0.0, 1.75);
 
           // Natural variation: fine flakes in dark sky stay subtle, illuminated flakes in lamp cones shimmer brightly
-          alpha = edgeFade * (0.36 + pow(aSeed.y, 0.8) * 0.44) * (1.0 + min(1.15, lampBoost + headBeam * 0.75));
+          alpha = edgeFade * (0.48 + pow(aSeed.y, 0.75) * 0.46) * (1.0 + min(1.20, lampBoost + headBeam * 0.85));
 
           gl_Position = projectionMatrix * viewMatrix * vec4(v, 1.0);
           // Power-law distribution: dense cloud of fine snow crystals + occasional soft mid/close flakes
-          float basePx = mix(1.45, 5.4, pow(aSeed.y, 2.2));
+          float basePx = mix(1.85, 6.8, pow(aSeed.y, 1.85));
           float ptSize = res * basePx / max(0.55, gl_Position.w * 0.26);
-          gl_PointSize = clamp(ptSize, 1.2, 5.8);
-          softness = smoothstep(2.0, 5.2, gl_PointSize);
-          streak = clamp(0.18 + wind * 0.28 + aSeed.y * 0.14, 0.12, 0.44);
+          gl_PointSize = clamp(ptSize, 1.5, 7.6);
+          softness = smoothstep(2.2, 6.4, gl_PointSize);
+          streak = clamp(0.22 + wind * 0.30 + aSeed.y * 0.15, 0.14, 0.48);
         }
       `,
       fragmentShader: `
@@ -143,8 +143,8 @@ export class Winter {
           if (r > 0.5) discard;
           float inner = mix(0.10, 0.02, softness);
           float shape = 1.0 - smoothstep(inner, 0.5, r);
-          float a = alpha * pow(max(shape, 0.0001), mix(1.25, 2.05, softness));
-          gl_FragColor = vec4(tint, clamp(a, 0.0, 0.92));
+          float a = alpha * pow(max(shape, 0.0001), mix(1.18, 1.95, softness));
+          gl_FragColor = vec4(tint, clamp(a, 0.0, 0.95));
         }
       `,
     })
@@ -153,13 +153,13 @@ export class Winter {
     scene.add(this.snow)
 
     const tex = fade()
-    for (let i = 0; i < 19; i++) {
+    for (let i = 0; i < 24; i++) {
       const f = new T.Sprite(
         new T.SpriteMaterial({
           map: tex,
-          color: 0x253247,
+          color: 0x30405a,
           transparent: true,
-          opacity: 0.07,
+          opacity: 0.09,
           depthWrite: false,
         }),
       )
@@ -181,7 +181,7 @@ export class Winter {
     lamps?: T.PointLight[],
   ) {
     // Keep night mist density cleanly within 0.015–0.025 fading distant blocks into #0b101b.
-    this.fog.density = 0.016 + storm * 0.0085
+    this.fog.density = 0.0168 + storm * 0.0082
     this.fog.color.setHex(0x0b101b).lerp(new T.Color(0x131b2b), storm * 0.48)
     const u = this.snow.material.uniforms
     root.updateMatrixWorld()
@@ -213,7 +213,9 @@ export class Winter {
     }
 
     // Upward-biased snow volume keeps ~90% of particles visible above ground (~2x denser per particle!)
-    const count = Math.min(38000, Math.floor((14000 + quality * 6000) * (1 + storm * 0.42)))
+    const tier = Math.max(0, Math.min(3, Math.round(quality)))
+    const baseCount = [36000, 58000, 76000, 96000][tier]
+    const count = Math.min(96000, Math.floor(baseCount * (1 + storm * 0.32)))
     this.snow.geometry.setDrawRange(0, count)
 
     this.mist.forEach((f, idx) => {
@@ -223,7 +225,7 @@ export class Winter {
         elevation(-z) + 0.6 + Math.sin(t * 0.069 + idx) * 0.56,
         z,
       )
-      f.material.opacity = (0.07 + storm * 0.11) * Math.min(1, Math.abs(z + s) * 0.07)
+      f.material.opacity = (0.09 + storm * 0.13) * Math.min(1, Math.abs(z + s) * 0.07)
     })
   }
 }

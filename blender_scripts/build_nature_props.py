@@ -36,23 +36,19 @@ from common import (
 
 # ---------------------------------------------------------------------------
 # FOLIAGE & SCULPTED 3D SNOWBANKS (public/assets/foliage.glb)
-# 6 realistic snow-covered Lithuanian winter tree species:
-#   SpruceTall (Eglė 11.4m), SpruceMed (Eglė 7.8m), PineTall (Pušis 12.6m),
-#   BirchTree (Beržas 10.4m), DeciduousTree (Liepa 10.6m), MapleTree (Klevas 9.8m)
+# Realistic mid-height snow-covered Lithuanian Spruces & Firs ONLY:
+#   SpruceA (9.2 m Eglė), SpruceB (8.2 m Eglė), FirA (8.8 m Kėnis), FirB (7.8 m Kėnis)
 # ---------------------------------------------------------------------------
 
-# 4-strip Lithuanian Bark Atlas UVs (1024x1024 -> 4 vertical strips of 256x1024)
-UV_BARK_BIRCH = pil_uv(4, 4, 252, 1020, 1024, 1024)
-UV_BARK_PINE = pil_uv(260, 4, 508, 1020, 1024, 1024)
-UV_BARK_SPRUCE = pil_uv(516, 4, 764, 1020, 1024, 1024)
-UV_BARK_DECID = pil_uv(772, 4, 1020, 1020, 1024, 1024)
+# 2-half Conifer Bark Atlas UVs (1024x1024 -> left: Norway Spruce, right: Silver Fir)
+UV_BARK_SPRUCE = pil_uv(4, 4, 508, 1020, 1024, 1024)
+UV_BARK_FIR = pil_uv(516, 4, 1020, 1020, 1024, 1024)
 
-# Conifer bough fronds atlas UVs (1024x1024: top half spruce, bottom half Scots pine)
-UV_FROND_SPRUCE = pil_uv(6, 6, 1018, 506, 1024, 1024)
-UV_FROND_PINE = pil_uv(6, 518, 1018, 1018, 1024, 1024)
+# 2-half Conifer Bough Fronds Atlas UVs (2048x1024 -> left: Norway Spruce, right: Silver Fir)
+UV_FROND_SPRUCE = pil_uv(8, 8, 1016, 1016, 2048, 1024)
+UV_FROND_FIR = pil_uv(1032, 8, 2040, 1016, 2048, 1024)
 
-# Frosted winter twig spray atlas UVs (2048x1024: left weeping birch, right linden/maple)
-UV_TWIGS_BIRCH = (0.0, 0.0, 0.5, 1.0)
+# Frosted twig UV kept solely for SnowBush courtyard shrubs
 UV_TWIGS_DECID = (0.5, 0.0, 1.0, 1.0)
 
 
@@ -176,10 +172,13 @@ def add_conifer_bough(
     uv_rect: tuple[float, float, float, float],
     snow_thick: float,
     rng: random.Random,
-    add_under_sprig: bool = True,
+    is_fir: bool = False,
+    add_sub_wings: bool = True,
+    add_hanging_sprig: bool = False,
 ) -> None:
-    """Build an arching 3D conifer bough frond (V-trough + subtle upturned tip + intersecting under-sprig)
-    with a draped 3D sculpted snow cushion following its droop curve."""
+    """Build a fluffy feathery 3D conifer bough with lateral angled sub-frond wings, optional
+    drooping spruce under-sprig, and a delicate narrow spine-embedded snow crest (never chunky
+    white wedges sticking past the dark evergreen needle fringes!)."""
     u0, v0, u1, v1 = uv_rect
     uv_b = bm_bough.loops.layers.uv.verify()
     uv_s = bm_snow.loops.layers.uv.verify()
@@ -190,162 +189,140 @@ def add_conifer_bough(
     n_w = 3
 
     def bough_z(t: float) -> float:
-        # Arch slightly outward, sag gently under snow load, subtle upward sweep at needle tip
-        return -droop * math.sin(t * math.pi * 0.72) + droop * 0.24 * (t ** 3)
+        if is_fir:
+            # Silver Fir: flatter horizontal shelf with a gentle upward tip curl
+            return -droop * 0.45 * math.sin(t * math.pi * 0.78) + droop * 0.22 * (t ** 2.6)
+        # Norway Spruce: graceful downward sag under winter snow with upturned needle tip
+        return -droop * math.sin(t * math.pi * 0.74) + droop * 0.28 * (t ** 2.8)
 
-    # Primary arching V-trough frond
-    grid = []
-    for il in range(n_len + 1):
-        t = il / n_len
-        hw = width * 0.5 * (0.34 + 0.66 * math.sin(min(1.0, t * 1.15) * math.pi * 0.85))
-        pz = bough_z(t)
-        row = []
-        for iw in range(n_w):
-            ft = (iw / (n_w - 1)) * 2.0 - 1.0  # -1, 0, +1
-            dip = -abs(ft) * width * 0.14 * (1.0 - t * 0.35)
-            pt = origin + fwd * (t * reach) + side * (ft * hw) + Vector((0.0, 0.0, pz + dip))
-            row.append(bm_bough.verts.new(pt))
-        grid.append(row)
-
-    for il in range(n_len):
-        va = v0 + (v1 - v0) * (il / n_len)
-        vb = v0 + (v1 - v0) * ((il + 1) / n_len)
-        for iw in range(n_w - 1):
-            ua = u0 + (u1 - u0) * (iw / (n_w - 1))
-            ub = u0 + (u1 - u0) * ((iw + 1) / (n_w - 1))
-            f = bm_bough.faces.new((grid[il][iw], grid[il][iw + 1], grid[il + 1][iw + 1], grid[il + 1][iw]))
-            f.smooth = True
-            for loop, uv in zip(f.loops, [(ua, va), (ub, va), (ub, vb), (ua, vb)]):
-                loop[uv_b].uv = uv
-
-    # Angled intersecting under-sprig plane for rich 3D needle volume from low angles
-    if add_under_sprig:
-        twist = rng.uniform(0.32, 0.48) * (1 if rng.random() < 0.5 else -1)
-        s_vec = side * math.cos(twist) + Vector((0.0, 0.0, math.sin(twist)))
-        s_rows = []
-        for il in range(3):
-            t = il / 2.0
-            hw = width * 0.44 * (0.4 + 0.6 * (1.0 - t * 0.5))
-            c = origin + fwd * (t * reach * 0.94) + Vector((0.0, 0.0, bough_z(t) - 0.08))
-            s_rows.append([bm_bough.verts.new(c - s_vec * hw), bm_bough.verts.new(c + s_vec * hw)])
-        for il in range(2):
-            va = v0 + (v1 - v0) * (il / 2.0)
-            vb = v0 + (v1 - v0) * ((il + 1) / 2.0)
-            f = bm_bough.faces.new((s_rows[il][0], s_rows[il][1], s_rows[il + 1][1], s_rows[il + 1][0]))
-            f.smooth = True
-            for loop, uv in zip(f.loops, [(u0, va), (u1, va), (u1, vb), (u0, vb)]):
-                loop[uv_b].uv = uv
-
-    # Draped 3D curved snow cushion hugging the upper side of the drooping bough frond
-    if snow_thick > 0.01:
-        top_grid = []
-        bot_grid = []
+    def emit_frond_strip(f_orig: Vector, f_dir: Vector, f_side: Vector, f_reach: float, f_width: float, f_droop: float, roll_ang: float = 0.0) -> None:
+        rs = f_side * math.cos(roll_ang) + Vector((0.0, 0.0, math.sin(roll_ang)))
+        grid = []
         for il in range(n_len + 1):
             t = il / n_len
-            len_env = math.sin(t * math.pi) ** 0.45 if 0 < t < 1 else 0.25
-            hw = width * 0.36 * (0.45 + 0.55 * len_env) * rng.uniform(0.92, 1.08)
-            pz = bough_z(t)
-            t_row, b_row = [], []
+            hw = f_width * 0.5 * (0.28 + 0.72 * math.sin(min(1.0, t * 1.12) * math.pi * 0.88))
+            pz = -f_droop * (0.45 if is_fir else 1.0) * math.sin(t * math.pi * 0.74) + f_droop * 0.24 * (t ** 2.6)
+            row = []
             for iw in range(n_w):
                 ft = (iw / (n_w - 1)) * 2.0 - 1.0
-                crown = (1.0 - ft * ft * 0.72) * snow_thick * (0.45 + 0.55 * len_env)
-                dip = -abs(ft) * width * 0.09
-                base_p = origin + fwd * (0.08 * reach + t * reach * 0.84) + side * (ft * hw) + Vector((0.0, 0.0, pz + dip + 0.02))
-                t_row.append(bm_snow.verts.new(base_p + Vector((0.0, 0.0, crown))))
-                b_row.append(bm_snow.verts.new(base_p - Vector((0.0, 0.0, 0.02))))
-            top_grid.append(t_row)
-            bot_grid.append(b_row)
+                dip = -abs(ft) * f_width * (0.11 if is_fir else 0.16) * (1.0 - t * 0.35)
+                row.append(bm_bough.verts.new(f_orig + f_dir * (t * f_reach) + rs * (ft * hw) + Vector((0.0, 0.0, pz + dip))))
+            grid.append(row)
         for il in range(n_len):
+            va = v0 + (v1 - v0) * (il / n_len)
+            vb = v0 + (v1 - v0) * ((il + 1) / n_len)
             for iw in range(n_w - 1):
-                ft_f = bm_snow.faces.new((top_grid[il][iw], top_grid[il][iw + 1], top_grid[il + 1][iw + 1], top_grid[il + 1][iw]))
-                ft_f.smooth = True
-                for loop, uv in zip(ft_f.loops, [(iw / 2, il / n_len), ((iw + 1) / 2, il / n_len), ((iw + 1) / 2, (il + 1) / n_len), (iw / 2, (il + 1) / n_len)]):
-                    loop[uv_s].uv = uv
-        # Stitch outer snow skirt edges cleanly so snow pads read solid from low street angles
+                ua = u0 + (u1 - u0) * (iw / (n_w - 1))
+                ub = u0 + (u1 - u0) * ((iw + 1) / (n_w - 1))
+                f = bm_bough.faces.new((grid[il][iw], grid[il][iw + 1], grid[il + 1][iw + 1], grid[il + 1][iw]))
+                f.smooth = True
+                for loop, uv in zip(f.loops, [(ua, va), (ub, va), (ub, vb), (ua, vb)]):
+                    loop[uv_b].uv = uv
+
+    # 1. Primary arching 3D frond
+    emit_frond_strip(origin, fwd, side, reach, width, droop, rng.uniform(-0.08, 0.08))
+
+    # 2. Angled lateral sub-frond wings for rich 3D volume from every camera angle
+    if add_sub_wings and reach > 0.75:
+        for sgn in (-1, 1):
+            w_yaw = yaw + sgn * rng.uniform(0.46, 0.62)
+            wf = Vector((math.cos(w_yaw), math.sin(w_yaw), 0.0))
+            ws = Vector((-math.sin(w_yaw), math.cos(w_yaw), 0.0))
+            t_attach = rng.uniform(0.24, 0.38)
+            w_orig = origin + fwd * (reach * t_attach) + Vector((0.0, 0.0, bough_z(t_attach) + 0.02))
+            emit_frond_strip(
+                w_orig,
+                wf,
+                ws,
+                reach * rng.uniform(0.56, 0.68),
+                width * rng.uniform(0.58, 0.72),
+                droop * (0.55 if is_fir else 0.78),
+                sgn * rng.uniform(0.16, 0.30),
+            )
+
+    # 3. Subtle hanging Norway Spruce under-sprig on lower/mid whorls
+    if add_hanging_sprig:
+        h_orig = origin + fwd * (reach * 0.48) + Vector((0.0, 0.0, bough_z(0.48) - 0.04))
+        h_side = side * math.cos(0.42) + Vector((0.0, 0.0, math.sin(0.42)))
+        emit_frond_strip(h_orig, fwd, h_side, reach * 0.50, width * 0.50, droop * 1.15, 0.28)
+
+    # 4. Delicate narrow spine-embedded 3D snow crest (tapers cleanly to zero BEFORE outer needle tips!)
+    if snow_thick > 0.008 and reach > 0.65:
+        t_start = 0.14
+        t_end = 0.78
+        s_grid = []
+        for il in range(n_len + 1):
+            ft_l = il / n_len
+            t = t_start + (t_end - t_start) * ft_l
+            env = math.sin(ft_l * math.pi) ** 0.75
+            # Strictly narrower than the green frond underneath (<= 0.44 * width) so needles always frame it!
+            hw = width * 0.21 * (0.28 + 0.72 * env) * rng.uniform(0.92, 1.08)
+            pz = bough_z(t)
+            row = []
+            for iw in range(3):
+                ft_w = iw - 1.0  # -1, 0, +1
+                h_z = (1.0 - abs(ft_w) * 0.92) * snow_thick * env
+                pt = origin + fwd * (t * reach) + side * (ft_w * hw) + Vector((0.0, 0.0, pz + h_z - 0.015 * abs(ft_w) + 0.012))
+                row.append(bm_snow.verts.new(pt))
+            s_grid.append(row)
         for il in range(n_len):
-            for col_i, flip in ((0, True), (n_w - 1, False)):
-                verts = (bot_grid[il][col_i], bot_grid[il + 1][col_i], top_grid[il + 1][col_i], top_grid[il][col_i])
-                if flip:
-                    verts = (verts[0], verts[3], verts[2], verts[1])
-                fs = bm_snow.faces.new(verts)
-                fs.smooth = True
-                for loop in fs.loops:
-                    loop[uv_s].uv = (0.5, il / n_len)
+            for iw in range(2):
+                f = bm_snow.faces.new((s_grid[il][iw], s_grid[il][iw + 1], s_grid[il + 1][iw + 1], s_grid[il + 1][iw]))
+                f.smooth = True
+                for loop, uv in zip(f.loops, [(iw / 2, il / n_len), ((iw + 1) / 2, il / n_len), ((iw + 1) / 2, (il + 1) / n_len), (iw / 2, (il + 1) / n_len)]):
+                    loop[uv_s].uv = uv
 
 
-def add_twig_cluster(
-    bm_twigs: bmesh.types.BMesh,
-    center: Vector,
-    w: float,
-    h: float,
-    uv_rect: tuple[float, float, float, float],
-    pendulous: bool,
-    rng: random.Random,
-) -> None:
-    """Compact 3-card 3D frosted twig cluster placed at real branch tips (no giant trunk billboards!)."""
-    base_a = rng.random() * math.pi
-    z_shift = -h * 0.34 if pendulous else h * 0.16
-    for k in range(3):
-        a = base_a + k * (math.pi / 3.0) + rng.uniform(-0.18, 0.18)
-        tilt = rng.uniform(-0.18, 0.18)
-        dx, dy = math.cos(a) * w * 0.5, math.sin(a) * w * 0.5
-        tx, ty = -math.sin(a) * tilt * h * 0.5, math.cos(a) * tilt * h * 0.5
-        cx, cy, cz = center.x, center.y, center.z + z_shift
-        add_quad(
-            bm_twigs,
-            (cx - dx - tx, cy - dy - ty, cz - h * 0.5),
-            (cx + dx - tx, cy + dy - ty, cz - h * 0.5),
-            (cx + dx + tx, cy + dy + ty, cz + h * 0.5),
-            (cx - dx + tx, cy - dy + ty, cz + h * 0.5),
-            uv_rect=uv_rect,
-        )
-
-
-def build_spruce(
+def build_conifer(
     name: str,
     height: float,
     base_radius: float,
     tiers: int,
+    is_fir: bool,
     seed: int,
     mat_bark: bpy.types.Material,
     mat_bough: bpy.types.Material,
     mat_snow: bpy.types.Material,
 ) -> None:
-    """Realistic Lithuanian Norway Spruce (Eglė) with individual arching 3D bough fronds & snow cushions."""
+    """Realistic mid-height snow-covered Lithuanian Norway Spruce (Eglė) or Silver Fir (Kėnis)."""
     rng = random.Random(seed)
     bm_tr, bm_bg, bm_sn = bmesh.new(), bmesh.new(), bmesh.new()
+    uv_bark = UV_BARK_FIR if is_fir else UV_BARK_SPRUCE
+    uv_frond = UV_FROND_FIR if is_fir else UV_FROND_SPRUCE
 
-    # Tapered slightly curved spruce trunk anchored 0.45 m underground for slope/hill safety
-    sway_x = rng.uniform(-0.14, 0.14)
-    sway_y = rng.uniform(-0.14, 0.14)
+    sway_x = rng.uniform(-0.10, 0.10)
+    sway_y = rng.uniform(-0.10, 0.10)
     trunk_pts = [
         Vector((0.0, 0.0, -0.45)),
-        Vector((0.0, 0.0, height * 0.18)),
-        Vector((sway_x * 0.5, sway_y * 0.5, height * 0.45)),
-        Vector((sway_x, sway_y, height * 0.72)),
-        Vector((sway_x * 0.6, sway_y * 0.6, height * 0.94)),
+        Vector((0.0, 0.0, height * 0.22)),
+        Vector((sway_x * 0.5, sway_y * 0.5, height * 0.50)),
+        Vector((sway_x, sway_y, height * 0.78)),
+        Vector((sway_x * 0.65, sway_y * 0.65, height * 0.96)),
     ]
-    add_curved_branch(bm_tr, None, trunk_pts, 0.24 if height > 9.5 else 0.18, 0.035, 8, UV_BARK_SPRUCE, snow_cap=False)
+    add_curved_branch(bm_tr, None, trunk_pts, 0.21 if height > 8.5 else 0.17, 0.032, 8, uv_bark, snow_cap=False)
 
-    # Irregular whorls of individual drooping 3D spruce bough fronds
+    z_start = 0.54 if is_fir else 0.50
     for t in range(tiers):
         k = t / max(1, tiers - 1)
-        z_tier = 0.62 + k * (height - 1.35)
-        tx = sway_x * (0.5 + 0.5 * math.sin(k * math.pi))
-        ty = sway_y * (0.5 + 0.5 * math.sin(k * math.pi))
-        reach_base = base_radius * ((1.0 - k * 0.86) ** 0.82) + 0.24
-        n_boughs = 7 if k < 0.35 else 6 if k < 0.70 else 5 if k < 0.90 else 4
-        yaw_off = t * 0.68 + rng.uniform(-0.18, 0.18)
+        z_tier = z_start + k * (height - z_start - 0.72)
+        tx = sway_x * (0.45 + 0.55 * math.sin(k * math.pi))
+        ty = sway_y * (0.45 + 0.55 * math.sin(k * math.pi))
+        # Natural full conical profile (no sparse edge-on gaps!)
+        taper = (1.0 - k * (0.80 if is_fir else 0.88)) ** (0.76 if is_fir else 0.86)
+        reach_base = base_radius * taper + (0.28 if is_fir else 0.22)
+        n_boughs = 8 if k < 0.35 else 7 if k < 0.70 else 6 if k < 0.88 else 4
+        yaw_off = t * 0.74 + rng.uniform(-0.16, 0.16)
         for bi in range(n_boughs):
-            yaw = yaw_off + (bi / n_boughs) * math.pi * 2.0 + rng.uniform(-0.22, 0.22)
-            reach = reach_base * rng.uniform(0.84, 1.12)
-            width = reach * rng.uniform(0.58, 0.76)
-            droop = reach * (0.34 - 0.14 * k)
-            orig = Vector((tx, ty, z_tier + rng.uniform(-0.14, 0.14)))
-            # Inner woody branch stub visible under lower whorls
-            if k < 0.55:
-                b_end = orig + Vector((math.cos(yaw) * reach * 0.48, math.sin(yaw) * reach * 0.48, -droop * 0.35))
-                add_curved_branch(bm_tr, None, [orig, b_end], 0.055 * (1 - k * 0.5), 0.02, 5, UV_BARK_SPRUCE, snow_cap=False)
+            yaw = yaw_off + (bi / n_boughs) * math.pi * 2.0 + rng.uniform(-0.20, 0.20)
+            reach = reach_base * rng.uniform(0.88, 1.12)
+            width = reach * (rng.uniform(0.82, 0.98) if is_fir else rng.uniform(0.78, 0.94))
+            droop = reach * ((0.24 if is_fir else 0.34) * (1.0 - k * 0.32))
+            orig = Vector((tx, ty, z_tier + rng.uniform(-0.10, 0.10)))
+            if k < 0.48:
+                b_end = orig + Vector((math.cos(yaw) * reach * 0.44, math.sin(yaw) * reach * 0.44, -droop * 0.28))
+                add_curved_branch(bm_tr, None, [orig, b_end], 0.048 * (1 - k * 0.45), 0.018, 5, uv_bark, snow_cap=False)
+            # Subtle 3D snow crest on alternating boughs/tiers (atlas carries lush snowy fronds!)
+            s_thick = (0.068 if is_fir else 0.058) * (1.0 - k * 0.38) if (t % 2 == 0 or bi % 2 == 0) else 0.0
             add_conifer_bough(
                 bm_bg,
                 bm_sn,
@@ -354,220 +331,22 @@ def build_spruce(
                 reach,
                 width,
                 droop,
-                UV_FROND_SPRUCE,
-                snow_thick=(0.15 if t % 2 == 0 else 0.11) * (1.0 - k * 0.45),
+                uv_frond,
+                snow_thick=s_thick,
                 rng=rng,
-                add_under_sprig=(k < 0.82),
+                is_fir=is_fir,
+                add_sub_wings=(k < 0.88),
+                add_hanging_sprig=(not is_fir and 0.08 < k < 0.68 and bi % 2 == 0),
             )
 
-    # Narrow snowy leader spire tuft at crown apex
-    add_conifer_bough(bm_bg, bm_sn, Vector((sway_x * 0.6, sway_y * 0.6, height - 0.95)), 0.0, 0.65, 0.46, -0.45, UV_FROND_SPRUCE, 0.09, rng, True)
-    add_conifer_bough(bm_bg, bm_sn, Vector((sway_x * 0.6, sway_y * 0.6, height - 0.95)), 2.1, 0.65, 0.46, -0.45, UV_FROND_SPRUCE, 0.09, rng, True)
-    add_conifer_bough(bm_bg, bm_sn, Vector((sway_x * 0.6, sway_y * 0.6, height - 0.95)), 4.2, 0.65, 0.46, -0.45, UV_FROND_SPRUCE, 0.09, rng, True)
+    # Crown apex leader tuft
+    top_pos = Vector((sway_x * 0.65, sway_y * 0.65, height - 0.82))
+    for i in range(4 if is_fir else 3):
+        yaw = i * (math.pi * 2.0 / (4 if is_fir else 3))
+        add_conifer_bough(bm_bg, bm_sn, top_pos, yaw, 0.72 if is_fir else 0.56, 0.54 if is_fir else 0.42, -0.34 if is_fir else -0.44, uv_frond, 0.036, rng, is_fir, False, False)
 
     finalize_mesh(f"{name}_Trunk", bm_tr, [mat_bark])
     finalize_mesh(f"{name}_Boughs", bm_bg, [mat_bough])
-    finalize_mesh(f"{name}_Snow", bm_sn, [mat_snow])
-
-
-def build_scots_pine(
-    name: str,
-    height: float,
-    seed: int,
-    mat_bark: bpy.types.Material,
-    mat_bough: bpy.types.Material,
-    mat_snow: bpy.types.Material,
-) -> None:
-    """Iconic Lithuanian Scots Pine (Pušis): bare fissured dark lower trunk transitioning to flaky
-    warm cinnamon-orange upper bark, gnarly spreading upper boughs, blue-green needle tufts & snow."""
-    rng = random.Random(seed)
-    bm_tr, bm_bg, bm_sn = bmesh.new(), bmesh.new(), bmesh.new()
-
-    lean_x = rng.uniform(-0.35, 0.35)
-    lean_y = rng.uniform(-0.35, 0.35)
-    trunk_pts = [
-        Vector((0.0, 0.0, -0.45)),
-        Vector((lean_x * 0.15, lean_y * 0.12, height * 0.22)),
-        Vector((lean_x * 0.55, lean_y * 0.38, height * 0.48)),
-        Vector((lean_x * 0.85, lean_y * 0.72, height * 0.72)),
-        Vector((lean_x * 1.05, lean_y * 0.95, height * 0.90)),
-    ]
-    add_curved_branch(bm_tr, None, trunk_pts, 0.28, 0.085, 8, UV_BARK_PINE, snow_cap=False)
-
-    # A couple of weathered bare lower stub branches along the bare middle trunk
-    for sh, sa in ((0.38, 0.8), (0.47, 3.6), (0.54, 5.1)):
-        base = trunk_pts[1].lerp(trunk_pts[3], (sh - 0.22) / 0.50)
-        end = base + Vector((math.cos(sa) * 1.15, math.sin(sa) * 1.15, rng.uniform(-0.18, 0.18)))
-        add_curved_branch(bm_tr, bm_sn, [base, (base + end) * 0.5 + Vector((0, 0, 0.10)), end], 0.06, 0.022, 5, UV_BARK_PINE, snow_cap=True, snow_scale=0.65, v_range=(0.55, 0.95))
-
-    # Asymmetric picturesque high crown (z = 0.58..1.0 * height)
-    n_limbs = 9
-    for i in range(n_limbs):
-        k = i / (n_limbs - 1)
-        z_t = 0.58 + k * 0.32
-        base = trunk_pts[2].lerp(trunk_pts[4], (z_t - 0.48) / 0.42)
-        ang = i * 2.39996 + rng.uniform(-0.32, 0.32)
-        spread = (2.85 - k * 1.15) * rng.uniform(0.84, 1.18)
-        rise = rng.uniform(0.45, 1.25) + k * 0.65
-        mid = base + Vector((math.cos(ang) * spread * 0.54, math.sin(ang) * spread * 0.54, rise * 0.36 + rng.uniform(-0.15, 0.22)))
-        end = base + Vector((math.cos(ang) * spread, math.sin(ang) * spread, rise))
-        add_curved_branch(bm_tr, bm_sn, [base, mid, end], 0.11 * (1 - k * 0.35), 0.04, 6, UV_BARK_PINE, snow_cap=True, snow_scale=0.72, v_range=(0.58, 0.98))
-
-        # Clusters of arching pine needle bough pads with heavy sculpted snow cushions at limb ends
-        for j in range(3):
-            pa = ang + (j - 1) * 0.58 + rng.uniform(-0.18, 0.18)
-            p_orig = mid.lerp(end, 0.55 + j * 0.22)
-            p_reach = rng.uniform(1.35, 1.95) * (1.0 - k * 0.22)
-            add_conifer_bough(bm_bg, bm_sn, p_orig, pa, p_reach, p_reach * 0.92, p_reach * 0.12, UV_FROND_PINE, 0.14, rng, True)
-            # Side needle pad fork
-            if j == 1:
-                fork_end = mid + Vector((math.cos(pa + 0.65) * 1.05, math.sin(pa + 0.65) * 1.05, 0.28))
-                add_curved_branch(bm_tr, bm_sn, [mid, fork_end], 0.055, 0.025, 5, UV_BARK_PINE, snow_cap=True, v_range=(0.62, 0.98))
-                add_conifer_bough(bm_bg, bm_sn, fork_end, pa + 0.65, 1.25, 1.15, 0.10, UV_FROND_PINE, 0.13, rng, True)
-
-    # Rounded umbrella crown cap pads
-    top = trunk_pts[-1]
-    for bi in range(4):
-        yaw = bi * (math.pi * 0.5) + rng.uniform(-0.25, 0.25)
-        add_conifer_bough(bm_bg, bm_sn, top + Vector((0, 0, 0.15)), yaw, 1.75, 1.55, 0.12, UV_FROND_PINE, 0.16, rng, True)
-
-    finalize_mesh(f"{name}_Trunk", bm_tr, [mat_bark])
-    finalize_mesh(f"{name}_Boughs", bm_bg, [mat_bough])
-    finalize_mesh(f"{name}_Snow", bm_sn, [mat_snow])
-
-
-def build_birch_tree(
-    name: str,
-    height: float,
-    seed: int,
-    mat_bark: bpy.types.Material,
-    mat_twigs: bpy.types.Material,
-    mat_snow: bpy.types.Material,
-) -> None:
-    """Lithuanian Silver Birch (Beržas): graceful white-barked trunk with black fissured base,
-    curved ascending 3D branches, snow ribbons & compact pendulous frosted twig/catkin tip clusters."""
-    rng = random.Random(seed)
-    bm_tr, bm_tw, bm_sn = bmesh.new(), bmesh.new(), bmesh.new()
-
-    sx = rng.uniform(-0.24, 0.24)
-    sy = rng.uniform(-0.24, 0.24)
-    trunk_pts = [
-        Vector((0.0, 0.0, -0.45)),
-        Vector((sx * 0.25, sy * 0.15, height * 0.22)),
-        Vector((sx * 0.72, sy * 0.55, height * 0.48)),
-        Vector((sx * 0.95, sy * 0.85, height * 0.72)),
-        Vector((sx * 1.15, sy * 1.05, height * 0.92)),
-    ]
-    add_curved_branch(bm_tr, None, trunk_pts, 0.18, 0.04, 8, UV_BARK_BIRCH, snow_cap=False)
-
-    # Secondary upper fork leader for authentic graceful Silver Birch silhouette
-    fork_base = trunk_pts[2].lerp(trunk_pts[3], 0.35)
-    f_ang = rng.random() * math.pi * 2.0
-    fork_pts = [
-        fork_base,
-        fork_base + Vector((math.cos(f_ang) * 0.65, math.sin(f_ang) * 0.65, height * 0.14)),
-        fork_base + Vector((math.cos(f_ang) * 1.15, math.sin(f_ang) * 1.15, height * 0.29)),
-    ]
-    add_curved_branch(bm_tr, bm_sn, fork_pts, 0.09, 0.032, 6, UV_BARK_BIRCH, snow_cap=True, snow_scale=0.68, v_range=(0.35, 0.98))
-    add_twig_cluster(bm_tw, fork_pts[-1], 2.1, 2.2, UV_TWIGS_BIRCH, pendulous=True, rng=rng)
-
-    # 11 curved ascending primary limbs -> weeping secondary shoots & pendulous twig clusters
-    n_main = 11
-    for i in range(n_main):
-        k = i / (n_main - 1)
-        t_h = 0.36 + k * 0.50
-        seg = min(3, int(t_h * 4))
-        lt = (t_h * 4) - seg
-        base = trunk_pts[seg].lerp(trunk_pts[seg + 1], lt)
-        ang = i * 2.39996 + rng.uniform(-0.24, 0.24)
-        spread = height * (0.28 * (1.0 - k * 0.52)) * rng.uniform(0.84, 1.16)
-        rise = height * rng.uniform(0.14, 0.24) * (1.0 - k * 0.2)
-        mid = base + Vector((math.cos(ang) * spread * 0.55, math.sin(ang) * spread * 0.55, rise * 0.68))
-        # Subtle graceful downward arch at limb tip
-        end = base + Vector((math.cos(ang) * spread, math.sin(ang) * spread, rise * 0.85))
-        add_curved_branch(bm_tr, bm_sn, [base, mid, end], 0.068 * (1 - k * 0.42), 0.022, 6, UV_BARK_BIRCH, snow_cap=True, snow_scale=0.72, v_range=(0.35, 0.98))
-        add_twig_cluster(bm_tw, end, rng.uniform(1.85, 2.45), rng.uniform(2.0, 2.65), UV_TWIGS_BIRCH, pendulous=True, rng=rng)
-
-        # Two secondary forks per lower/mid primary limb
-        for sgn in (-1, 1):
-            if k > 0.78 and sgn > 0:
-                continue
-            sa = ang + sgn * rng.uniform(0.42, 0.78)
-            slen = spread * rng.uniform(0.48, 0.66)
-            sub_mid = mid + Vector((math.cos(sa) * slen * 0.55, math.sin(sa) * slen * 0.55, rise * 0.25))
-            sub_end = mid + Vector((math.cos(sa) * slen, math.sin(sa) * slen, rise * 0.10))
-            add_curved_branch(bm_tr, bm_sn, [mid, sub_mid, sub_end], 0.036, 0.015, 5, UV_BARK_BIRCH, snow_cap=True, snow_scale=0.68, v_range=(0.45, 0.98))
-            add_twig_cluster(bm_tw, sub_end, rng.uniform(1.65, 2.15), rng.uniform(1.85, 2.35), UV_TWIGS_BIRCH, pendulous=True, rng=rng)
-
-    add_twig_cluster(bm_tw, trunk_pts[-1], 1.9, 2.2, UV_TWIGS_BIRCH, pendulous=True, rng=rng)
-
-    finalize_mesh(f"{name}_Trunk", bm_tr, [mat_bark])
-    finalize_mesh(f"{name}_Canopy", bm_tw, [mat_twigs])
-    finalize_mesh(f"{name}_Snow", bm_sn, [mat_snow])
-
-
-def build_deciduous_tree(
-    name: str,
-    height: float,
-    broad_maple: bool,
-    seed: int,
-    mat_bark: bpy.types.Material,
-    mat_twigs: bpy.types.Material,
-    mat_snow: bpy.types.Material,
-) -> None:
-    """Realistic Lithuanian Small-leaved Linden (Liepa) or Norway Maple (Klevas) with thick buttressed
-    furrowed trunk, 3-order curved 3D branches, snow ribbons/crotches & frosted tip clusters."""
-    rng = random.Random(seed)
-    bm_tr, bm_tw, bm_sn = bmesh.new(), bmesh.new(), bmesh.new()
-
-    fork_z = height * (0.28 if broad_maple else 0.32)
-    r_base = 0.27 if broad_maple else 0.28
-    trunk_pts = [
-        Vector((0.0, 0.0, -0.45)),
-        Vector((rng.uniform(-0.08, 0.08), rng.uniform(-0.08, 0.08), fork_z * 0.45)),
-        Vector((rng.uniform(-0.14, 0.14), rng.uniform(-0.14, 0.14), fork_z)),
-    ]
-    add_curved_branch(bm_tr, None, trunk_pts, r_base, r_base * 0.68, 8, UV_BARK_DECID, snow_cap=False)
-
-    # Crotch snow cushion nestled inside the main trunk fork
-    fork_top = trunk_pts[-1]
-    add_snow_pillow(bm_sn, fork_top.x, fork_top.y, fork_top.z + 0.05, 0.46, 0.46, 0.16, 0, nx=3, ny=3, seed=seed + 5)
-
-    n_boughs = 7 if broad_maple else 6
-    for i in range(n_boughs):
-        ang = (i / n_boughs) * math.pi * 2.0 + rng.uniform(-0.28, 0.28)
-        elev = rng.uniform(0.38, 0.68) if broad_maple else rng.uniform(0.56, 0.94)
-        b_len = height * (rng.uniform(0.42, 0.56) if broad_maple else rng.uniform(0.44, 0.58))
-        p0 = fork_top - Vector((0, 0, rng.uniform(0.0, 0.45)))
-        p1 = p0 + Vector((math.cos(ang) * b_len * 0.46, math.sin(ang) * b_len * 0.46, b_len * elev * 0.48))
-        p2 = p0 + Vector((math.cos(ang + rng.uniform(-0.16, 0.16)) * b_len, math.sin(ang + rng.uniform(-0.16, 0.16)) * b_len, b_len * elev * 0.88))
-        add_curved_branch(bm_tr, bm_sn, [p0, p1, p2], r_base * 0.42, 0.068, 6, UV_BARK_DECID, snow_cap=True, snow_scale=0.80)
-
-        # Secondary limbs fanning outward and upward
-        for j, sgn in enumerate((-1, 0, 1)):
-            sa = ang + sgn * rng.uniform(0.44, 0.82)
-            s_origin = p1.lerp(p2, 0.35 + j * 0.30)
-            s_len = b_len * rng.uniform(0.48, 0.68)
-            s_elev = rng.uniform(0.30, 0.68) if sgn != 0 else rng.uniform(0.52, 0.86)
-            s_mid = s_origin + Vector((math.cos(sa) * s_len * 0.52, math.sin(sa) * s_len * 0.52, s_len * s_elev * 0.56))
-            s_end = s_origin + Vector((math.cos(sa) * s_len, math.sin(sa) * s_len, s_len * s_elev))
-            add_curved_branch(bm_tr, bm_sn, [s_origin, s_mid, s_end], 0.072, 0.025, 5, UV_BARK_DECID, snow_cap=True, snow_scale=0.75)
-            add_twig_cluster(bm_tw, s_end, rng.uniform(2.0, 2.6), rng.uniform(1.85, 2.35), UV_TWIGS_DECID, pendulous=False, rng=rng)
-
-            # Tertiary twigs on side limbs for airy dome fullness
-            if sgn != 0:
-                ta = sa + sgn * rng.uniform(0.38, 0.68)
-                t_end = s_mid + Vector((math.cos(ta) * s_len * 0.56, math.sin(ta) * s_len * 0.56, s_len * 0.32))
-                add_curved_branch(bm_tr, bm_sn, [s_mid, t_end], 0.036, 0.016, 4, UV_BARK_DECID, snow_cap=True, snow_scale=0.68)
-                add_twig_cluster(bm_tw, t_end, rng.uniform(1.75, 2.25), rng.uniform(1.65, 2.15), UV_TWIGS_DECID, pendulous=False, rng=rng)
-
-    # Central leader limb rising into upper crown
-    l_end = fork_top + Vector((rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4), height * (0.64 if broad_maple else 0.68)))
-    add_curved_branch(bm_tr, bm_sn, [fork_top, fork_top.lerp(l_end, 0.5) + Vector((0.18, -0.14, 0)), l_end], r_base * 0.38, 0.04, 6, UV_BARK_DECID, snow_cap=True)
-    add_twig_cluster(bm_tw, l_end, 2.4, 2.2, UV_TWIGS_DECID, pendulous=False, rng=rng)
-
-    finalize_mesh(f"{name}_Trunk", bm_tr, [mat_bark])
-    finalize_mesh(f"{name}_Canopy", bm_tw, [mat_twigs])
     finalize_mesh(f"{name}_Snow", bm_sn, [mat_snow])
 
 
@@ -590,10 +369,10 @@ def build_bushes_and_snowbanks(
     finalize_mesh("SnowBush_Twigs", bm_tw, [mat_twigs])
     finalize_mesh("SnowBush_Snow", bm_sn, [mat_snow])
 
-    # 2. SnowHedge: trimmed courtyard hedge heavily covered in sculpted snow (uses top spruce-needle half)
+    # 2. SnowHedge: trimmed courtyard hedge heavily covered in sculpted snow (spruce left half)
     bm_hb = bmesh.new()
     bm_hs = bmesh.new()
-    add_box(bm_hb, 0.0, 0.0, 0.42, 1.05, 3.2, 0.84, uv_rect=(0.15, 0.56, 0.85, 0.94))
+    add_box(bm_hb, 0.0, 0.0, 0.42, 1.05, 3.2, 0.84, uv_rect=(0.06, 0.12, 0.44, 0.88))
     add_snow_pillow(bm_hs, 0.0, 0.0, 0.78, 1.24, 3.36, 0.34, 0, nx=4, ny=7, seed=73)
     add_snow_pillow(bm_hs, 0.0, 0.0, 0.0, 1.58, 3.65, 0.24, 0, nx=4, ny=6, seed=74)
     finalize_mesh("SnowHedge_Body", bm_hb, [mat_bough])
@@ -624,11 +403,12 @@ def build_foliage_glb() -> None:
     mat_bough = make_pbr_material(
         "SpruceMat",
         albedo="spruce_bough_rgba.png",
+        rough="spruce_bough_rough.png",
         normal="spruce_bough_normal.png",
-        roughness_val=0.86,
+        roughness_val=1.0,
         normal_strength=1.25,
         alpha_mode="CLIP",
-        alpha_clip=0.36,
+        alpha_clip=0.34,
         double_sided=True,
     )
     mat_twigs = make_pbr_material(
@@ -643,12 +423,11 @@ def build_foliage_glb() -> None:
     )
     mat_snow = make_snow_material("FoliageSnow")
 
-    build_spruce("SpruceTall", height=11.4, base_radius=2.65, tiers=14, seed=101, mat_bark=mat_bark, mat_bough=mat_bough, mat_snow=mat_snow)
-    build_spruce("SpruceMed", height=7.8, base_radius=2.15, tiers=10, seed=102, mat_bark=mat_bark, mat_bough=mat_bough, mat_snow=mat_snow)
-    build_scots_pine("PineTall", height=12.6, seed=105, mat_bark=mat_bark, mat_bough=mat_bough, mat_snow=mat_snow)
-    build_birch_tree("BirchTree", height=10.4, seed=103, mat_bark=mat_bark, mat_twigs=mat_twigs, mat_snow=mat_snow)
-    build_deciduous_tree("DeciduousTree", height=10.6, broad_maple=False, seed=104, mat_bark=mat_bark, mat_twigs=mat_twigs, mat_snow=mat_snow)
-    build_deciduous_tree("MapleTree", height=9.8, broad_maple=True, seed=106, mat_bark=mat_bark, mat_twigs=mat_twigs, mat_snow=mat_snow)
+    # Balanced mid-height (~7.8..9.2 m) realistic lush Lithuanian spruces & silver firs ONLY
+    build_conifer("SpruceA", height=9.2, base_radius=2.55, tiers=16, is_fir=False, seed=301, mat_bark=mat_bark, mat_bough=mat_bough, mat_snow=mat_snow)
+    build_conifer("SpruceB", height=8.2, base_radius=2.35, tiers=14, is_fir=False, seed=302, mat_bark=mat_bark, mat_bough=mat_bough, mat_snow=mat_snow)
+    build_conifer("FirA", height=8.8, base_radius=2.45, tiers=16, is_fir=True, seed=303, mat_bark=mat_bark, mat_bough=mat_bough, mat_snow=mat_snow)
+    build_conifer("FirB", height=7.8, base_radius=2.20, tiers=14, is_fir=True, seed=304, mat_bark=mat_bark, mat_bough=mat_bough, mat_snow=mat_snow)
     build_bushes_and_snowbanks(mat_twigs, mat_bough, mat_snow)
     export_glb("foliage.glb")
 

@@ -29,8 +29,9 @@ const terms: Record<string, string[]> = {
   warning: ['Whiteout soon · find shelter', 'Artėja pūga · raskite pastogę'],
   poles: ['Align a collector', 'Sulygiuoti ūsą'],
   open: ['Open doors', 'Atverti duris'],
+  closed: ['Doors closed', 'Durys uždarytos'],
   enter: ['Board 1615', 'Įlipti į 1615'],
-  exit: ['Open / leave', 'Atverti / išlipti'],
+  exit: ['Leave 1615', 'Išlipti iš 1615'],
   drive: ['Take the wheel', 'Sėsti prie vairo'],
   stand: ['Stand up', 'Atsistoti'],
   sit: ['Sit', 'Atsisėsti'],
@@ -106,9 +107,11 @@ export function objective(g: Game, p: Player) {
       'Paimkite rinkinį · 3 krepšiai ir 1 žmogus [M]',
     )
   if (k === 'power')
-    return p.inside
-      ? tr('Front cab · switch on line power [P]', 'Priekyje įjunkite tinklą [P]')
-      : tr('Board at the front door [E]', 'Įlipkite pro priekines duris [E]')
+    return driving(g, p)
+      ? tr('Driver cab · switch on line power [P]', 'Kabinoje įjunkite tinklą [P]')
+      : p.inside
+        ? tr('Take the wheel [E] · switch on line power [P]', 'Sėskite prie vairo [E] · įjunkite tinklą [P]')
+        : tr('Board at the front door [E]', 'Įlipkite pro priekines duris [E]')
   if (k === 'poles')
     return p.inside
       ? driving(g, p)
@@ -136,7 +139,7 @@ export function objective(g: Game, p: Player) {
     if (distance < 68 && distance > 0 && b.v > 6)
       return tr('Brake [S] · stop in ', 'Stabdykite [S] · už ') + Math.round(distance) + ' m'
     if (Math.abs(distance) < 29 && Math.abs(b.v) < 0.1)
-      return tr('Stand [E] · open [O] · leave [Q]', 'Atsistoti [E] · durys [O] · išlipti [Q]')
+      return tr('Open doors [O] · stand [E] · leave [Q]', 'Atverkite duris [O] · atsistokite [E] · išlipkite [Q]')
     if (b.frost > 0.45 && !b.glass)
       return tr('Windscreen iced over · heat it [J]', 'Stiklas apšalo · įjunkite jo šildymą [J]')
     if (b.snow > 0.45 && !b.wipers)

@@ -343,10 +343,16 @@ function panelBuilding(
     fine.asset(assets, 'SnowHedge', hedgePt.x, 0, hedgePt.z, faceYaw)
   }
 
-  // Sculpted 3D snowdrifts piled at building gable corners
+  // Sculpted 3D snowdrifts piled at building gable corners + natural evergreen grove behind rear corners
   for (const sy of [-1, 1]) {
     const cornerPt = world(frame, -hw - 1.1, sy * (len * 0.5 + 0.6))
     fine.asset(assets, 'SnowbankCorner', cornerPt.x, 0, cornerPt.z, faceYaw + sy * 0.4, 1.0, 0.9, 1.0)
+    const grovePt = world(frame, hw + 3.8, sy * (len * 0.44))
+    const groveKey = (['SpruceA', 'FirA', 'SpruceB', 'FirB'] as const)[
+      Math.floor(Math.abs(o.z * 0.27 + (sy > 0 ? 1 : 3))) % 4
+    ]
+    const gs = 0.9 + ((Math.abs(o.x * 0.13 + o.z * 0.07) % 1) * 0.18)
+    fine.asset(assets, groveKey, grovePt.x, 0, grovePt.z, o.roll * Math.PI * 2 + sy * 1.1, gs, gs, gs)
   }
 
   // Reserve the stop footprint even when the adjacent panel block is in
@@ -660,7 +666,8 @@ function details(B: Batch, assets: WorldAssets, s: number, b: number) {
         B.add(flat, spill, 0xffbc68, xx, 0.065, bz, 8.85, 1, 4.78)
         glow(B.group, xx, 3.27, bz, 4.81, 0xff9f58, 0.93)
         if (Math.abs(k) <= 4) {
-          const riverTree = k % 3 === 0 ? 'PineTall' : k % 3 === 1 || k % 3 === -2 ? 'BirchTree' : 'DeciduousTree'
+          const riverTree = (['SpruceA', 'FirA', 'SpruceB', 'FirB'] as const)[Math.abs(k) % 4]
+          const rs = 0.86 + (Math.abs(k * 0.37) % 1) * 0.18
           B.asset(
             assets,
             riverTree,
@@ -668,9 +675,9 @@ function details(B: Batch, assets: WorldAssets, s: number, b: number) {
             0,
             bz + (s === river[0] ? 2 : -2),
             k * 0.54,
-            0.78,
-            0.78,
-            0.78,
+            rs,
+            rs,
+            rs,
           )
         }
       }
@@ -1552,22 +1559,14 @@ function chunk(j: number, b: number, assets: WorldAssets) {
     } else if (o.kind === 'column') {
       column(prop)
     } else if (o.kind === 'tree') {
-      const scale = 0.84 + o.roll * 0.34
-      const scaleY = scale * (0.94 + ((o.roll * 17.3) % 1) * 0.14)
-      const lean = (((o.roll * 31.7) % 1) - 0.5) * 0.05
-      const key =
-        o.style === 'spruce'
-          ? o.roll < 0.42
-            ? 'SpruceTall'
-            : o.roll < 0.70
-              ? 'SpruceMed'
-              : 'PineTall'
-          : o.style === 'birch'
-            ? 'BirchTree'
-            : o.roll < 0.54
-              ? 'DeciduousTree'
-              : 'MapleTree'
-      fine.asset(assets, key, o.x, 0, o.z, o.roll * Math.PI * 2, scale, scaleY, scale, 0xffffff, lean)
+      const conifers = ['SpruceA', 'SpruceB', 'FirA', 'FirB'] as const
+      const pick = Math.floor((o.roll * 97 + Math.abs(o.z) * 0.13) % conifers.length)
+      const key = conifers[pick]
+      // Balanced natural mid-height scaling (~7.0–10.1 m — never stunted, never towering)
+      const scaleXZ = 0.88 + o.roll * 0.24
+      const scaleY = 0.88 + ((o.roll * 13.7) % 1) * 0.22
+      const lean = (((o.roll * 31.7) % 1) - 0.5) * 0.045
+      fine.asset(assets, key, o.x, 0, o.z, o.roll * Math.PI * 2, scaleXZ, scaleY, scaleXZ, 0xffffff, lean)
     } else if (o.kind === 'car') {
       const idxModel = Math.floor(o.roll * 6) % carNames.length
       const cname = carNames[idxModel]
@@ -1737,11 +1736,11 @@ function chunk(j: number, b: number, assets: WorldAssets) {
           [21.5, -15.5, -0.4, 'SnowHedge', 1.05],
           [-12.5, 7.5, 0.8, 'SnowDriftMound', 1.15],
           [16.5, 6.5, 2.1, 'SnowDriftMound', 1.1],
-          // Background Lithuanian snow-covered pines, spruces & birches framing the depot exit vista
-          [-24.0, -21.0, 0.4, 'PineTall', 0.96],
-          [26.0, -20.5, 1.9, 'PineTall', 1.02],
-          [-27.5, -29.5, 2.4, 'SpruceTall', 0.94],
-          [28.0, -31.0, 0.8, 'BirchTree', 0.98],
+          // Natural snow-covered Lithuanian spruces & silver firs framing the depot exit edges
+          [-21.5, -16.5, 0.4, 'SpruceA', 0.94],
+          [23.0, -15.5, 1.9, 'FirA', 0.98],
+          [-25.5, -29.5, 2.4, 'FirB', 0.96],
+          [26.5, -28.0, 0.8, 'SpruceB', 0.98],
         ] as const) {
           fine.asset(assets, key, sx, 0, sz, rot, sc, sc, sc)
         }

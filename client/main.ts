@@ -6,7 +6,7 @@ import { Playing } from './play.ts'
 import { UI, by } from './ui.ts'
 import { pref, save, tr } from './text.ts'
 import { clamp } from '../shared/route.ts'
-import { driving } from '../shared/game.ts'
+import { context, driving } from '../shared/game.ts'
 import type { Input } from '../shared/vehicle.ts'
 
 async function boot() {
@@ -55,9 +55,27 @@ async function boot() {
     KeyQ: 'exit',
     KeyG: 'ping',
   }
+  const driverOnly = new Set(['power', 'lights', 'doors', 'heat', 'wipers', 'horn', 'cabin', 'glass'])
   function press(k: string) {
     if (k === 'KeyE') ui.interact()
-    if (actions[k]) net.act(actions[k])
+    const act = actions[k]
+    if (act) {
+      const g = net.current,
+        p = g?.players[net.id]
+      if (driverOnly.has(act) && g && p && !driving(g, p)) {
+        if (p.inside || (act === 'doors' && ['closed', 'enter', 'open'].includes(context(g, p))))
+          ui.notify(
+            tr(
+              'Only the driver can use trolleybus controls',
+              'Troleibuso mygtukus valdo tik vairuotojas',
+            ),
+          )
+      } else if (act === 'exit' && g && p && p.inside && !driving(g, p) && !g.bus.doors) {
+        ui.notify(tr('Doors closed · driver must open [O]', 'Durys uždarytos · vairuotojas turi atverti [O]'))
+      } else {
+        net.act(act)
+      }
+    }
     if (k === 'KeyV' && net.current?.players[net.id].inside) game.external = !game.external
     if (k === 'KeyI' || k === 'Tab') ui.show('inventory')
     if (k === 'KeyM') ui.show('map')
