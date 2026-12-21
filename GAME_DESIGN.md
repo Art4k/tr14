@@ -1,5 +1,9 @@
 # Paskutinis Reisas · Night mail
 
+The [Baltupiai shift](README.md#first-departure-in-baltupiai) starts at 23:17. It keeps the survival, collection and rescue rules below and uses the [surveyed street network](geodata/README.md). Marked platforms take the place of accessible indoor rooms. The routes split on Ateities. The other route described below is available through `?classic`.
+
+## Classic shift
+
 At 03:17 a snowstorm has cut off six neighbourhood collections. There is one trolleybus and room for up to four depot workers. The last convoy leaves Saulėtekis at 03:41. Retrieve three mailbags and bring at least one stranded resident. A single player can do every job. All connected players share deliveries, passengers, the state of 1615 and the clock.
 
 ## Planning a run

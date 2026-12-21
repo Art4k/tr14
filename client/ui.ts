@@ -10,9 +10,11 @@ import {
 } from '../shared/expedition.ts'
 import { maxLevel, price, rank, shopOpen, upgradeKeys, type UpgradeKey } from '../shared/career.ts'
 import { pack, usable } from './pack.ts'
+import { baltAtlas, drawBaltMap } from './baltMap.ts'
+import { placeName, coord } from '../shared/expedition.ts'
 import { atlas } from './atlas.ts'
 import './expedition.css'
-import { pref, save, tr, term, esc, objective } from './text.ts'
+import { districtMode, pref, save, tr, term, esc, objective } from './text.ts'
 import { Link, Voice } from './net.ts'
 import { icon, named } from './icons.ts'
 import { Sound } from './audio.ts'
@@ -146,10 +148,7 @@ function standing(g: Game) {
     r = rank(c.earned)
   return (
     row(tr('Night', 'Naktis'), '<b class="accent">' + c.night + '</b>') +
-    row(
-      tr('Rank', 'Rangas'),
-      tr(rankNames[r][0], rankNames[r][1]),
-    ) +
+    row(tr('Rank', 'Rangas'), tr(rankNames[r][0], rankNames[r][1])) +
     row(tr('Tickets', 'Talonai'), '<b class="accent">' + c.cash + '</b>')
   )
 }
@@ -374,7 +373,12 @@ export class UI {
       this.notify(tr('Bring a fuse from the locker', 'Paimkite saugiklį iš spintelės'))
     if (k === 'repair' && !(p.inv.includes('tools') && p.inv.includes('parts')))
       this.notify(tr('Bring tools and parts from the locker', 'Paimkite įrankius ir dalis'))
-    if (k === 'rescue' && Math.abs(g.bus.z + sites[nearby(g, p)].s) >= 70)
+    if (
+      k === 'rescue' &&
+      (g.bus.district
+        ? dist(g.bus, coord(nearby(g, p), g.bus.branch, true))
+        : Math.abs(g.bus.z + sites[nearby(g, p)].s)) >= 70
+    )
       this.notify(tr('Bring 1615 closer', 'Privažiuokite arčiau'))
     if (k === 'evacuate')
       this.notify(
@@ -419,6 +423,7 @@ export class UI {
             : {
                 type: mode === 'join' ? 'join' : 'create',
                 solo: op === 'solo',
+                district: districtMode(),
                 career: mode === 'join' ? undefined : careerKey(),
                 name: pref.name || 'Vairuotojas',
                 code,
@@ -524,7 +529,9 @@ export class UI {
       hud.className = ''
       const resume = !!(sessionStorage.rejoin || localStorage.lastRoom)
       panel.innerHTML =
-        '<main class="layer"><div class="mast"><b>2</b> VILNIUS &nbsp; / &nbsp; 03:17 <span>−28°C</span></div><div class="lang micro">' +
+        '<main class="layer"><div class="mast"><b>2</b> VILNIUS &nbsp; / &nbsp; ' +
+        (districtMode() ? '23:17' : '03:17') +
+        ' <span>−28°C</span></div><div class="lang micro">' +
         button('en', 'EN', false, pref.lt ? '' : 'active') +
         '<span></span>' +
         button('lt', 'LT', false, pref.lt ? 'active' : '') +
@@ -539,8 +546,10 @@ export class UI {
         button('credits', tr('Credits', 'Kūrėjai')) +
         '</nav>' +
         (this.error ? '<div class="error">' + esc(this.error) + '</div>' : '') +
-        '<div class="footer"><span class="dim">ANTAKALNIS <i></i> ' +
-        tr('DEPOT 01', 'PARKAS 01') +
+        '<div class="footer"><span class="dim">' +
+        (districtMode()
+          ? 'BALTUPIAI <i></i> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>'
+          : 'ANTAKALNIS <i></i> ' + tr('DEPOT 01', 'PARKAS 01')) +
         '</span><span>' +
         button(
           'inspect',
@@ -633,6 +642,12 @@ export class UI {
               .join('') +
             '</select>',
         ) +
+        row(
+          tr('Baltupiai · new games', 'Baltupiai · nauji žaidimai'),
+          check('baltupiai', pref.baltupiai),
+        ) +
+        row(tr('View distance', 'Matomumas'), range('range', pref.range, 0.75, 1.3, 0.05)) +
+        row(tr('Snowfall', 'Snygis'), range('weather', pref.weather, 0, 1.5, 0.05)) +
         row(tr('Resolution', 'Raiška'), range('scale', pref.scale, 0.42, 1.4, 0.02)) +
         row(tr('Adaptive scale', 'Dinaminė raiška'), check('dynamic', pref.dynamic)) +
         row(tr('Field of view', 'Matymo kampas'), range('fov', pref.fov, 56, 105, 1)) +
@@ -648,10 +663,12 @@ export class UI {
         title(tr('Credits', 'Kūrėjai')) +
         '<h3>Škoda 14Tr13/6 · BNA 615</h3><p>' +
         tr(
-          'Original Blender model, city, lettering and synthesized audio created for this game. The winter route is a fictional composite of Vilnius districts.',
-          'Šiam žaidimui sukurti modeliai, miestas ir garsai. Žiemos maršrutas jungia Vilniaus rajonus išgalvota tvarka.',
+          'Baltupiai uses mapped streets and terrain. The shift, auxiliary drive, survivors and mail assignments are fiction. Turn off Baltupiai in Settings to play the original composite route.',
+          'Baltupių gatvės ir reljefas atkurti pagal žemėlapius. Pamaina, papildoma pavara, žmonės ir pašto užduotys išgalvoti. Išjungę Baltupius nustatymuose žaisite pradiniu maršrutu.',
         ) +
-        '</p><p>Three.js · Blender · Web Audio · ws<br>Oswald · Barlow Condensed · IBM Plex Mono</p>' +
+        '</p><p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · ODbL</a> / Geofabrik<br>© SSVA, Lithuania · NŽT GDR50LT · ' +
+        tr('modified', 'pakeista') +
+        ' · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></p><p>Three.js · Blender · Web Audio · ws<br>Oswald · Barlow Condensed · IBM Plex Mono</p>' +
         actions(button('inspect', tr('Inspect 1615', 'Apžiūrėti 1615')) + back())
     if (k === 'pause')
       h =
@@ -692,7 +709,7 @@ export class UI {
           .map((v) => row(keys(v[0]), v[1]))
           .join('') +
         actions(back())
-    if (k === 'map') h = atlas(g, p)
+    if (k === 'map') h = g.bus.district ? baltAtlas(g, p) : atlas(g, p)
     if (k === 'inventory' || k === 'store') {
       const locker = k === 'store'
       this.selected = Math.max(0, Math.min(this.selected, (locker ? g.store : p.inv).length - 1))
@@ -764,6 +781,7 @@ export class UI {
     const scroll = previous === k ? panel.querySelector('.sheet')?.scrollTop : 0
     panel.innerHTML =
       '<section class="layer secondary ' + k + '"><div class="sheet">' + h + '</div></section>'
+    if (k === 'map' && g.bus.district) drawBaltMap(g, p)
     if (scroll) panel.querySelector('.sheet')!.scrollTop = scroll
   }
   paid = -100
@@ -790,7 +808,9 @@ export class UI {
     node.classList.toggle('cold', p.temp < 34.5)
     const dest = target(g, p),
       d = Math.round(dist(position(g, p), dest))
-    const tm = new Date((3 * 3600 + 17 * 60 + g.time) * 1000).toISOString().slice(11, 16)
+    const tm = new Date(((b.district ? 23 : 3) * 3600 + 17 * 60 + g.time) * 1000)
+      .toISOString()
+      .slice(11, 16)
     by('objective').innerHTML =
       '<div class="micro accent">02 &nbsp; / &nbsp; ' +
       tm +
@@ -865,7 +885,7 @@ export class UI {
       ? '<span class="big">' +
         Math.round(b.v * 3.6) +
         '</span> km/h &nbsp; ' +
-        Math.max(0, Math.round(-b.z)) +
+        Math.max(0, Math.round(b.district ? b.s : -b.z)) +
         ' m &nbsp; '
       : ''
     const line = live(b, g.grid) ? '●' : '○'
@@ -910,7 +930,7 @@ export class UI {
     by('log').innerHTML =
       (g.time < g.mailTime + 7 && g.lastMail >= 0
         ? '<div class="accent">✉ ' +
-          mail[g.lastMail].label +
+          esc(placeName(g.lastMail + sites.length, b.branch, b.district)) +
           ' · +' +
           term(mail[g.lastMail].reward) +
           '</div>' +

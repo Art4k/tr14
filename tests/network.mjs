@@ -25,8 +25,17 @@ async function join(data) {
   return c
 }
 const act = (c, key, n = 0) => c.send({ type: 'act', key, n })
+// Wait for snapshots, since route initialization on a loaded host can span
+// multiple ticks. Fail if even one member never receives the transition.
+async function untilState(test, label) {
+  const end = Date.now() + 5000
+  while (!test()) {
+    if (Date.now() > end) assert.fail('Timeout waiting for ' + label)
+    await delay(25)
+  }
+}
 async function run() {
-  const first = await join({ type: 'create', name: 'A' }),
+  const first = await join({ type: 'create', name: 'A', district: !!process.env.DISTRICT }),
     code = first.code
   const team = [
     first,
@@ -38,10 +47,20 @@ async function run() {
   await delay(165)
   assert.equal(first.g.phase, 'lobby')
   team.forEach((c) => c.send({ type: 'ready' }))
-  await delay(155)
+  await untilState(
+    () =>
+      team.every(
+        (c) =>
+          Object.values(c.g.players).length === 4 && Object.values(c.g.players).every((p) => p.ready),
+      ),
+    'ready crew',
+  )
   first.send({ type: 'start' })
-  await delay(170)
-  assert(team.every((c) => c.g.phase === 'play' && Object.keys(c.g.players).length === 4))
+  await untilState(
+    () => team.every((c) => c.g.phase === 'play' && Object.keys(c.g.players).length === 4),
+    'four-player shift',
+  )
+  assert(team.every((c) => c.g.bus.district === !!process.env.DISTRICT))
   team.forEach((c) => {
     act(c, 'power')
     c.send({ type: 'input', forward: 'NaN', right: 8, yaw: {} })

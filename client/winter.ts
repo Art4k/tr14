@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { ground } from '../shared/baltGeo.ts'
+import { pref } from './text.ts'
 import { rng, fade } from './art.ts'
 import { site, sites, elevation } from '../shared/route.ts'
 
@@ -69,10 +71,7 @@ export class Winter {
     // Base quad [-0.5, 0.5]^2 centered on origin
     g.setAttribute(
       'position',
-      new T.Float32BufferAttribute(
-        [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0],
-        3,
-      ),
+      new T.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3),
     )
     g.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2))
     g.setIndex([0, 1, 2, 0, 2, 3])
@@ -445,9 +444,12 @@ export class Winter {
     quality: number,
     lamps?: T.PointLight[],
     width?: number,
+    focus?: { x: number; z: number },
   ) {
     // Keep night mist density cleanly within 0.015–0.025 fading distant blocks into #0b101b.
-    this.fog.density = 0.0168 + storm * 0.0082
+    this.fog.density = focus
+      ? Math.max(0.0078, (0.0134 - quality * 0.0018) / pref.range) + storm * 0.005
+      : 0.0168 + storm * 0.0082
     this.fog.color.setHex(0x0b101b).lerp(new T.Color(0x131b2b), storm * 0.48)
 
     root.updateMatrixWorld()
@@ -488,7 +490,8 @@ export class Winter {
     const i = sites.findIndex((o) => Math.abs(o.s - s) < 32),
       p = site(Math.max(i, 0), b)
     u.hut.value.set(p.x, elevation(-p.z), p.z)
-    u.ground.value = elevation(s)
+    if (focus) u.hut.value.set(0, -500, 0)
+    u.ground.value = focus ? ground(focus.x, focus.z) : elevation(s)
 
     const vu = this.veil.material.uniforms
     vu.uTime.value = t
@@ -516,15 +519,19 @@ export class Winter {
     }
 
     const tier = Math.max(0, Math.min(3, Math.round(quality)))
-    const baseCount = [18000, 28000, 38000, 44000][tier]
-    const count = Math.min(this.total, Math.floor(baseCount * (0.85 + storm * 0.30)))
+    // On integrated graphics keep instanced flakes and drifting mist but
+    // skip the three full-screen fractal curtains. Medium uses one shell.
+    this.veil.visible = pref.weather > 0 && (!focus || tier > 0)
+    this.veil.geometry.setDrawRange(0, focus && tier === 1 ? 32 * 6 : Infinity)
+    const baseCount = [focus ? 9500 : 18000, 24000, 34000, 44000][tier]
+    const count = Math.min(this.total, Math.floor(baseCount * pref.weather * (0.85 + storm * 0.3)))
     this.snow.geometry.instanceCount = count
 
     this.mist.forEach((f, idx) => {
       const z = ((((idx * 97 + s + 150) % 300) + 300) % 300) - 150 - s
       f.position.set(
-        root.position.x + 28 * Math.sin(t * 0.087 + idx * 8),
-        elevation(-z) + 0.55 + Math.sin(t * 0.069 + idx) * 0.52,
+        (focus?.x ?? root.position.x) + 28 * Math.sin(t * 0.087 + idx * 8),
+        (focus ? ground(focus.x, z) : elevation(-z)) + 0.55 + Math.sin(t * 0.069 + idx) * 0.52,
         z,
       )
       f.material.opacity = (0.065 + storm * 0.095) * Math.min(1, Math.abs(z + s) * 0.07)

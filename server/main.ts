@@ -1,3 +1,5 @@
+import { useDistrict } from '../shared/baltGeo.ts'
+import { districtSpawn } from '../shared/game.ts'
 import { gridBasis } from '../shared/expedition.ts'
 import http from 'node:http'
 import { createHash, randomBytes, randomInt } from 'node:crypto'
@@ -13,9 +15,12 @@ import { buy, newCareer, noUpgrades, prepare, settle, type Career } from '../sha
 const port = Number(process.env.PORT || 1615),
   host = process.env.HOST || '127.0.0.1'
 const prod = process.argv.includes('--production')
+const surveyFile = (name: string) =>
+  JSON.parse(readFileSync((prod ? 'dist' : 'public') + '/baltupiai/' + name + '.json', 'utf8'))
+useDistrict(surveyFile('map'), surveyFile('height'))
 const server = http.createServer()
 const handler = prod
-  ? sirv('dist', { single: true, etag: true })
+  ? sirv('dist', { single: true, etag: true, brotli: true })
   : (
       await (
         await import('vite')
@@ -134,8 +139,10 @@ function room(solo: boolean, c: string) {
   return r
 }
 function reset(r: Room) {
-  const old = r.g.players
+  const old = r.g.players,
+    real = r.g.bus.district
   r.g = fresh()
+  if (real) districtSpawn(r.g)
   r.g.career = r.career
   r.g.night = r.career.night
   prepare(r.g)
@@ -145,6 +152,7 @@ function reset(r: Room) {
   for (const [i, p] of Object.values(old).entries()) {
     if (p.online) {
       const q = (r.g.players[p.id] = newPlayer(p.id, p.name, i))
+      if (real) districtSpawn(r.g, q)
       q.ready = true
       r.input[p.id] = { ...idle(), yaw: q.yaw }
     } else delete r.tokens[p.id]
@@ -202,6 +210,7 @@ sockets.on('connection', (ws) => {
         let key = code()
         while (rooms.has(key) || existsSync(file(key))) key = code()
         r = room(!!m.solo, key)
+        r.g.bus.district = m.district === true
         // Only a hash of the secret names the file, and the secret itself is never sent out.
         if (typeof m.career === 'string' && /^[0-9a-f]{48}$/.test(m.career)) {
           r.careerFile = createHash('sha256').update(m.career).digest('hex').slice(0, 32)

@@ -1,5 +1,7 @@
 import type { Game } from '../shared/game.ts'
-import { position, nearby, phone } from '../shared/game.ts'
+import { ground } from '../shared/baltGeo.ts'
+import { coord } from '../shared/expedition.ts'
+import { position, nearby, phone, phoneAt } from '../shared/game.ts'
 import { live } from '../shared/vehicle.ts'
 import { elevation, dist, site, clamp } from '../shared/route.ts'
 
@@ -385,9 +387,12 @@ export class Sound {
     this.master.gain.setTargetAtTime(volume, t, 0.05)
     // Quiet insulated cabin or sheltered interior vs. crisp hushed snowy street
     this.outside.frequency.setTargetAtTime(p.inside ? 1150 : nearby(g, p) >= 0 ? 2200 : 10500, t, 0.12)
-    c.listener.setPosition(point.x, 1.6 + elevation(-point.z), point.z)
+    const height = (x: number, z: number) => (b.district ? ground(x, z) : elevation(-z))
+    const booth = phoneAt(g)
+    this.booth?.setPosition(booth.x, 1.5 + height(booth.x, booth.z), booth.z)
+    c.listener.setPosition(point.x, 1.6 + height(point.x, point.z), point.z)
     c.listener.setOrientation(-Math.sin(yaw), 0, -Math.cos(yaw), 0, 1, 0)
-    this.source.setPosition(b.x, 1 + elevation(-b.z), b.z)
+    this.source.setPosition(b.x, 1 + height(b.x, b.z), b.z)
 
     const speed = Math.abs(b.v),
       on = live(b, g.grid),
@@ -405,7 +410,11 @@ export class Sound {
     a('tires', 490 + speed * 22, speed * 0.009)
     a('tube', 101, b.cabin ? 0.002 : 0)
     a('compressor', 48 + Math.sin(t * 18) * 1.5, b.power && g.time % 36 < 3.2 ? 0.015 : 0)
-    a('hum', 50, 0.006 / (1 + dist(point, site(nearby(g, p) < 0 ? 0 : nearby(g, p), b.branch)) * 0.8))
+    a(
+      'hum',
+      50,
+      0.006 / (1 + dist(point, coord(Math.max(0, nearby(g, p)), b.branch, b.district)) * 0.8),
+    )
     a('breath', 420, p.stamina < 58 || p.temp < 34.8 ? 0.018 * (1 + Math.sin(t * 2.8)) : 0)
 
     // Realistic snow-crunch footsteps synchronized with walking & sprinting cadence

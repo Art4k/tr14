@@ -1,5 +1,19 @@
 # Paskutinis reisas · Naktinis paštas
 
+## Baltupiai
+
+Pamaina prasideda 23:17 Jono Kazlausko stotelėje. Iki 23:41 reikia atvykti į Mykolo Romerio universiteto arba Kalvarijų stotelę. Pirmąją naktį surinkite bent tris pašto krepšius ir išgelbėkite bent vieną žmogų. Šioje išgalvotoje pamainoje 1615 važiuoja su nuleistais ūsais, naudodamas pagalbinę pavarą.
+
+1. Tris kartus spauskite **E**. Paimsite geltoną dėžę, įlipsite ir atsisėsite prie vairo. Įjunkite srovę **P**, šildymą **H**, žibintus **L**, valytuvus **K** ir priekinio stiklo šildymą **J**.
+2. Žemėlapyje **M** pasirinkite bendrą kelionės tikslą. Žemėlapį vilkite pele, mastelį keiskite ratuku. Pradinis maršrutas veda į MRU. Sustoję prieš išsišakojimą Ateities gatvėje galite pasirinkti Kalvarijas.
+3. Uždarykite duris **O**, važiuokite **W**, stabdykite **S**. Pirmasis paštomatas yra prie Kalvarijų g. 206. Sustoję atidarykite duris **O**, atsistokite **E** ir išlipkite **Q**.
+4. Prie pažymėto paštomato arba geltonos kurjerio dėžės spauskite **E**. Grįžus į troleibusą krepšys priduodamas automatiškai. Peržiūrėkite kuprinę **Tab**, apsivilkite striukę ir pasiimkite arbatos.
+5. Ona laukia Baltupių stotelėje, Jonas – Didlaukio stotelėje. Išlipkite ir prie žmogaus spauskite **E**. Galutinėje stotelėje susirinkite prie troleibuso ir eikite prie slėptuvės žymos.
+
+## Klasikinis maršrutas
+
+Nustatymuose išjunkite parinktį „Baltupiai · nauji žaidimai“ arba atverkite [klasikinį maršrutą](http://127.0.0.1:1615/?classic). Išsaugotas žaidimas išlaiko savo žemėlapį.
+
 Žiemos naktį 1–4 žaidėjai išvyksta iš Antakalnio troleibusu 1615. Per 24 minutes, nuo 03:17 iki 03:41, į Saulėtekį reikia atvežti bent tris pašto krepšius ir išgelbėti bent vieną žmogų. Laikas eina ir atsidarius meniu.
 
 ## Kelionė

@@ -161,6 +161,7 @@ export class Batch {
     sz = 1,
     tint = 0xffffff,
     roll = 0,
+    slope?: T.Quaternion,
   ) {
     const parts = assets[key]
     if (!parts) return
@@ -172,6 +173,7 @@ export class Batch {
         : roll
           ? new T.Quaternion().setFromAxisAngle(new V(0, 1, 0), yaw)
           : undefined
+    if (slope) tilt = slope
     if (roll && tilt) {
       tilt = tilt.clone().multiply(new T.Quaternion().setFromAxisAngle(new V(0, 0, 1), roll))
     }
@@ -320,7 +322,7 @@ function panelBuilding(
 
     // Wall-mounted warm sodium entrance lamp right above the snow-laden stogelis canopy
     const lampPt = world(frame, -hw - 0.85, dz - 0.78)
-    glow(fine.group, lampPt.x, 3.16, lampPt.z, 2.4, 0xff9838, 0.40)
+    glow(fine.group, lampPt.x, 3.16, lampPt.z, 2.4, 0xff9838, 0.4)
     // Restrained warm ground pool under canopy & steps (avoids blowing out snow above bloom threshold 0.85)
     const poolPt = world(frame, -hw - 1.4, dz)
     fine.add(flat, spill, 0x8c4f1d, poolPt.x, 0.106, poolPt.z, 7.2, 1, 7.2)
@@ -351,7 +353,7 @@ function panelBuilding(
     const groveKey = (['SpruceA', 'FirA', 'SpruceB', 'FirB'] as const)[
       Math.floor(Math.abs(o.z * 0.27 + (sy > 0 ? 1 : 3))) % 4
     ]
-    const gs = 0.9 + ((Math.abs(o.x * 0.13 + o.z * 0.07) % 1) * 0.18)
+    const gs = 0.9 + (Math.abs(o.x * 0.13 + o.z * 0.07) % 1) * 0.18
     fine.asset(assets, groveKey, grovePt.x, 0, grovePt.z, o.roll * Math.PI * 2 + sy * 1.1, gs, gs, gs)
   }
 
@@ -668,17 +670,7 @@ function details(B: Batch, assets: WorldAssets, s: number, b: number) {
         if (Math.abs(k) <= 4) {
           const riverTree = (['SpruceA', 'FirA', 'SpruceB', 'FirB'] as const)[Math.abs(k) % 4]
           const rs = 0.86 + (Math.abs(k * 0.37) % 1) * 0.18
-          B.asset(
-            assets,
-            riverTree,
-            xx + 4,
-            0,
-            bz + (s === river[0] ? 2 : -2),
-            k * 0.54,
-            rs,
-            rs,
-            rs,
-          )
+          B.asset(assets, riverTree, xx + 4, 0, bz + (s === river[0] ? 2 : -2), k * 0.54, rs, rs, rs)
         }
       }
     }
@@ -1106,7 +1098,7 @@ function kerbs(start: number, b: number, solid: Box[]) {
         curb + 2.14,
         curb + 2.56,
         curb + 2.94,
-        6.50,
+        6.5,
       ]
       return cols.map((dx, idx): ProfilePt => {
         const wx = cx + d * dx
@@ -1122,19 +1114,17 @@ function kerbs(start: number, b: number, solid: Box[]) {
         const lump = 0.5 + 0.5 * fbm(s * 1.1 + idx * 1.3, d + idx)
         const edgePile = idx === 0 ? 0.0 : idx === 1 ? 0.22 * curbPileMask * (0.6 + 0.5 * lump) : 0
         // Outer flank transitions smoothly into the exact shared boundary height at dx = 6.50 m.
-        const outerPile =
-          idx === 8
-            ? outerEdgeH
-            : idx === 7
-              ? outerEdgeH * (0.68 + 0.24 * lump)
-              : 0
+        const outerPile = idx === 8 ? outerEdgeH : idx === 7 ? outerEdgeH * (0.68 + 0.24 * lump) : 0
         // Subtle 3D compacted walking trough down pathCenter flanked by thicker unshoveled snow!
         const walkTrough = (1 - T.MathUtils.smoothstep(distPath, 0.18, 0.62)) * 0.022
         const uncleanedBlanket =
           Math.max(0, (1 - clean) * (0.068 + 0.105 * lump) - walkTrough) * endFade
         const shovelBank =
           T.MathUtils.smoothstep(distPath, 0.54 + clean * 0.44, 1.28) * (0.065 + 0.1 * lump) * endFade
-        const totalSnow = (idx === 8 ? outerEdgeH : Math.max(edgePile, outerPile, uncleanedBlanket + shovelBank * 0.72)) * carClear
+        const totalSnow =
+          (idx === 8
+            ? outerEdgeH
+            : Math.max(edgePile, outerPile, uncleanedBlanket + shovelBank * 0.72)) * carClear
 
         // Continuous smooth ramp through concrete slab plane (y=0.192) — ZERO hard zig-zag step edges!
         const y = 0.168 + totalSnow
@@ -1216,7 +1206,8 @@ function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
   const stepS = 1.6
   const nS = 40
   const dxCols = [
-    6.28, 6.50, 6.95, 7.55, 8.35, 9.3, 10.5, 11.9, 13.5, 15.3, 17.4, 19.7, 22.4, 25.5, 29.0, 33.0, 38.0, 46.0,
+    6.28, 6.5, 6.95, 7.55, 8.35, 9.3, 10.5, 11.9, 13.5, 15.3, 17.4, 19.7, 22.4, 25.5, 29.0, 33.0, 38.0,
+    46.0,
   ]
   const nX = dxCols.length
 
@@ -1244,7 +1235,9 @@ function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
       const stopDist = Math.min(...sites.map((st) => Math.abs(st.s - s)))
       const stopFade = d > 0 ? T.MathUtils.smoothstep(stopDist, 6.0, 12.0) : 1.0
       const townSidewalk = district(s) === 'town'
-      const edgeFade = Math.min(1, Math.max(0, stopDist - 6) / 5) * Math.min(1, Math.max(0, Math.min(s - 14, streetDist(s) - 5.4)) / 3.5)
+      const edgeFade =
+        Math.min(1, Math.max(0, stopDist - 6) / 5) *
+        Math.min(1, Math.max(0, Math.min(s - 14, streetDist(s) - 5.4)) / 3.5)
       const edgeBaseY = 0.168 + sidewalkEdgeSnowHeight(s, d) * edgeFade
 
       for (let ix = 0; ix < nX; ix++) {
@@ -1355,7 +1348,9 @@ function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
         const vergeRim = Math.exp(-((dx - 8.2) ** 2) / 3.8) * (0.24 + 0.2 * fbm)
 
         const mask = depotFade * crossFade * stopFade * otherGap * innerFade * outerFade * padMask
-        const hillY = (0.06 + fbm * 0.46 + vergeRim + courtyardHill + anchorDrift) * mask + 0.08 * Math.min(1, mask * 2.2)
+        const hillY =
+          (0.06 + fbm * 0.46 + vergeRim + courtyardHill + anchorDrift) * mask +
+          0.08 * Math.min(1, mask * 2.2)
 
         // Blend seamlessly from the exact sidewalk snow height at dx = 6.50 m into the 3D courtyard hills.
         // Tuck dx = 6.28 m just 1.5 cm under the sidewalk edge to prevent any gap or z-fighting.
@@ -1363,8 +1358,8 @@ function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
         if (mask <= 0.02) {
           y = -0.06
         } else if (!townSidewalk && dx <= 8.4) {
-          const seamBlend = 1.0 - T.MathUtils.smoothstep(dx, 6.50, 8.4)
-          const seamY = dx < 6.50 ? edgeBaseY - 0.015 : edgeBaseY
+          const seamBlend = 1.0 - T.MathUtils.smoothstep(dx, 6.5, 8.4)
+          const seamY = dx < 6.5 ? edgeBaseY - 0.015 : edgeBaseY
           const clearFactor = Math.min(1, mask * 1.4)
           const targetEdge = -0.06 + (seamY + 0.06) * clearFactor
           y = T.MathUtils.lerp(hillY, targetEdge, seamBlend)
@@ -1566,7 +1561,19 @@ function chunk(j: number, b: number, assets: WorldAssets) {
       const scaleXZ = 0.88 + o.roll * 0.24
       const scaleY = 0.88 + ((o.roll * 13.7) % 1) * 0.22
       const lean = (((o.roll * 31.7) % 1) - 0.5) * 0.045
-      fine.asset(assets, key, o.x, 0, o.z, o.roll * Math.PI * 2, scaleXZ, scaleY, scaleXZ, 0xffffff, lean)
+      fine.asset(
+        assets,
+        key,
+        o.x,
+        0,
+        o.z,
+        o.roll * Math.PI * 2,
+        scaleXZ,
+        scaleY,
+        scaleXZ,
+        0xffffff,
+        lean,
+      )
     } else if (o.kind === 'car') {
       const idxModel = Math.floor(o.roll * 6) % carNames.length
       const cname = carNames[idxModel]
@@ -2106,3 +2113,5 @@ export class City {
     })
   }
 }
+
+export { asphalt, carNames, carPalettes, electric, signalDisc, signalHood, visor }

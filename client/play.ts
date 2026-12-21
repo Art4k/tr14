@@ -1,4 +1,9 @@
 import * as T from 'three'
+import { ground, blockedAt } from '../shared/baltGeo.ts'
+import { haltsAt, track } from '../shared/baltRoute.ts'
+import { kitAt, phoneAt } from '../shared/game.ts'
+import { coord } from '../shared/expedition.ts'
+import { tilt } from './baltRoads.ts'
 import { makeScene } from './scene.ts'
 import { V, fade } from './art.ts'
 import { cloth, figure, worker } from './worker.ts'
@@ -20,7 +25,7 @@ import { curb } from '../shared/obstacles.ts'
 import { by } from './ui.ts'
 import { mail, outpost, loaded } from '../shared/expedition.ts'
 import { halts } from '../shared/career.ts'
-import { esc, pref, tr } from './text.ts'
+import { districtMode, esc, pref, tr } from './text.ts'
 type Scene = Awaited<ReturnType<typeof makeScene>>
 export class Playing {
   yaw = 0
@@ -33,6 +38,8 @@ export class Playing {
   actors = new Map<string, ReturnType<typeof worker>>()
   torch = new T.SpotLight(0xffefd7, 0, 30, 0.373, 0.61, 1.65)
   kit = depotKit()
+  // Indoor lockers use courier cases outside the shop during the mission.
+  cases = [1, 3].map((i) => ({ i, prop: depotKit() }))
   phone = payphone()
   arc = new T.PointLight(0x9acfff, 0, 4)
   flashes = 0
@@ -47,7 +54,14 @@ export class Playing {
   frames = 0
   constructor(public view: Scene) {
     const { scene, bus, camera } = view
-    scene.add(this.torch, this.torch.target, this.kit, this.phone.group, this.arc)
+    scene.add(
+      ...this.cases.map((item) => item.prop),
+      this.torch,
+      this.torch.target,
+      this.kit,
+      this.phone.group,
+      this.arc,
+    )
     this.mirrorPlane = new T.Mesh(
       new T.PlaneGeometry(0.324, 0.132),
       new T.MeshBasicMaterial({ map: this.mirror.texture }),
@@ -84,6 +98,7 @@ export class Playing {
   // Passengers in six coats, seated or standing, one instanced draw per kind in use.
   crowd = new Map<string, T.InstancedMesh>()
   people(g: Game, route: number, at: Point) {
+    const height = (p: Point) => (g.bus.district ? ground(p.x, p.z) : elevation(-p.z))
     const coats = [0x3b4a5e, 0x6b2f2f, 0x4a4f3a, 0x2f2f36, 0x7a6a55, 0x5a3d5c]
     const used = new Map<string, number>(),
       m = new T.Matrix4(),
@@ -107,16 +122,28 @@ export class Playing {
     for (const r of g.riders) {
       const s = seats[r.seat],
         pt = world(b, s.x, s.z)
-      place(r.from * 7 + r.seat, true, pt.x, elevation(-pt.z) + 0.404, pt.z, b.yaw)
+      place(r.from * 7 + r.seat, true, pt.x, height(pt) + b.rise + 0.404, pt.z, b.yaw)
     }
-    halts.forEach((h, i) => {
-      if (Math.abs(h + at.z) > 120) return
-      for (let j = 0; j < Math.min(5, g.waiting[i] ?? 0); j++) {
-        const x = line(h, route) + curb + 1.1 + (j % 2) * 0.6,
-          z = -h + 9 + j * 0.9
-        place(i * 3 + j, false, x, elevation(h), z, Math.PI / 2 + 0.3 * Math.sin(i + j * 2))
-      }
-    })
+    if (g.bus.district)
+      haltsAt(route)
+        .slice(1, -1)
+        .forEach(({ s, platform }, i) => {
+          if (dist(platform, at) > 100) return
+          const yaw = track(s, route).yaw
+          for (let j = 0; j < Math.min(5, g.waiting[i] ?? 0); j++) {
+            const a = world({ ...platform, yaw }, -0.62 + (j % 2) * 0.72, (j - 2) * 0.82)
+            place(i * 3 + j, false, a.x, height(a), a.z, yaw + Math.PI / 2 + 0.24 * Math.sin(i + j))
+          }
+        })
+    else
+      halts.forEach((h, i) => {
+        if (Math.abs(h + at.z) > 120) return
+        for (let j = 0; j < Math.min(5, g.waiting[i] ?? 0); j++) {
+          const x = line(h, route) + curb + 1.1 + (j % 2) * 0.6,
+            z = -h + 9 + j * 0.9
+          place(i * 3 + j, false, x, elevation(h), z, Math.PI / 2 + 0.3 * Math.sin(i + j * 2))
+        }
+      })
     for (const [key, mesh] of this.crowd) {
       mesh.count = used.get(key) ?? 0
       mesh.instanceMatrix.needsUpdate = true
@@ -151,11 +178,13 @@ export class Playing {
       const { x, y, z } = contact(parked, i)
       f(new V(x, y, z))
     })
-    this.kit.visible = false
+    this.kit.visible = this.phone.group.visible = false
+    for (const c of this.cases) c.prop.visible = false
+    this.crowd.forEach((m) => (m.count = 0))
     this.torch.intensity = 0
     lights(true)
     bus.screen(0, 0, true, false)
-    city.update(0, 0, 2)
+    if (!districtMode()) city.update(0, 0, 2)
     this.lastMode = ''
     this.external = false
   }
@@ -167,9 +196,11 @@ export class Playing {
       s = -loc.z,
       route = branch(g),
       t = g.time
+    const height = (p: Point) => (b.district ? ground(p.x, p.z) : elevation(-p.z))
+    const { balt, districtLight } = this.view
     const mode = p.inside ? (driving(g, p) ? 'cab' : p.seat >= 0 ? 'sit' : 'walk') : 'street'
     if (mode !== this.lastMode || t < this.lastT) {
-      this.yaw = mode === 'street' ? (t < 3 ? 2.41 : p.yaw) : 0
+      this.yaw = mode === 'street' ? (t < 3 ? 2.41 + (b.district ? track(0, 0).yaw : 0) : p.yaw) : 0
       this.pitch = mode === 'cab' ? -0.26 : mode === 'street' ? -0.253 : -0.063
       this.external = false
       this.lastMode = mode
@@ -178,8 +209,10 @@ export class Playing {
     this.lastT = t
     bus.lod(dist(loc, b))
     // Enable throttled wet-puddle planar reflections during live gameplay (disabled only on Low quality).
-    city.reflect(renderer, camera, pref.quality > 0 ? t : -1)
-    city.update(s, route, pref.quality === 0 ? 1 : pref.quality > 1 ? 3 : 2, t, g.storm, loc.x)
+    districtLight(b.district)
+    balt.switch(b.district)
+    if (b.district) balt.update(loc, t, g.storm)
+    else city.update(s, route, pref.quality === 0 ? 1 : pref.quality > 1 ? 3 : 2, t, g.storm, loc.x)
     if (g.event === 'dark') city.lamps[1].intensity = 0
     const yaw = p.inside ? b.yaw + this.yaw : this.yaw
     const { base, pitch, roll } = attitude(b)
@@ -200,9 +233,11 @@ export class Playing {
     lights(b.lights, b.cabin)
     bus.screen(b.snow, b.frost, b.cabin, true)
     for (let i = 0; i < 2; i++) {
-      const c = contact(b, i),
-        tip = bus.root.worldToLocal(new V(c.x, c.y, c.z))
-      if (!b.poles[i]) tip.set(i ? 0.388 : -0.388, 3.54, 6.631)
+      const tip = new V(i ? 0.388 : -0.388, 3.54, 6.631)
+      if (!b.district && b.poles[i]) {
+        const c = contact(b, i)
+        bus.root.worldToLocal(tip.set(c.x, c.y, c.z))
+      }
       bus.poles[i](tip)
     }
     if (this.flashes === 3 && !b.poles.every(Boolean)) {
@@ -211,17 +246,41 @@ export class Playing {
     }
     this.flashes = +b.poles[0] + 2 * +b.poles[1]
     this.arc.intensity *= 0.73
+    const kit = kitAt(g),
+      phone = phoneAt(g),
+      angle = b.district ? track(0, 0).yaw : 0
     this.kit.visible = !g.picked
+    this.kit.position.set(kit.x, height(kit) + 0.04, kit.z)
+    this.kit.rotation.y = angle - 0.21
+    for (const { i, prop } of this.cases) {
+      const o = outpost(i, route, b.district)
+      prop.visible = b.district && !g.post[i] && !loaded(g, i) && dist(o, loc) < 95
+      if (prop.visible) prop.position.set(o.x, height(o), o.z)
+    }
+    this.phone.group.visible = dist(phone, loc) < 110
+    this.phone.group.position.set(phone.x, height(phone), phone.z)
+    this.phone.group.rotation.y = angle + Math.PI / 2
     this.phone.lift(Object.values(g.players).some((q) => q.online && q.call))
     camera.fov = this.external ? 62 : pref.fov
     camera.updateProjectionMatrix()
     if (this.external && p.inside) {
       // Keep the camera in front of the depot doors at z = 13.7 m.
       const offset = world({ x: b.x, z: b.z, yaw }, -3.37, 11.83)
-      offset.z = Math.min(12.93, offset.z)
+      if (!b.district) offset.z = Math.min(12.93, offset.z)
+      else
+        for (let j = 1; j <= 20; j++) {
+          const pt = world({ x: b.x, z: b.z, yaw }, (-3.37 * j) / 20, (11.83 * j) / 20)
+          if (blockedAt(pt.x, pt.z, 0.44)) {
+            Object.assign(
+              offset,
+              world({ x: b.x, z: b.z, yaw }, (-3.37 * (j - 1)) / 20, (11.83 * (j - 1)) / 20),
+            )
+            break
+          }
+        }
       camera.position.set(
         offset.x,
-        elevation(-offset.z) + clamp(3.25 - this.pitch * 5, 1.3, 10),
+        height(offset) + b.rise + clamp(3.25 - this.pitch * 5, 1.3, 10),
         offset.z,
       )
       camera.lookAt(b.x, base + 1.85, b.z)
@@ -244,7 +303,7 @@ export class Playing {
         const dx = Math.abs(loc.x - line(s, route))
         camera.position.set(
           loc.x,
-          bob + elevation(s) + (s > 15 && dx > curb && dx < 6.6 ? 0.14 : 0),
+          bob + height(loc) + p.rise + (!b.district && s > 15 && dx > curb && dx < 6.6 ? 0.14 : 0),
           loc.z,
         )
       }
@@ -269,10 +328,10 @@ export class Playing {
       if (friend) {
         const pt = position(g, friend),
           fy = friend.yaw + (friend.inside ? b.yaw : 0)
-        this.torch.position.set(pt.x, elevation(-pt.z) + (friend.inside ? 2.16 : 1.41), pt.z)
+        this.torch.position.set(pt.x, height(pt) + (friend.inside ? 2.16 : 1.41), pt.z)
         this.torch.target.position.set(
           pt.x - Math.sin(fy) * 9,
-          elevation(-pt.z) + 0.25,
+          height(pt) + 0.25,
           pt.z - Math.cos(fy) * 9,
         )
         this.torch.intensity = 184
@@ -281,7 +340,7 @@ export class Playing {
     for (const a of this.actors.values()) a.group.visible = false
     const labels: string[] = []
     const label = (pt: Point, y: number, txt: string, edge = false) => {
-      const v = new V(pt.x, elevation(-pt.z) + y, pt.z).project(camera)
+      const v = new V(pt.x, height(pt) + y, pt.z).project(camera)
       if (v.z > 1 || v.z < -1) {
         if (!edge) return
         v.x = v.x > 0 ? -0.92 : 0.92
@@ -300,7 +359,7 @@ export class Playing {
         pt = position(g, q),
         sit = q.seat >= 0 || driving(g, q)
       const y = (q.inside ? 0.754 : 0) - (sit ? 0.35 : 0)
-      a.group.position.set(pt.x, elevation(-pt.z) + (q.down ? 0.27 : y), pt.z)
+      a.group.position.set(pt.x, height(pt) + (q.inside ? b.rise : q.rise) + (q.down ? 0.27 : y), pt.z)
       const facing = (sit ? 0 : q.yaw) + (q.inside ? b.yaw : 0)
       a.group.rotation.set(q.down ? Math.PI / 2 : 0, facing, 0, 'YXZ')
       a.pose(q.walk, sit, driving(g, q), t)
@@ -309,9 +368,13 @@ export class Playing {
     this.people(g, route, loc)
     for (let i = 0; i < 2; i++) {
       const a = this.actor('rescued' + i, i ? 0x383d44 : 0x844237),
-        o = site(i + 2, route),
-        pt = g.rescued[i] ? world(b, i ? 0.46 : -0.46, 5.024) : { x: o.x + 1.754, z: o.z - 1.42 }
-      a.group.position.set(pt.x, elevation(-pt.z) + (g.rescued[i] ? 0.404 : 0), pt.z)
+        o = coord(i + 2, route, b.district),
+        pt = g.rescued[i]
+          ? world(b, i ? 0.46 : -0.46, 5.024)
+          : b.district
+            ? o
+            : { x: o.x + 1.754, z: o.z - 1.42 }
+      a.group.position.set(pt.x, height(pt) + (g.rescued[i] ? b.rise + 0.404 : 0), pt.z)
       a.group.rotation.y = g.rescued[i] ? b.yaw : 1.51
       a.pose(0, g.rescued[i])
     }
@@ -321,7 +384,7 @@ export class Playing {
         d = dist(loc, dest)
       if (d > 2.32) label(dest, d > 60 ? 6 : 1.94, '◇ ' + Math.round(d) + ' m', true)
       for (let i = 0; i < mail.length; i++) {
-        const point = outpost(i, route)
+        const point = outpost(i, route, b.district)
         if (
           !g.post[i] &&
           !loaded(g, i) &&
@@ -338,13 +401,17 @@ export class Playing {
       const m = this.trails[this.cursor++ % this.trails.length],
         pt = world({ ...loc, yaw }, this.cursor % 2 ? 0.103 : -0.103, 0)
       const onSidewalk =
+        !b.district &&
         -pt.z > 14 &&
         Math.abs(pt.x - line(-pt.z, route)) > curb + 0.15 &&
         Math.abs(pt.x - line(-pt.z, route)) < 6.6
       m.visible = true
       m.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ')
-      m.position.set(pt.x, elevation(-pt.z) + (onSidewalk ? 0.215 : 0.032), pt.z)
-      m.rotateX(Math.atan(grade(-pt.z)))
+      m.position.set(pt.x, height(pt) + p.rise + (onSidewalk ? 0.215 : 0.032), pt.z)
+      if (b.district) {
+        m.quaternion.copy(tilt(pt.x, pt.z, yaw))
+        m.rotateX(-Math.PI / 2)
+      } else m.rotateX(Math.atan(grade(-pt.z)))
     }
     winter.update(
       t,
@@ -357,8 +424,11 @@ export class Playing {
       pref.quality,
       city.lamps,
       renderer.domElement.width,
+      b.district ? loc : undefined,
     )
-    this.view.updateShadows(s, route)
+    this.view.updateShadows(s, route, b.district ? loc : undefined)
+    if (b.district) balt.reflect(renderer, camera, pref.quality > 0 ? t : -1)
+    else city.reflect(renderer, camera, pref.quality > 0 ? t : -1)
     if (driving(g, p) && !this.external) {
       // Stagger the two mirrors so a driving frame adds at most one view.
       const tick = this.frames++ % (pref.quality > 1 ? 6 : 12)

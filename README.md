@@ -1,22 +1,38 @@
 # PASKUTINIS REISAS
 ### The Last Trolleybus
 
-**Night mail** is a winter survival adventure for one to four friends. Leave Antakalnis at 03:17 aboard 1615. Explore side streets for undelivered letters, pick up a stranded neighbour and reach the evacuation shelter before the last convoy at 03:41.
+**Night mail** is a winter survival game for one to four players. Your shift starts at Jono Kazlausko st. at 23:17. Take 1615 up Kalvarijų, turn onto Didlaukio and find the stranded neighbours and missing mail. Reach Mykolo Romerio universitetas or Kalvarijos by 23:41.
 
-![Winter depot](screenshots/menu.jpg)
+![Baltupio and its apartment blocks on the winter night shift](screenshots/baltupiai/baltupio.jpg)
+
+[District map](screenshots/baltupiai/map.jpg) · [Co-op departure](screenshots/baltupiai/driving.jpg) · [Didlaukio crossing](screenshots/baltupiai/signals.jpg) · [IKI](screenshots/baltupiai/iki.jpg) · [School](screenshots/baltupiai/school.jpg) · [Kalvarijų](screenshots/baltupiai/kalvariju.jpg) · [Ateities underpass](screenshots/baltupiai/viaduct.jpg)
+
+The default world uses surveyed roads, footprints and terrain. Façades, snow, lamp placement and storey counts have [different levels of confidence](geodata/VALIDATION.md). The mail shift is fiction. 1615 uses fictional auxiliary propulsion on this route and travels with its collectors stowed. For the original route with working poles, open [Classic](http://127.0.0.1:1615/?classic) or turn off **Baltupiai · new games** in Settings. A saved shift keeps its own map.
 
 ## Start locally
 
-Use Node.js 22.12+ and npm. The development command serves the browser client and the authoritative multiplayer server together. The compressed vehicle is included. Blender is only needed to regenerate it.
+Use Node.js 22.12+ and npm. The development command serves the browser client and the authoritative multiplayer server together. The district data and compressed models are included. Playing requires no map service or Blender installation.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open [the depot](http://127.0.0.1:1615) in a WebGL 2 desktop browser. Choose **New Game** to play alone. **Continue** resumes the most recent session from this browser. The room code and private resume token are stored locally. A private window has its own identity. **Create Lobby** gives a five-character invitation. Crew members open the same server address and choose **Join Lobby**. Everyone clicks Ready and the host clicks Start. A disconnected player has 45 seconds of active play to return with their gear. After that, supplies go to the central locker and any mail they were carrying returns to its kiosk. The host can remove lobby occupants or restart a run.
+Open [the game](http://127.0.0.1:1615) in a WebGL 2 desktop browser. Choose **New Game** to play alone. **Continue** resumes the most recent session from this browser. The room code and private resume token are stored locally. A private window has its own identity. **Create Lobby** gives a five-character invitation. Crew members open the same server address and choose **Join Lobby**. Everyone clicks Ready and the host clicks Start. A disconnected player has 45 seconds of active play to return with their gear. After that, supplies go to the central locker and any mail they were carrying returns to its kiosk. The host can remove lobby occupants or restart a run.
 
-## First departure
+On Intel HD 630, choose **Low** with **Adaptive scale**. Adjust **View distance** and **Snowfall** in Settings. Press **F3** to check frame time. See the [benchmark results](PERFORMANCE.md).
+
+## First departure in Baltupiai
+
+1. Press **E** three times to take the yellow case, board and sit at the wheel. Turn on power **P**, heat **H**, lights **L**, wipers **K** and the windscreen heater **J**.
+2. Open **M**. Drag to pan, scroll to zoom and select a shared stop. MRU is selected initially. You can change to Kalvarijos while stopped, before the fork at about 2.24 km. Close the map with **M**.
+3. Close the doors with **O**. Hold **W** to drive with lane assistance. Use **S** to brake. The first collection is near Kalvarijų 206, roughly 170 m along the route. Stop with room at the right doors.
+4. Open the doors with **O** while driving is still selected, then stand with **E** and leave with **Q**. Go to the marked parcel locker or yellow courier case, press **E** to collect and reboard to stow it. Luggage is limited to one bag per person per walk. Equip the coat from the first collection in **Tab** and take tea on long walks.
+5. The first night requires three bags and at least one rescue. Stop at Baltupiai for Ona or Didlaukio st. for Jonas. Leave 1615 to interact at the platform. Get the whole crew to the final shelter and press **E** there. The 24-minute clock runs during menus.
+
+You can walk away from the service route or steer manually on the mapped roads. **F** gives you a torch. Use the map to find your way back. [Lietuviška instrukcija](GAMEPLAY.md) · [How the district was built](geodata/README.md)
+
+## Classic departure from Antakalnis
 
 1. Press **E** at the yellow case. Press **E** again at the open front door. **P** turns on the line switch, **L** the lamps and **H** the heater. These switches also work from the front partition.
 2. Open **M** to see the streets, terrain and crew. Click a numbered stop to share a destination. Both poles start connected once the case is collected. Switch between the direct line and western loop while stopped before 580 m.
@@ -49,7 +65,7 @@ Esc, F3 | Menu or cancel, performance overlay
 
 Look down and center a cab switch to click it. Stand by the green locker near the middle exit and use E or open inventory to stow and retrieve supplies. Stay close outdoors to slow heat loss. Sprinting uses more food. Meals restore energy and warmth for everyone aboard. A standard gamepad maps both sticks, primary action, exit, doors and view. Keyboard access is needed for additional systems.
 
-## Along the line
+## Along the classic line
 
 [Žirmūnai](screenshots/zirmunai.jpg) · [Kalvarijų g.](screenshots/kalvariju.jpg) · [The pharmacy](screenshots/vaistine.jpg) · [Šnipiškės](screenshots/snipiskes.jpg) · [Žaliasis tiltas](screenshots/tiltas.jpg) · [Saulėtekis](screenshots/sauletekis.jpg)
 
@@ -76,6 +92,9 @@ npm test
 npm run build
 npx playwright install chromium --only-shell
 OUTAGE=1 sh tests/server-run.sh node tests/network.mjs
+DISTRICT=1 sh tests/server-run.sh node tests/browser.mjs
+DISTRICT=1 OUTAGE=1 sh tests/server-run.sh node tests/network.mjs
+OUT=.tools/night sh tests/server-run.sh node tests/baltViews.mjs
 VOICE=1 sh tests/server-run.sh node tests/browser.mjs
 LOW=1 TRIP=1 sh tests/server-run.sh node tests/browser.mjs
 DEPOT=1 sh tests/server-run.sh node tests/view.mjs
@@ -87,7 +106,7 @@ The test wrapper starts a private production instance with disposable saves on 1
 
 Open [the inspection scene](http://127.0.0.1:1615/?inspect) to orbit 1615, or jump to [the cab](http://127.0.0.1:1615/?inspect=cab) and [the aisle](http://127.0.0.1:1615/?inspect=saloon). Run `BLENDER=/path/to/blender sh assets/build.sh` to regenerate the model. The current assets were built with Blender 5.3.1. The contact shadow bake takes several minutes on the test desktop. With the local game running, `node tests/inspect.mjs reference front rear left right roof saloon cab night` captures the views. Run `sh tests/comparison.sh` with FFmpeg to assemble the local-only photo comparisons.
 
-The street inspection script visits nineteen fixed cameras in the running game. Pass individual names such as `zirmunai vaistine neris` to capture a subset. Run `blender -b --python-exit-code 1 -P blender_scripts/build_stop.py` to rebuild the transit shelter alone. It is also included in `blender_scripts/build_world.sh`.
+The classic street inspection script visits nineteen fixed cameras in the running game. Pass individual names such as `zirmunai vaistine neris` to capture a subset. Run `blender -b --python-exit-code 1 -P blender_scripts/build_stop.py` to rebuild the transit shelter alone. It is also included in `blender_scripts/build_world.sh`.
 
 Read [vehicle notes](VEHICLE_REFERENCE.md), [architecture](ARCHITECTURE.md), [asset terms](ASSET_LICENSES.md), [measurements](PERFORMANCE.md), [test history](PROGRESS.md) and [known limitations](KNOWN_ISSUES.md).
 

@@ -1,5 +1,35 @@
 # Performance
 
+## 2026-12-21 · Baltupiai
+
+**On the Intel HD 630, use Low with Adaptive scale enabled.** The 20 s moving run averaged 28.7 FPS, ending at 787 × 442 internal pixels. At fixed Low it averaged 22.2 FPS. The lower resolution softens distant lettering. Use M for the full map or raise the resolution on a faster GPU.
+
+The [raw samples](tests/results/baltupiai.log) were collected in headless Brave with hardware ANGLE on Mesa Intel HD Graphics 630 (KBL GT2), a 1920 × 1080 viewport, one local player and the production server. The first four rows are roughly six seconds each, stationary beside the yellow dispatch case. The last two start at the wheel, with lights, heat, wipers and defrost enabled. Both covered about 141 m up Kalvarijų. Mean FPS uses elapsed animation-frame time. The frame-time column is the 95th percentile. The overlay gives a single draw and triangle sample.
+
+Preset | Internal pixels at end | Mean FPS | Frame time p95 | Draws | Triangles
+---|---:|---:|---:|---:|---:
+Low | 1075 × 604 | 25.3 | 66.6 ms | 275 | 183,843
+Medium | 1440 × 810 | 13.1 | 100.0 ms | 347 | 285,244
+High | 1920 × 1080 | 8.4 | 150.1 ms | 360 | 318,863
+Ultra | 2342 × 1317 | 5.7 | 233.4 ms | 456 | 475,852
+Low driving, fixed | 1075 × 604 | 22.2 | 83.4 ms | 238 | 224,637
+Low driving, adaptive | 787 × 442 | 28.7 | 66.7 ms | 241 | 223,915
+
+Repeats varied substantially. An earlier four-preset pass on the same desktop measured 12.8, 6.4, 4.1 and 3.1 FPS, and fixed Low driving measured 11.2 FPS. An early drive before reducing mesh cost showed 891,001 triangles on the overlay. The later samples show around 225,000. Background load and intervening game changes make a direct FPS speedup estimate unreliable. This is a short test near departure. The first shader compilation, dense housing, sharp turns and longer multiplayer drives may cost more.
+
+The renderer builds and discards 96 m scene cells around the current camera. Default view radii are 110, 148, 193 and 248 m, adjustable from 75% to 130%. Three distance bands reduce geometry with a margin on transitions. Instancing, indexed architecture, frustum culling, Meshopt index reduction, shared PBR atlases and cached shadow maps keep work local. Low reduces close façades, uses a cached moon shadow and skips local shadow passes, bloom, wet planar reflections and distant snow curtains. Higher presets progressively restore these effects. Snow starts at 9,500, 24,000, 34,000 or 44,000 instances before applying weather intensity and the storm multiplier. ACES and FXAA stay on. All presets use identical navigation and collision geometry.
+
+Map and elevation JSON total 5,454,505 bytes. Vite produces two Brotli files totalling 1,438,051 bytes. The browser fetches both datasets once and streams the meshes locally. The new Draco street pack is 28,760 bytes. Four independent sockets on localhost measured a 3,061-byte JSON snapshot and 5.4 kB/s compressed for one receiving client. The reported simulation tick moving average in that sample was 0.085 ms.
+
+Reproduce after building, one run at a time.
+
+```sh
+sh tests/server-run.sh node tests/perf.mjs
+ONLY=0 DRIVE=1 sh tests/server-run.sh node tests/perf.mjs
+ONLY=0 DRIVE=1 DYNAMIC=1 sh tests/server-run.sh node tests/perf.mjs
+DISTRICT=1 OUTAGE=1 sh tests/server-run.sh node tests/network.mjs
+```
+
 ## 2026-12-20 · Night mail
 
 Measured [the previous depot](tests/results/winter-depot.log) and [this build](tests/results/night-mail.log) on Intel HD 630 in Brave. Each sample covers approximately six seconds at the kit in a 1920 × 1080 viewport. Adaptive resolution was off. The last two columns come from the overlay.

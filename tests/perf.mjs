@@ -1,14 +1,24 @@
 import { launch } from './launch.mjs'
 const browser = await launch()
 try {
-  const p = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
+  const p = await browser.newPage({
+    viewport: { width: Number(process.env.WIDTH || 1920), height: Number(process.env.HEIGHT || 1080) },
+  })
+  const drive = !!process.env.DRIVE
+  let bus
+  p.on('websocket', (ws) =>
+    ws.on('framereceived', ({ payload }) => {
+      if (ws.url().endsWith('/room')) bus = JSON.parse(payload).state?.bus ?? bus
+    }),
+  )
   p.on('pageerror', console.error)
   p.on('console', (m) => {
     if (m.type() === 'error') console.error(m.text().slice(0, 600))
   })
   await p.addInitScript(
-    () =>
-      (localStorage.settings = JSON.stringify({ quality: 0, scale: 0.56, dynamic: false, perf: true })),
+    (dynamic) =>
+      (localStorage.settings = JSON.stringify({ quality: 0, scale: 0.56, dynamic, perf: true })),
+    !!process.env.DYNAMIC,
   )
   await p.goto(process.env.BASE || 'http://127.0.0.1:1615')
   await p.waitForSelector('body[data-ready]', { state: 'attached', timeout: 45000 })
@@ -20,6 +30,14 @@ try {
   )
   await p.locator('[data-cmd=solo]').click()
   await p.waitForSelector('#hud.play')
+  if (drive) {
+    for (const key of ['e', 'e', 'e', 'p', 'h', 'l', 'k', 'j', 'o']) {
+      await p.keyboard.press(key)
+      await p.waitForTimeout(330)
+    }
+    await p.waitForTimeout(1200)
+    if (!bus?.driver || bus.open !== 0) throw Error('Driver not ready')
+  }
   for (const [quality, scale] of [
     [0, 0.56],
     [1, 0.75],
@@ -35,8 +53,10 @@ try {
       await p.keyboard.press('Escape')
     }
     await p.waitForTimeout(2100)
+    const start = bus?.s
+    if (drive) await p.keyboard.down('w')
     const r = await p.evaluate(
-      () =>
+      (duration) =>
         new Promise((resolve) => {
           const dt = []
           let last = 0,
@@ -45,7 +65,7 @@ try {
             if (last) dt.push(t - last)
             else start = t
             last = t
-            if (t - start >= 6000) {
+            if (t - start >= duration) {
               dt.sort((a, b) => a - b)
               const c = document.querySelector('canvas')
               resolve({
@@ -61,8 +81,13 @@ try {
           }
           requestAnimationFrame(frame)
         }),
+      Number(process.env.MS || (drive ? 20000 : 6000)),
     )
-    console.log(JSON.stringify({ quality, scale, ...r }))
+    if (drive) {
+      await p.keyboard.up('w')
+      if (!(bus.s > start)) throw Error('Vehicle did not advance')
+    }
+    console.log(JSON.stringify({ quality, scale, ...r, metres: bus?.s - start }))
   }
 } finally {
   await browser.close()

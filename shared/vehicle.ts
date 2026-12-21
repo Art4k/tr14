@@ -1,7 +1,13 @@
 import { elevation, grade, clamp, line, heading, sites, world, wireY } from './route.ts'
+import { ground, roadOpen, nextRise } from './baltGeo.ts'
+import { track, chainage, terminus } from './baltRoute.ts'
+import { dist, local } from './route.ts'
 import { near, touches } from './obstacles.ts'
 import { noUpgrades, type Upgrades } from './career.ts'
 export const newBus = () => ({
+  district: false,
+  rise: 0,
+  s: 0,
   x: 0,
   z: 0,
   yaw: 0,
@@ -47,12 +53,28 @@ export const idle = () => ({
 export type Input = ReturnType<typeof idle>
 export const live = (b: Bus, grid: boolean[]) =>
   b.power &&
-  b.poles.every(Boolean) &&
+  (b.district || b.poles.every(Boolean)) &&
   !b.fault &&
   b.trip <= 0 &&
   b.body > 0 &&
-  grid.every((on, i) => on || -b.z < sites[i ? 4 : 1].s + 2)
+  (b.district || grid.every((on, i) => on || -b.z < sites[i ? 4 : 1].s + 2))
+function levelAt(b: Bus, x: number, z: number) {
+  const pt = world(b, x, z)
+  return ground(pt.x, pt.z) + (b.rise > 0 ? (nextRise(pt, b.rise) ?? b.rise) : 0)
+}
+function roadGrade(b: Bus) {
+  return (levelAt(b, 0, -2.71) - levelAt(b, 0, 2.71)) / 5.42
+}
 export function attitude(b: Bus) {
+  if (b.district)
+    return {
+      pitch: Math.atan(roadGrade(b)) - clamp(b.acc, -5, 5) * 0.003,
+      roll: Math.atan((levelAt(b, 1, 0) - levelAt(b, -1, 0)) / 2) + b.steer * Math.abs(b.v) * 0.009,
+      base:
+        (levelAt(b, 0, -2.71) + levelAt(b, 0, 2.71)) * 0.5 +
+        0.024 +
+        (Math.abs(b.v) > 0.08 ? 0.006 * Math.sin(b.travel * 1.6) : 0),
+    }
   const slope = grade(-b.z)
   return {
     pitch: Math.atan(slope * Math.cos(b.yaw)) - clamp(b.acc, -5, 5) * 0.003,
@@ -95,6 +117,45 @@ export function contact(b: Bus, i: number) {
   const pt = sample((far + near) / 2)
   return { ...pt, reach: Math.abs(foot.x - pt.x) }
 }
+const wrap = (theta: number) => Math.atan2(Math.sin(theta), Math.cos(theta))
+
+// Fictional auxiliary traction for 1615 on the unwired streets. With no
+// steering input the guide follows the surveyed lane. Steering remains
+// available to leave it. Reacquire gradually within one lane width.
+function districtMotion(b: Bus, h: Input, dt: number, grip: number, body: number) {
+  if (!b.v) return
+  const route = b.branch
+  const p = track(b.s, route)
+  const guide =
+    b.assist && Math.abs(h.right) < 0.02 && dist(p, b) < 3.25 && Math.abs(wrap(b.yaw - p.yaw)) < 0.8
+  let next: { x: number; z: number; yaw: number }
+  const end = terminus(route)
+  let s = b.s
+  if (guide) {
+    const target = track(b.s + Math.max(8, Math.abs(b.v) * 1.8), route)
+    const bend = Math.abs(wrap(target.yaw - p.yaw))
+    const speed = Math.max(3.2, topSpeed / (1 + 3.1 * bend))
+    if (b.v > speed) b.v = Math.max(speed, b.v - 3.8 * dt)
+    s = clamp(b.s + b.v * dt, 0, end)
+    const t = track(s, route)
+    const f = Math.min(1, Math.abs(b.v) * dt * 0.48)
+    const offset = local(p, b).x * (1 - f)
+    next = { ...world(t, offset, 0), yaw: t.yaw + wrap(b.yaw - p.yaw) * (1 - f) }
+    if (s === 0 || s === end) b.v = 0
+  } else {
+    const yaw = b.yaw - (b.v * Math.tan(b.steer) * dt * grip) / 5.42
+    next = { ...world({ ...b, yaw }, 0, -b.v * dt), yaw }
+    s = chainage(next, route)
+  }
+  const rise = nextRise(next, b.rise, 1.22)
+  if (rise === undefined || !roadOpen(next)) {
+    if (Math.abs(b.v) > 0.8) b.body = Math.max(0, b.body - Math.abs(b.v) * 1.6 * (1 - 0.2 * body))
+    b.v = 0
+    return
+  }
+  b.travel += b.v * dt
+  Object.assign(b, next, { s, rise })
+}
 export function vehicleStep(
   b: Bus,
   h: Input,
@@ -103,10 +164,11 @@ export function vehicleStep(
   storm: number,
   up: Upgrades = noUpgrades(),
 ) {
-  const s = -b.z,
+  const s = b.district ? b.s : -b.z,
     route = Math.max(0, b.branch)
-  const error = b.x - line(s, route),
-    yaw = heading(s, route)
+  const course = b.district ? track(s, route) : undefined
+  const error = course ? local(course, b).x : b.x - line(s, route),
+    yaw = course ? track(s + 5, route).yaw : heading(s, route)
   b.grace = Math.max(0, b.grace - Math.abs(b.v) * dt)
   b.trip = Math.max(0, b.trip - dt)
   b.open = clamp(b.open + dt * (b.doors ? 1.57 : -1.57), 0, 1)
@@ -120,7 +182,7 @@ export function vehicleStep(
   const reverse = h.reverse && b.v < 0.15
   const stop = h.brake || h.forward < 0 || b.doors || !b.driver
   const steerTarget = clamp(
-    (b.assist ? clamp((b.yaw - yaw) * 1.8 - error * 0.093, -0.47, 0.47) : 0) + h.right * 0.51,
+    (b.assist ? clamp(wrap(b.yaw - yaw) * 1.8 - error * 0.093, -0.47, 0.47) : 0) + h.right * 0.51,
     -0.55,
     0.55,
   )
@@ -132,52 +194,57 @@ export function vehicleStep(
     throttle * Math.min(0.85 * motor, (6 * motor) / Math.max(1, Math.abs(b.v))) * (reverse ? -1 : 1)
   const friction = stop ? (h.brake ? 5.25 : 3.71) * grip : throttle ? 0.089 : active ? 0.57 : 0.21
   // Gradient resistance while moving. The automatic hold prevents rolling at rest.
-  const incline = grade(s) * Math.cos(b.yaw) * 2.1 * Math.min(1, Math.abs(b.v) / 4)
+  const incline =
+    (b.district ? roadGrade(b) : grade(s) * Math.cos(b.yaw)) * 2.1 * Math.min(1, Math.abs(b.v) / 4)
   b.v = clamp(b.v + dt * (traction - incline), -2.8, topSpeed)
   b.v = Math.sign(b.v) * Math.max(0, Math.abs(b.v) - friction * dt)
   b.acc = (b.v - prev) / dt
-  b.yaw -= ((b.v * Math.tan(b.steer)) / 5.42) * dt * grip
-  b.yaw = clamp(b.yaw, -1.05, 1.05)
-  b.x -= Math.sin(b.yaw) * b.v * dt
-  b.z -= Math.cos(b.yaw) * b.v * dt
-  b.travel += b.v * dt
-  const ns = -b.z,
-    lat = b.x - line(ns, route)
-  if (Math.abs(lat) > 4.47) {
-    b.body = Math.max(0, b.body - Math.abs(b.v) * 1.6 * (1 - 0.2 * up.body))
-    b.v = 0
-    b.x = line(ns, route) + Math.sign(lat) * 4.36
-    b.yaw = heading(ns, route)
-  }
-  if (
-    b.grace <= 0 &&
-    Math.abs(lat) > 2.57 + 0.35 * up.poles &&
-    b.poles.every(Boolean) &&
-    Math.abs(b.v) > 1
-  )
-    b.poles[lat > 0 ? 0 : 1] = false
-  for (const gate of [640, 1280]) {
-    if (s < gate && ns >= gate && b.v > 11.1 + 0.9 * up.poles) {
-      b.poles[1] = false
-      b.trip = 3
-      b.electric = Math.max(0, b.electric - 13)
+  if (b.district) {
+    districtMotion(b, h, dt, grip, up.body)
+  } else {
+    b.yaw -= ((b.v * Math.tan(b.steer)) / 5.42) * dt * grip
+    b.yaw = clamp(b.yaw, -1.05, 1.05)
+    b.x -= Math.sin(b.yaw) * b.v * dt
+    b.z -= Math.cos(b.yaw) * b.v * dt
+    b.travel += b.v * dt
+    const ns = -b.z,
+      lat = b.x - line(ns, route)
+    if (Math.abs(lat) > 4.47) {
+      b.body = Math.max(0, b.body - Math.abs(b.v) * 1.6 * (1 - 0.2 * up.body))
+      b.v = 0
+      b.x = line(ns, route) + Math.sign(lat) * 4.36
+      b.yaw = heading(ns, route)
+    }
+    if (
+      b.grace <= 0 &&
+      Math.abs(lat) > 2.57 + 0.35 * up.poles &&
+      b.poles.every(Boolean) &&
+      Math.abs(b.v) > 1
+    )
+      b.poles[lat > 0 ? 0 : 1] = false
+    for (const gate of [640, 1280]) {
+      if (s < gate && ns >= gate && b.v > 11.1 + 0.9 * up.poles) {
+        b.poles[1] = false
+        b.trip = 3
+        b.electric = Math.max(0, b.electric - 13)
+      }
+    }
+    for (let i = 0; i < 2; i++)
+      if (!grid[i] && ns >= sites[i ? 4 : 1].s + 3) {
+        b.z = -sites[i ? 4 : 1].s - 3
+        b.v = 0
+        b.yaw = heading(-b.z, route)
+        b.x = line(-b.z, route)
+      }
+    if (b.z > 8 || b.z < -2244) {
+      b.z = clamp(b.z, -2244, 8)
+      b.v = 0
     }
   }
   if ((b.electric < 78 || b.body < 65) && !b.damaged) {
     b.damaged = true
     b.fault = true
     b.electric = 43
-  }
-  for (let i = 0; i < 2; i++)
-    if (!grid[i] && ns >= sites[i ? 4 : 1].s + 3) {
-      b.z = -sites[i ? 4 : 1].s - 3
-      b.v = 0
-      b.yaw = heading(-b.z, route)
-      b.x = line(-b.z, route)
-    }
-  if (b.z > 8 || b.z < -2244) {
-    b.z = clamp(b.z, -2244, 8)
-    b.v = 0
   }
   b.battery = clamp(
     b.battery +
@@ -194,7 +261,7 @@ export function vehicleStep(
     100,
   )
   // Parked cars and street furniture stop the bus where it was before the step.
-  const solid = near(-b.z)
+  const solid = b.district ? [] : near(-b.z)
   const hit = (at: typeof from) => solid.some((o) => touches({ ...at, w: 2.5, d: 11.3 }, o))
   if (hit(b) && !hit(from)) {
     if (Math.abs(prev) > 0.8) b.body = Math.max(0, b.body - Math.abs(prev) * 1.6 * (1 - 0.2 * up.body))

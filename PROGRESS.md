@@ -1,4 +1,17 @@
 # Development log
+
+## 2026-12-21 · Baltupiai winter shift
+
+The [project audit and pilot](geodata/PLAN.md) preceded expansion from the Baltupio / Didlaukio crossing. Local restore tags preserve the starting revision and the subsequent career work. The default shift now starts by Jono Kazlausko st. and ends at Mykolo Romerio universitetas or Kalvarijos. The saved world follows the room. The original route, crew, upgrades, payphone and passenger systems remain available.
+
+Built the [district](geodata/README.md) from a pinned Lithuania extract, contour lines and spot elevations. A second compilation reproduced both data files. The [source audit](geodata/check.py) passed for 5,400 road and path ways, 3,202 footprints with their courtyards and 77 stops. The [comparison pass](geodata/VALIDATION.md) used 14 daylight and 14 night cameras, five overhead extents and additional Ultra angles. Revisions included the refuge and parking row, the cycle link, the tower and school, the IKI corner, the overpass, the pond and its trees. Street View did not yield panoramas. Municipal photos, public building records and aerials provided the other comparisons.
+
+The new street pack was generated from [Blender source](blender_scripts/build_balt.py). Rebuilt 1615 with Blender 5.3.1 in an isolated copy, verified the packed pivots, UVs and contact atlas and recaptured the reference, front, rear, left, right, roof, saloon, cab, night, comparison and overlay views locally. The vehicle source was unchanged so the existing vehicle binary stays in use. The six supplied reference hashes matched. No research photographs or test saves were added.
+
+**Checks.** Production TypeScript and Vite build passed. All 42 tests passed. Both district shifts reached evacuation with passengers, all bags, both heat puzzles and both rescues in the fixed-step simulation. Separate browser contexts verified a shared dispatch, [map and route changes](screenshots/baltupiai/map.jpg), [driving](screenshots/baltupiai/driving.jpg), language selection, reconnect and restart. Four socket clients exercised the 45-second absence and late resume. Classic checks included independent clients, synthetic WebRTC voice with mute and a real-time solo browser trip. Early runs exposed a slow reload, a restart timing race and an offline page with no storage access. The browser harness now allows load time and checks storage availability. See the [run record](tests/results/baltupiai.log), [HD 630 timings](PERFORMANCE.md) and [remaining inaccuracies](KNOWN_ISSUES.md).
+
+## Initial development
+
 The workspace initially contained six photographs. The requested 1615 image is present under a different name. Local Three.js, Vite, TypeScript, ws and Playwright installed. Building a new metric Blender mesh with named moving parts. See ROADMAP.md for verification order.
 
 Vehicle milestone. Blender 4.3.2 and Meshopt export succeeded. In Brave the first pass revealed tire clipping, wrong crop and short rear glass. Revised wheel wells, floor and window spacing. The current comparison and overlay use the supplied 1615 photo. Screenshots include both sides, roof, driver, saloon, rear, front and night. Fine weathering, depth of glass, cable curves and precise trim still differ. The local Blender executable lives under .tools, excluded from source.

@@ -1,5 +1,13 @@
 # Asset provenance
 
+## Baltupiai
+
+The [district database and notice](public/baltupiai/NOTICE.txt) ship alongside the game. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), supplied via Geofabrik. The derivative map database is available as [map.json](public/baltupiai/map.json) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Contains modified Copernicus Land Monitoring Service information 2012, European Environment Agency. [Elevation](public/baltupiai/height.json) is adapted from Lithuanian SSVA / NŽT INSPIRE data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Keep the notice and attribution with redistributed data.
+
+The [survey](geodata/README.md) records the data transformations. The [reference links](geodata/FIELDWORK.md) are for manual comparison. No third-party street photos, commercial map imagery or orthophoto tiles were imported into the scene. The district captures are game renders. Façade textures, street and shop lettering, road effects, the parcel locker, recycling containers and rack are original procedural work. Brand names identify local landmarks. Their owners retain their rights.
+
+## Vehicle and common assets
+
 The supplied photographs remain in references/ for local evaluation. The source photographers and redistribution permissions have not been established. The comparison and overlay JPEGs also contain the supplied primary photo. Keep those files for internal review. Neither the photographs nor those two composites ship in dist/.
 
 The original vehicle mesh, procedural paint masks, upholstery, equipment, collector assemblies, canvas signs, crew, scenery, Blender-generated winter world GLBs and PBR atlases (blender_scripts/ -> public/assets/), weather shaders and generated sound layers were made in this project. The livery, fleet identifier, abbreviated VVT sign, and Lithuanian street kiosk signage ("Lietuvos Spauda", "Kebabai") reproduce authentic regional subjects for atmosphere; no rights in any operator's, manufacturer's, or brand marks are claimed. public/departure.wav is a five-second recording supplied by the project owner on 2026-12-19. Its source and redistribution permission have not been established, and it ships in dist/. Apart from it, no recordings, third-party game assets, external bus meshes, map tiles, panorama images or commercial models are used. No project-wide redistribution license has been assigned.

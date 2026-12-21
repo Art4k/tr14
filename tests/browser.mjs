@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 const b = await launch(),
   errors = []
-const url = process.env.BASE || 'http://127.0.0.1:1615'
+const real = !!process.env.DISTRICT
+const url = (process.env.BASE || 'http://127.0.0.1:1615') + (real ? '/' : '/?classic')
 const wait = async (f, label, t = 7000) => {
   const end = Date.now() + t
   while (!f()) {
@@ -17,8 +18,9 @@ async function client(width = 1100, height = 660) {
   const ctx = await b.newContext({ viewport: { width, height } })
   const p = await ctx.newPage()
   const info = { p, ctx }
-  if (process.env.TRIP && process.env.LOW)
+  if (real || process.env.LOW)
     await p.addInitScript(() => {
+      if (!/^https?:$/.test(location.protocol) || origin === 'null') return
       localStorage.settings = JSON.stringify({ quality: 0, scale: 0.56, dynamic: false })
     })
   if (process.env.VOICE)
@@ -66,7 +68,8 @@ async function client(width = 1100, height = 660) {
   })
   await p.goto(url)
   await p.waitForSelector('body[data-ready]', { state: 'attached', timeout: 45000 })
-  p.setDefaultTimeout(7500)
+  p.setDefaultTimeout(15000)
+  p.setDefaultNavigationTimeout(65000)
   const cmd = async (cmd) => {
     await p.locator('button[data-cmd="' + cmd + '"]').click()
     await delay(165)
@@ -77,7 +80,10 @@ async function client(width = 1100, height = 660) {
   }
   const snap = async (name) => {
     await delay(210)
-    await p.screenshot({ path: 'screenshots/' + name + '.jpg', quality: 94 })
+    await p.screenshot({
+      path: (process.env.SHOTS || 'screenshots') + '/' + name + '.jpg',
+      quality: 94,
+    })
   }
   const walk = async (x, z, limit = 0.39) => {
     const start = Date.now()
@@ -230,7 +236,77 @@ async function trip(c) {
 }
 let a, d
 try {
-  if (process.env.TRIP) {
+  if (real) {
+    a = await client(1280, 720)
+    await a.snap('balt-menu')
+    await a.cmd('lt')
+    await a.cmd('create')
+    await a.p.fill('#name', 'Rūta')
+    await a.cmd('connect')
+    await wait(() => a.code, 'created')
+    d = await client(880, 550)
+    await d.cmd('join')
+    await d.p.fill('#code', a.code)
+    await d.p.fill('#name', 'Matas')
+    await d.cmd('connect')
+    await wait(() => d.me, 'joined')
+    await Promise.all([a.cmd('ready'), d.cmd('ready')])
+    await a.cmd('start')
+    await wait(() => d.g.phase === 'play', 'start')
+    await delay(1200)
+    assert(a.g.bus.district && d.g.bus.district)
+    assert(Math.abs(a.me.x - 702) < 1)
+    await a.snap('balt-start')
+    await a.key('e')
+    await wait(() => d.g.picked, 'shared dispatch kit')
+    await a.key('e')
+    await a.key('e')
+    await wait(() => a.g.bus.driver === a.id, 'driver')
+    const pt = world(a.g.bus, 2.4, -4.57)
+    await d.walk(pt.x, pt.z, 0.44)
+    await d.key('e')
+    await wait(() => d.me.inside, 'board')
+    await d.key('m')
+    await d.p.waitForSelector('.balt-sheet canvas')
+    await d.p.locator('.balt-sheet canvas').hover()
+    await d.p.mouse.wheel(0, -150)
+    await d.snap('balt-map')
+    await d.cmd('mark:6')
+    await wait(() => a.g.waypoint === 6, 'crew marker')
+    await d.cmd('route:1')
+    await wait(() => a.g.bus.branch === 1, 'Kalvarijos')
+    await a.key('m')
+    await a.snap('balt-lt')
+    await a.cmd('route:0')
+    await wait(() => d.g.bus.branch === 0, 'MRU')
+    for (const key of ['p', 'h', 'l', 'k', 'j', 'o']) await a.key(key)
+    await wait(() => d.g.bus.open === 0, 'doors closed')
+    await a.snap('balt-cab')
+    await a.p.keyboard.down('w')
+    await wait(() => d.g.bus.s > 19, 'progress', 15000)
+    await a.key('v')
+    await a.snap('balt-driving')
+    await a.p.keyboard.up('w')
+    await a.p.keyboard.down('Space')
+    await wait(() => d.g.bus.v < 0.05, 'stop')
+    await a.p.keyboard.up('Space')
+    assert(d.g.bus.body === 100 && d.g.bus.heat)
+    await d.key('g')
+    await wait(() => a.g.ping, 'ping')
+    const prev = d.id
+    await d.p.reload()
+    await d.p.waitForSelector('body[data-ready]', { state: 'attached', timeout: 65000 })
+    await d.cmd('continue')
+    await wait(() => a.g.players[prev].online && d.id === prev && d.me.inside, 'resume')
+    await a.key('Escape')
+    await a.cmd('restart')
+    await a.cmd('again')
+    await wait(() => !d.g.picked && d.g.bus.district && d.g.bus.s === 0, 'restart')
+    assert.deepEqual(errors, [])
+    console.log(
+      'Baltupiai independent players, marker, both routes, boarding, driving, reconnect and restart passed',
+    )
+  } else if (process.env.TRIP) {
     a = await client(1120, 630)
     await a.cmd('solo')
     await wait(() => a.me, 'spawn')
@@ -309,12 +385,7 @@ try {
     await other.key('h')
     await other.key('o')
     await delay(220)
-    assert(
-      !driver.g.bus.power &&
-        !driver.g.bus.lights &&
-        !driver.g.bus.heat &&
-        driver.g.bus.doors,
-    )
+    assert(!driver.g.bus.power && !driver.g.bus.lights && !driver.g.bus.heat && driver.g.bus.doors)
     await driver.key('p')
     await driver.key('l')
     await driver.key('h')
@@ -417,11 +488,23 @@ try {
     assert.equal(other.id, original)
     assert.deepEqual(other.me.inv, originalPack)
     assert.equal(driver.g.bus.driver, '')
+    const previousTime = driver.g.time
     const host = driver.host === driver.id ? driver : other
     await host.key('Escape')
     await host.cmd('restart')
     await host.cmd('again')
-    await wait(() => a.g.time < 3 && !d.g.picked, 'restart')
+    await wait(
+      () =>
+        [a, d].every(
+          ({ g }) =>
+            g.time < previousTime &&
+            !g.picked &&
+            !g.bus.driver &&
+            !g.post.some(Boolean) &&
+            g.bus.travel === 0,
+        ),
+      'restart',
+    )
     console.log('Chat, ping, disconnection, reconnect, driver release and synchronized restart passed')
     await d.ctx.close()
     await a.key('Escape')

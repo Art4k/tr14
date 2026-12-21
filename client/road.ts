@@ -97,7 +97,7 @@ export function road() {
       const steps = 48
       for (let st = 0; st <= steps; st++) {
         const px = Math.floor(cx + (nx - cx) * (st / steps))
-        const py = (((Math.floor(cy + (ny - cy) * (st / steps))) % h) + h) % h
+        const py = ((Math.floor(cy + (ny - cy) * (st / steps)) % h) + h) % h
         if (px >= 1 && px < w - 1) {
           crackField[py * w + px] = 1.0
           if (px + 1 < w) crackField[py * w + px + 1] = Math.max(crackField[py * w + px + 1], 0.65)
@@ -266,21 +266,20 @@ export function road() {
         // - Packed snow: 0.89–0.96
         // - Shallow puddles & potholes: 0.18–0.30 (gritty Baltic tarmac, never plastic mirror!)
         let roughVal =
-          0.68 +
-          0.22 * snowPack +
-          0.06 * slushWall +
-          0.05 * dirt +
-          0.08 * patch +
-          0.05 * grain
+          0.68 + 0.22 * snowPack + 0.06 * slushWall + 0.05 * dirt + 0.08 * patch + 0.05 * grain
         roughVal = Math.max(0.58, Math.min(0.96, roughVal))
         roughVal = T.MathUtils.lerp(roughVal, 0.18 + 0.12 * (1 - puddleMask), puddleMask)
         if (potDepth > 0.05) roughVal = Math.min(roughVal, 0.18 + (1 - potDepth) * 0.14)
 
         // Normal-map slopes for carved groove walls, lumpy snow grain, tire ripples & asphalt crack crevices
         const crackSlopeX =
-          (crackField[y * w + ((x + 1) % w)] - crackField[y * w + ((x - 1 + w) % w)]) * 54 * (1 - snowPack * 0.75)
+          (crackField[y * w + ((x + 1) % w)] - crackField[y * w + ((x - 1 + w) % w)]) *
+          54 *
+          (1 - snowPack * 0.75)
         const crackSlopeY =
-          (crackField[((y + 1) % h) * w + x] - crackField[((y - 1 + h) % h) * w + x]) * 54 * (1 - snowPack * 0.75)
+          (crackField[((y + 1) % h) * w + x] - crackField[((y - 1 + h) % h) * w + x]) *
+          54 *
+          (1 - snowPack * 0.75)
         const treadRipple = groove * Math.sin(y * 0.9 + x * 0.08) * 18
         const snowSlopeX =
           (field[y * w + ((x + 3) % w)] - field[y * w + ((x - 3 + w) % w)]) * (78 + 108 * snowPack)
@@ -295,8 +294,14 @@ export function road() {
 
         surface.set(
           [
-            Math.max(0, Math.min(255, 128 + snowSlopeX + gSlopeX * 18 + crackSlopeX + grain * 24 + potRimX)),
-            Math.max(0, Math.min(255, 128 + snowSlopeY + treadRipple + crackSlopeY + (r() - 0.5) * 28 + potRimY)),
+            Math.max(
+              0,
+              Math.min(255, 128 + snowSlopeX + gSlopeX * 18 + crackSlopeX + grain * 24 + potRimX),
+            ),
+            Math.max(
+              0,
+              Math.min(255, 128 + snowSlopeY + treadRipple + crackSlopeY + (r() - 0.5) * 28 + potRimY),
+            ),
             240,
             Math.max(38, Math.min(248, Math.round(255 * roughVal))),
           ],
@@ -390,29 +395,41 @@ export function road() {
   const target = new T.WebGLRenderTarget(640, 360)
   const mirror = new T.PerspectiveCamera()
   const projection = { value: new T.Matrix4() },
+    district = { value: false },
     enabled = { value: false }
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.streetReflection = { value: target.texture }
     shader.uniforms.reflectStreet = enabled
     shader.uniforms.streetProject = projection
+    shader.uniforms.winterArterial = district
     shader.vertexShader =
-      'uniform mat4 streetProject; varying vec4 streetUv;\n' +
+      'uniform mat4 streetProject; varying vec4 streetUv; varying vec2 streetXZ;\n' +
       shader.vertexShader.replace(
         '#include <project_vertex>',
         `
      #include <project_vertex>
      streetUv = streetProject * vec4(position,1.);
+     streetXZ = position.xz;
    `,
       )
     shader.fragmentShader =
-      'uniform sampler2D streetReflection; uniform bool reflectStreet; varying vec4 streetUv;\n' +
+      'uniform sampler2D streetReflection; uniform bool reflectStreet; varying vec4 streetUv; varying vec2 streetXZ; uniform bool winterArterial;\n' +
       shader.fragmentShader
         .replace(
           '#include <map_fragment>',
           `
       vec3 rNear = texture2D(map, vMapUv).rgb;
       vec3 rWide = texture2D(map, vMapUv * 0.23 + 0.37).rgb;
+      // Salt and grime on arterial roads break the white ridges between
+      // tracks. World-space variation stays continuous across adjoining ways.
+      if(winterArterial) {
+        vec3 churn = texture2D(map,streetXZ * vec2(.077,.059)).rgb;
+        float coverage = smoothstep(.065,.48,rNear.b);
+        float brine = clamp(.56+churn.r*.54+rWide.g*.34,.58,1.);
+        rNear = mix(rNear*.84+vec3(.016,.017,.019),rNear*brine*.7+.032*churn,coverage);
+        rNear = mix(rNear,vec3(.058,.058,.061)+.16*churn, .23);
+      }
       diffuseColor.rgb *= rNear * mix(vec3(1.0), rWide / 0.45, 0.24);
     `,
         )
@@ -452,15 +469,17 @@ export function road() {
     renderer: T.WebGLRenderer,
     scene: T.Scene,
     camera: T.PerspectiveCamera,
-    ground: T.Mesh,
+    ground: T.Object3D,
     time: number,
+    datum = 0,
   ) {
+    district.value = datum !== 0
     enabled.value = time >= 0
     if (!enabled.value || (time >= last && time - last < 0.33 && mirror.aspect === camera.aspect))
       return
     last = time
     mirror.copy(camera)
-    mirror.position.y = 0.018 - camera.position.y
+    mirror.position.y = 2 * datum + 0.018 - camera.position.y
     const dir = camera.getWorldDirection(new T.Vector3())
     dir.y *= -1
     mirror.lookAt(dir.add(mirror.position))

@@ -1,0 +1,20 @@
+Baltupiai • Vilnius
+
+map.json is a derivative database under the Open Database Licence 1.0.
+© OpenStreetMap contributors. https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+Lithuania PBF via Geofabrik. Clipped, projected, selected and enriched
+with estimated dimensions, parked vehicles, vegetation and lighting.
+Contains modified Copernicus Land Monitoring Service information 2012,
+European Environment Agency (Urban Atlas building height classes).
+https://land.copernicus.eu/en/products/urban-atlas/building-height-2012
+
+height.json is adapted from INSPIRE Annex II Elevation, SSVA Lithuania,
+based on NŽT GDR50LT. Clipped, resampled, interpolated and quantized.
+Licensed under Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+https://www.inspire-geoportal.lt/geoserver/el/wfs?service=WFS&request=GetCapabilities
+
+The data files are available next to this notice. The scenery, story,
+night service, light levels and weather are reconstructions for a game.
+No street photographs, panoramas or orthophoto tiles are included.

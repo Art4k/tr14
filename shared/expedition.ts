@@ -1,4 +1,6 @@
 import { line, sites, site, dist, world, type Point } from './route.ts'
+import { district, type Survey } from './baltGeo.ts'
+import { chainage, haltsAt } from './baltRoute.ts'
 import type { Game, Player, Item } from './game.ts'
 
 // District collections lie down the side streets. The western loop has its own post box.
@@ -74,7 +76,50 @@ export const quota = 3
 export const capacity = 12
 export const lockerCapacity = 30
 export const departure = 24 * 60
-export const outpost = (i: number, route: number) => {
+// The mail and rescue story is fictional. Bind its props to existing
+// parcel lockers and the matching side of each public transport stop.
+const boxes = [12367603924, 13357067832, 11637672369, 14383531216, 14399425449, 10297892924]
+const names = [
+  'Kalvarijų g. 206 A',
+  'Kalvarijų g. 206 B',
+  'IKI · Omniva',
+  'Didlaukio g. 80A',
+  'IKI · Baltupio g.',
+  'Ateities g. · Omniva',
+]
+// Two lockers are mapped indoors. Meet the courier outside the building
+// beside those locker locations. Do not shift the underlying OSM points.
+export const handoffs = new Map<number, Point>([
+  [13357067832, { x: 558.32, z: 1025.7 }],
+  [14383531216, { x: -209.61, z: 418.35 }],
+])
+let source: Survey | undefined
+let parcels: Point[] = []
+function collection(i: number) {
+  if (source !== district) {
+    parcels = boxes.map((id) => {
+      const mark = district.points.find((m) => m[3] === id && m[0] === 'parcel_locker')
+      if (!mark) throw Error('Missing parcel locker ' + id)
+      return handoffs.get(id) ?? { x: mark[1], z: mark[2] }
+    })
+    source = district
+  }
+  return parcels[i]
+}
+function halt(i: number, b: number) {
+  const stops = haltsAt(b)
+  return stops[i === 5 ? stops.length - 1 : i]
+}
+export const placeName = (i: number, b: number, real = false) =>
+  i < sites.length
+    ? real
+      ? halt(i, b).name
+      : sites[i].label
+    : real
+      ? names[i - sites.length]
+      : mail[i - sites.length].label
+export const outpost = (i: number, route: number, real = false) => {
+  if (real) return collection(i)
   const { s, dx } = mail[i]
   return { x: line(s, route) + dx, z: -s }
 }
@@ -84,7 +129,7 @@ export const loaded = (g: Game, i: number) => Object.values(g.players).some((p) 
 export const mailQuota = (g: Game) => Math.min(mail.length, quota + Math.floor((g.night - 1) / 2))
 export const readyToLeave = (g: Game) => delivered(g) >= mailQuota(g) && g.rescued.some(Boolean)
 export const streetBox = (g: Game, p: Player) =>
-  p.inside ? -1 : mail.findIndex((_, i) => dist(p, outpost(i, g.bus.branch)) < 2.45)
+  p.inside ? -1 : mail.findIndex((_, i) => dist(p, outpost(i, g.bus.branch, g.bus.district)) < 2.45)
 export const together = (g: Game, p: Player) =>
   Object.values(g.players)
     .filter((q) => q.online && q !== p && q.inside === p.inside && dist(q, p) < 2.7)
@@ -93,8 +138,18 @@ export const recipient = (g: Game, p: Player) =>
   together(g, p).find((q) => !q.down && q.inv.length < capacity)
 export const stocked = (g: Game, p: Player) =>
   p.inside && g.bus.heat && g.bus.warm > 3 && p.inv.includes('tea') && p.inv.includes('food')
-export const coord = (id: number, route: number) =>
-  id < sites.length ? site(id, route) : outpost(id - sites.length, route)
+export const coord = (id: number, route: number, real = false): Point =>
+  id < sites.length
+    ? real
+      ? halt(id, route).platform
+      : site(id, route)
+    : outpost(id - sites.length, route, real)
+export function metresTo(g: Game, i: number) {
+  const b = g.bus
+  if (!b.district) return -coord(i, b.branch).z + b.z
+  const to = i < sites.length ? halt(i, b.branch).s : chainage(coord(i, b.branch, true), b.branch)
+  return to - b.s
+}
 export const marked = (g: Game, id: number) =>
   id >= sites.length
     ? g.post[id - sites.length] || loaded(g, id - sites.length)
@@ -116,7 +171,7 @@ export function destination(g: Game) {
     for (let i = 0; i < mail.length; i++)
       if (!marked(g, i + sites.length)) options.push(i + sites.length)
   if (!g.rescued.some(Boolean)) options.push(2, 3)
-  const distance = (i: number) => -coord(i, g.bus.branch).z + g.bus.z
+  const distance = (i: number) => metresTo(g, i)
   const cost = (i: number) => (distance(i) < -32 ? 5000 - distance(i) : distance(i))
   return options.sort((a, b) => cost(a) - cost(b))[0] ?? 5
 }

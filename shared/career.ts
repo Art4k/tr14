@@ -1,4 +1,5 @@
-import { sites, clamp } from './route.ts'
+import { haltsAt, track } from './baltRoute.ts'
+import { sites, clamp, dist } from './route.ts'
 import { mail, departure, delivered } from './expedition.ts'
 import type { Game } from './game.ts'
 
@@ -65,8 +66,11 @@ export function prepare(g: Game) {
   const n = g.night
   const thin = n >= 6 ? 2 : n >= 3 ? 1 : 0
   for (const list of g.loot) list.splice(Math.max(1, list.length - thin))
-  g.waiting = halts.map((_, i) =>
-    i === halts.length - 1 ? 0 : 1 + ((i * 7 + n) % 3) + Math.floor(n / 4),
+  // Allocate both alternate branches. A late line change must keep
+  // existing passenger seat assignments and the longer branch's queue.
+  const stops = g.bus.district ? haltsAt(1).slice(1) : halts
+  g.waiting = stops.map((_, i) =>
+    i === stops.length - 1 ? 0 : 1 + ((i * 7 + n) % 3) + Math.floor(n / 4),
   )
 }
 
@@ -113,7 +117,8 @@ export function settle(c: Career, g: Game) {
   }
 }
 // Upgrades are bought between shifts, or at the depot before the kit is taken.
-export const shopOpen = (g: Game) => g.phase !== 'play' || (!g.picked && -g.bus.z < 25)
+export const shopOpen = (g: Game) =>
+  g.phase !== 'play' || (!g.picked && (g.bus.district ? g.bus.s : -g.bus.z) < 25)
 export function buy(c: Career, g: Game, k: string) {
   if (!(upgradeKeys as readonly string[]).includes(k) || !shopOpen(g)) return false
   const key = k as UpgradeKey,
@@ -136,26 +141,33 @@ export type Rider = { seat: number; from: number; to: number; mood: number }
 // taken lists the seats that crew members occupy.
 export function traffic(g: Game, dt: number, taken: number[], seatCount: number) {
   const b = g.bus,
-    s = -b.z
+    s = b.district ? b.s : -b.z
+  const stops = b.district
+    ? haltsAt(b.branch)
+        .slice(1)
+        .map((h) => h.s)
+    : halts
   for (const r of g.riders)
     r.mood = clamp(r.mood + dt * (b.warm > 12 ? 0.004 : b.warm < 3 ? -0.006 : 0), 0, 1)
   // More people come out to the stops ahead as the night goes on.
   if (g.time >= g.crowd) {
     g.crowd = g.time + 50
-    const ahead = halts.map((h, i) => i).filter((i) => halts[i] > s + 120 && i < halts.length - 1)
+    const ahead = stops.map((h, i) => i).filter((i) => stops[i] > s + 120 && i < stops.length - 1)
     if (ahead.length) {
       const i = ahead[Math.floor(Math.random() * ahead.length)]
       g.waiting[i] = Math.min(5, g.waiting[i] + 1)
     }
   }
-  const here = halts.findIndex((h) => Math.abs(h - s) < 24)
+  const here = stops.findIndex(
+    (h) => Math.abs(h - s) < 24 && (!b.district || dist(b, track(h, b.branch)) < 24),
+  )
   if (here < 0 || Math.abs(b.v) > 0.08 || b.open < 0.7) {
     g.boarded = g.time
     return
   }
   if (g.time - g.boarded < 0.9) return
   g.boarded = g.time
-  const leaving = g.riders.findIndex((r) => r.to === here || here === halts.length - 1)
+  const leaving = g.riders.findIndex((r) => r.to === here || here === stops.length - 1)
   if (leaving >= 0) {
     const [r] = g.riders.splice(leaving, 1)
     const paid = fare(r.from, here, r.mood)
@@ -164,7 +176,7 @@ export function traffic(g: Game, dt: number, taken: number[], seatCount: number)
     g.pay = { amount: paid, mood: r.mood, time: g.time }
     return
   }
-  if (g.waiting[here] <= 0 || here >= halts.length - 1) return
+  if (g.waiting[here] <= 0 || here >= stops.length - 1) return
   const free = Array.from({ length: seatCount }, (_, i) => i).filter(
     (i) => !taken.includes(i) && !g.riders.some((r) => r.seat === i),
   )
@@ -173,7 +185,7 @@ export function traffic(g: Game, dt: number, taken: number[], seatCount: number)
   g.riders.push({
     seat: free[Math.floor(Math.random() * free.length)],
     from: here,
-    to: here + 1 + Math.floor(Math.random() * (halts.length - 1 - here)),
+    to: here + 1 + Math.floor(Math.random() * (stops.length - 1 - here)),
     mood: b.warm > 10 ? 0.8 : 0.6,
   })
 }

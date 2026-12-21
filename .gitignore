@@ -4,3 +4,5 @@ dist/
 *.blend1
 .saves/
 blender_scripts/textures/
+
+__pycache__/

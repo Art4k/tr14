@@ -1,0 +1,740 @@
+{
+  "version": 1,
+  "crs": "EPSG:3346",
+  "origin": [
+    582000,
+    6067000
+  ],
+  "units": "metres",
+  "cameraConvention": "x = easting − 582000, z = 6067000 − northing. bearing is clockwise degrees from LKS-94 grid north. trueBearing is WGS84 azimuth. Positive pitch looks up. Eye height, angles and horizontal field of view are estimates.",
+  "sources": {
+    "ortho-junction": {
+      "title": "Vilniaus planas ORTO 2024 LKS · junction",
+      "url": "https://gis.vplanas.lt/arcgis/rest/services/Baziniai_zemelapiai/ORTO_2024_LKS/MapServer/export?bbox=581590,6066510,581870,6066790&size=780,780&bboxSR=3346&imageSR=3346&format=jpg&f=image",
+      "date": "2024",
+      "scope": "North-up public orthophoto. Inspect only. Compare kerbs, junctions, open space and roof arrangement. Elevated roofs can be displaced from their footprints."
+    },
+    "ortho-academy": {
+      "title": "Vilniaus planas ORTO 2024 LKS · academy",
+      "url": "https://gis.vplanas.lt/arcgis/rest/services/Baziniai_zemelapiai/ORTO_2024_LKS/MapServer/export?bbox=581859,6066549,582141,6066831&size=780,780&bboxSR=3346&imageSR=3346&format=jpg&f=image",
+      "date": "2024",
+      "scope": "North-up public orthophoto. Inspect only. Compare kerbs, junctions, open space and roof arrangement. Elevated roofs can be displaced from their footprints."
+    },
+    "ortho-kalvariju": {
+      "title": "Vilniaus planas ORTO 2024 LKS · kalvariju",
+      "url": "https://gis.vplanas.lt/arcgis/rest/services/Baziniai_zemelapiai/ORTO_2024_LKS/MapServer/export?bbox=582249,6066306,582557,6066614&size=780,780&bboxSR=3346&imageSR=3346&format=jpg&f=image",
+      "date": "2024",
+      "scope": "North-up public orthophoto. Inspect only. Compare kerbs, junctions, open space and roof arrangement. Elevated roofs can be displaced from their footprints."
+    },
+    "ortho-kazlausko": {
+      "title": "Vilniaus planas ORTO 2024 LKS · kazlausko",
+      "url": "https://gis.vplanas.lt/arcgis/rest/services/Baziniai_zemelapiai/ORTO_2024_LKS/MapServer/export?bbox=582425,6065763,582713,6066051&size=780,780&bboxSR=3346&imageSR=3346&format=jpg&f=image",
+      "date": "2024",
+      "scope": "North-up public orthophoto. Inspect only. Compare kerbs, junctions, open space and roof arrangement. Elevated roofs can be displaced from their footprints."
+    },
+    "ortho-north": {
+      "title": "Vilniaus planas ORTO 2024 LKS · north",
+      "url": "https://gis.vplanas.lt/arcgis/rest/services/Baziniai_zemelapiai/ORTO_2024_LKS/MapServer/export?bbox=581364,6067209,581782,6067627&size=780,780&bboxSR=3346&imageSR=3346&format=jpg&f=image",
+      "date": "2024",
+      "scope": "North-up public orthophoto. Inspect only. Compare kerbs, junctions, open space and roof arrangement. Elevated roofs can be displaced from their footprints."
+    },
+    "ortho-court": {
+      "title": "Vilniaus planas ORTO 2024 LKS · court",
+      "url": "https://gis.vplanas.lt/arcgis/rest/services/Baziniai_zemelapiai/ORTO_2024_LKS/MapServer/export?bbox=581680,6066633,581928,6066881&size=780,780&bboxSR=3346&imageSR=3346&format=jpg&f=image",
+      "date": "2024",
+      "scope": "North-up public orthophoto. Inspect only. Compare kerbs, junctions, open space and roof arrangement. Elevated roofs can be displaced from their footprints."
+    },
+    "ortho-east": {
+      "title": "Vilniaus planas ORTO 2024 LKS · east",
+      "url": "https://gis.vplanas.lt/arcgis/rest/services/Baziniai_zemelapiai/ORTO_2024_LKS/MapServer/export?bbox=582166,6066676,582714,6067224&size=780,780&bboxSR=3346&imageSR=3346&format=jpg&f=image",
+      "date": "2024",
+      "scope": "North-up public orthophoto. Inspect only. Compare kerbs, junctions, open space and roof arrangement. Elevated roofs can be displaced from their footprints."
+    },
+    "ortho-west": {
+      "title": "Vilniaus planas ORTO 2024 LKS · west",
+      "url": "https://gis.vplanas.lt/arcgis/rest/services/Baziniai_zemelapiai/ORTO_2024_LKS/MapServer/export?bbox=581012,6066785,581442,6067215&size=780,780&bboxSR=3346&imageSR=3346&format=jpg&f=image",
+      "date": "2024",
+      "scope": "North-up public orthophoto. Inspect only. Compare kerbs, junctions, open space and roof arrangement. Elevated roofs can be displaced from their footprints."
+    },
+    "ortho-south": {
+      "title": "Vilniaus planas ORTO 2024 LKS · south",
+      "url": "https://gis.vplanas.lt/arcgis/rest/services/Baziniai_zemelapiai/ORTO_2024_LKS/MapServer/export?bbox=581792,6065995,582280,6066483&size=780,780&bboxSR=3346&imageSR=3346&format=jpg&f=image",
+      "date": "2024",
+      "scope": "North-up public orthophoto. Inspect only. Compare kerbs, junctions, open space and roof arrangement. Elevated roofs can be displaced from their footprints."
+    },
+    "ortho-corridor": {
+      "title": "Vilniaus planas ORTO 2024 LKS · corridor",
+      "url": "https://gis.vplanas.lt/arcgis/rest/services/Baziniai_zemelapiai/ORTO_2024_LKS/MapServer/export?bbox=581357,6066883,581733,6067259&size=780,780&bboxSR=3346&imageSR=3346&format=jpg&f=image",
+      "date": "2024",
+      "scope": "North-up public orthophoto. Inspect only. Compare kerbs, junctions, open space and roof arrangement. Elevated roofs can be displaced from their footprints."
+    },
+    "plan8": {
+      "title": "Vilniaus vystymo kompanija · Apie 0,37 ha teritorijos prie Baltupio gatvės detalusis planas, PDF p. 8",
+      "url": "https://vilnius.lt/rest/assets/57ab1cf5-7af2-4019-aaa1-832768721330?download=#page=8",
+      "date": "2025-03",
+      "scope": "Existing-site photograph index"
+    },
+    "plan9": {
+      "title": "Vilniaus vystymo kompanija · Apie 0,37 ha teritorijos prie Baltupio gatvės detalusis planas, PDF p. 9",
+      "url": "https://vilnius.lt/rest/assets/57ab1cf5-7af2-4019-aaa1-832768721330?download=#page=9",
+      "date": "2025-03",
+      "scope": "Existing-site photographs. Date is publication, capture date unknown."
+    },
+    "plan10": {
+      "title": "Vilniaus vystymo kompanija · Apie 0,37 ha teritorijos prie Baltupio gatvės detalusis planas, PDF p. 10",
+      "url": "https://vilnius.lt/rest/assets/57ab1cf5-7af2-4019-aaa1-832768721330?download=#page=10",
+      "date": "2025-03",
+      "scope": "Existing-site photographs. Date is publication, capture date unknown."
+    },
+    "plan11": {
+      "title": "Vilniaus vystymo kompanija · Apie 0,37 ha teritorijos prie Baltupio gatvės detalusis planas, PDF p. 11",
+      "url": "https://vilnius.lt/rest/assets/57ab1cf5-7af2-4019-aaa1-832768721330?download=#page=11",
+      "date": "2025-03",
+      "scope": "Existing-site photographs. Date is publication, capture date unknown."
+    },
+    "cycle18": {
+      "title": "Baltupio gatvės atkarpa nuo Didlaukio g. iki Ateities g., PDF p. 18",
+      "url": "https://vilnius.lt/rest/assets/539c6c6b-28f6-4058-8ee1-ddecc51fb52e#page=18",
+      "date": "2021-09",
+      "scope": "Existing footway elevations"
+    },
+    "cycle22": {
+      "title": "Baltupio gatvės atkarpa nuo Didlaukio g. iki Ateities g., PDF p. 22",
+      "url": "https://vilnius.lt/rest/assets/539c6c6b-28f6-4058-8ee1-ddecc51fb52e#page=22",
+      "date": "2021-09",
+      "scope": "Historical scene photographs in municipal vegetation survey. Do not copy imagery."
+    },
+    "cycle23": {
+      "title": "Baltupio gatvės atkarpa nuo Didlaukio g. iki Ateities g., PDF p. 23",
+      "url": "https://vilnius.lt/rest/assets/539c6c6b-28f6-4058-8ee1-ddecc51fb52e#page=23",
+      "date": "2021-09",
+      "scope": "Historical scene photographs in municipal vegetation survey. Do not copy imagery."
+    },
+    "did": {
+      "title": "Didlaukio gatvės atkarpos nuo Kalvarijų gatvės iki Baltupio gatvės Vilniuje kapitalinio remonto projektas, PDF pp. 6–7",
+      "url": "https://vilnius.lt/rest/assets/d9297ac6-0f71-455a-b918-981da81ff778#page=7",
+      "date": "2018-09",
+      "scope": "Planning dimensions. Not an as-built survey."
+    },
+    "school": {
+      "title": "Vilniaus miesto savivaldybė · Sveika, VASARA Baltupiuose",
+      "url": "https://vilnius.lt/savivaldybe/vasaros-stovyklos/sveika-vasara-baltupiuose-2026",
+      "date": "2026",
+      "scope": "School main entrance, photo date unknown",
+      "photo": "https://vilnius.lt/nfe/assets/3b0af3b2-8a42-49ec-b573-a83e59824673/Baltupiai.jpg"
+    },
+    "edu": {
+      "title": "EDU Vilnius · Vilniaus Baltupių progimnazija",
+      "url": "https://www.eduvilnius.lt/mokykla/fablab-dirbtuves/vilniaus-baltupiu-progimnazija/",
+      "date": null,
+      "scope": "Earlier entrance with a different sign and the same two-column canopy"
+    },
+    "iki": {
+      "title": "IKI · Baltupiai, storefront seen through bus doors",
+      "url": "https://baltasislinaris.lt/vilnius/iki-baltupiai/",
+      "date": null,
+      "scope": "Retail directory photo. Angle and date uncertain.",
+      "photo": "https://cdn.storage-cdn.top/baltasislinaris/images/iki-baltupiai.jpg"
+    },
+    "oldstore": {
+      "title": "Vilnius21 · Didlaukio 80A",
+      "url": "https://vilnius21.lt/didlaukio80a-n13153.html",
+      "date": null,
+      "scope": "Historic EUROSPAR frontage. Outdated retail signage."
+    },
+    "tower": {
+      "title": "Vilnius21 · Didlaukio 17",
+      "url": "https://vilnius21.lt/didlaukio17-n13181.html",
+      "date": null,
+      "scope": "Two architectural views and 13 storeys reported. Conflicts with OSM 20."
+    },
+    "old1": {
+      "title": "Vilnius21 · Didlaukio 1",
+      "url": "https://vilnius21.lt/didlaukio1-n13183.html",
+      "date": null,
+      "scope": "Old MEDIA commercial frontage. Parcel mapped under redevelopment. Do not infer present tenant."
+    },
+    "kaz": {
+      "title": "Vilnius21 · Jono Kazlausko 1A / Kalvarijų 206A",
+      "url": "https://vilnius21.lt/jkazlausko1akalvariju206a-n7629.html",
+      "date": null,
+      "scope": "Historic glass strip frontage, industrial fence. Exact building and continued existence uncertain."
+    },
+    "ate": {
+      "title": "Vilnius21 · Ateities 10",
+      "url": "https://vilnius21.lt/ateities10-n13517.html",
+      "date": null,
+      "scope": "Historical red and pale service buildings. Avoid transferring this colour to the entire current parcel."
+    },
+    "park": {
+      "title": "Vilnijos vartai · Baltupiai",
+      "url": "https://www.vilnijosvartai.lt/vietoves/baltupiai/",
+      "date": null,
+      "scope": "District context, natural and local names."
+    },
+    "osm": {
+      "title": "OpenStreetMap contributors · district map",
+      "url": "https://www.openstreetmap.org/#map=15/54.7291/25.2738",
+      "date": "2026-12-19",
+      "scope": "Feature IDs from the project Geofabrik extract. ODbL 1.0, https://www.openstreetmap.org/copyright"
+    },
+    "maps": {
+      "title": "Google Maps · Didlaukio crossroads",
+      "url": "https://www.google.com/maps/@54.7291,25.2679,18z",
+      "date": null,
+      "scope": "Manually checked labels and spatial relationships. No exported geometry."
+    },
+    "satellite": {
+      "title": "Google Maps · aerial context",
+      "url": "https://www.google.com/maps/@54.7296,25.2693,238m/data=!3m1!1e3",
+      "date": null,
+      "scope": "Manual cross-check only. No captures shipped or mapped into assets."
+    }
+  },
+  "cameras": [
+    {
+      "id": "signals",
+      "x": -323,
+      "z": 417,
+      "lat": 54.7289652,
+      "lon": 25.2680766,
+      "bearing": 2,
+      "trueBearing": 3.04,
+      "eye": 1.65,
+      "pitch": 4,
+      "hfov": 84,
+      "match": "photo 5",
+      "source": "plan11",
+      "related": [
+        "plan8",
+        "ortho-junction",
+        "maps"
+      ],
+      "osm": [
+        "n32339618",
+        "n646919486",
+        "w4926514",
+        "w151276966",
+        "w69363971"
+      ],
+      "notes": "North through the signal cluster. Small traffic island left, partly screened reddish gable at right, divided arterial farther left. Compare markings and lamp positions.",
+      "confidence": "high site, approximate camera"
+    },
+    {
+      "id": "cycle",
+      "x": -302,
+      "z": 392,
+      "lat": 54.7291863,
+      "lon": 25.2684096,
+      "bearing": 350,
+      "trueBearing": 351.04,
+      "eye": 1.65,
+      "pitch": 3,
+      "hfov": 80,
+      "match": "photo 4",
+      "source": "plan10",
+      "related": [
+        "plan8",
+        "ortho-junction",
+        "satellite"
+      ],
+      "osm": [
+        "w69363971",
+        "w255603118",
+        "w385380688",
+        "w1313632381"
+      ],
+      "notes": "Branch at the NE corner. Red cycle pavement with dashed white division on the left. Rectangular grey pavers, tactile strip and dark wayfinding pole. Orange panel end to right.",
+      "confidence": "high site, approximate camera"
+    },
+    {
+      "id": "slabs",
+      "x": -354,
+      "z": 229,
+      "lat": 54.730659,
+      "lon": 25.2676482,
+      "bearing": 130,
+      "trueBearing": 131.04,
+      "eye": 1.65,
+      "pitch": 6,
+      "hfov": 83,
+      "match": "photo 1",
+      "source": "plan9",
+      "related": [
+        "plan8",
+        "ortho-junction",
+        "ortho-court"
+      ],
+      "osm": [
+        "w8023692",
+        "w236689811",
+        "w69363971"
+      ],
+      "notes": "Look SE from north access drive. Five storeys step up to nine. Enclosed balcony stacks, mottled terracotta panel end, open lawn and a conspicuous cluster of dark spruce.",
+      "confidence": "high site, approximate camera"
+    },
+    {
+      "id": "gables",
+      "x": -303,
+      "z": 228,
+      "lat": 54.7306597,
+      "lon": 25.2684401,
+      "bearing": 175,
+      "trueBearing": 176.04,
+      "eye": 1.65,
+      "pitch": 5,
+      "hfov": 74,
+      "match": "photo 2",
+      "source": "plan9",
+      "related": [
+        "plan8",
+        "ortho-court"
+      ],
+      "osm": [
+        "w8023692",
+        "w236689811",
+        "w69363971"
+      ],
+      "notes": "On north access lane facing south. Orange blind wall and its panel grid left, pale side wall partly screened by bare deciduous trees.",
+      "confidence": "medium"
+    },
+    {
+      "id": "iki",
+      "x": -270,
+      "z": 404,
+      "lat": 54.7290734,
+      "lon": 25.2689029,
+      "bearing": 159,
+      "trueBearing": 160.04,
+      "eye": 2.2,
+      "pitch": 9,
+      "hfov": 83,
+      "match": "street photograph",
+      "source": "iki",
+      "related": [
+        "oldstore",
+        "ortho-junction"
+      ],
+      "osm": [
+        "w19782735",
+        "n1429780888"
+      ],
+      "notes": "Look toward the street-facing corner of the supermarket from the eastbound bus stop approach. Glass base, charcoal horizontal louvers and raised green/yellow sign. Do not infer old EUROSPAR lettering.",
+      "confidence": "medium building, low camera"
+    },
+    {
+      "id": "school",
+      "x": -6,
+      "z": 336,
+      "lat": 54.7296412,
+      "lon": 25.2730197,
+      "bearing": 11,
+      "trueBearing": 12.04,
+      "eye": 1.65,
+      "pitch": 9,
+      "hfov": 84,
+      "match": "entrance photograph",
+      "source": "school",
+      "related": [
+        "edu",
+        "ortho-academy"
+      ],
+      "osm": [
+        "r1262674",
+        "w8023775",
+        "n8168772504"
+      ],
+      "notes": "Look through low green mesh fence. Main wing has three visible floors, paired windows, cream render, sage surrounds and two-post canopy. Spruce and flagpoles east of doors. Check the different heights of the gym and wings.",
+      "confidence": "high site, approximate camera"
+    },
+    {
+      "id": "tower",
+      "x": 112,
+      "z": 425,
+      "lat": 54.7288225,
+      "lon": 25.2748261,
+      "bearing": 343,
+      "trueBearing": 344.04,
+      "eye": 1.65,
+      "pitch": 15,
+      "hfov": 73,
+      "match": "first photograph",
+      "source": "tower",
+      "related": [
+        "ortho-academy"
+      ],
+      "osm": [
+        "w186438973"
+      ],
+      "notes": "Northwest across Didlaukio toward the red brick tower at 17. Paired vertical loggia stacks divided by white bands, sparse punched side windows and raised roof core. Directory lists 13 versus OSM 20.",
+      "confidence": "medium form, approximate camera"
+    },
+    {
+      "id": "jomantas",
+      "x": -454,
+      "z": -83,
+      "lat": 54.7334778,
+      "lon": 25.2661834,
+      "bearing": 344,
+      "trueBearing": 345.03,
+      "eye": 1.65,
+      "pitch": 1,
+      "hfov": 77,
+      "match": "upper left photograph",
+      "source": "cycle23",
+      "related": [
+        "cycle18",
+        "ortho-corridor",
+        "park"
+      ],
+      "osm": [
+        "w4926514"
+      ],
+      "notes": "Baltupio northbound. Broken centre line, broad grass separation from the arterial, park slope on the right, tree-lined verge. Footway design has changed since this survey.",
+      "confidence": "medium corridor, low camera"
+    },
+    {
+      "id": "ateities",
+      "x": -468,
+      "z": -377,
+      "lat": 54.7361211,
+      "lon": 25.2660484,
+      "bearing": 285,
+      "trueBearing": 286.03,
+      "eye": 1.65,
+      "pitch": 1,
+      "hfov": 86,
+      "match": "upper right photograph",
+      "source": "cycle22",
+      "related": [
+        "cycle18",
+        "ortho-north",
+        "ate"
+      ],
+      "osm": [
+        "n661485496",
+        "w793206777",
+        "w353917038"
+      ],
+      "notes": "Look WNW from the east side of the fuel station toward Ateities junction and the grade-separated arterial. Grass verge, hedge and sheltered platform.",
+      "confidence": "medium corridor, low camera"
+    },
+    {
+      "id": "kalvariju",
+      "x": 467,
+      "z": 604,
+      "lat": 54.7271565,
+      "lon": 25.2802854,
+      "bearing": 331,
+      "trueBearing": 332.05,
+      "eye": 1.65,
+      "pitch": 1,
+      "hfov": 88,
+      "match": "street inspection against orthophoto",
+      "source": "ortho-kalvariju",
+      "related": [
+        "old1",
+        "did"
+      ],
+      "osm": [
+        "w5720052",
+        "w151276972",
+        "n775878094"
+      ],
+      "notes": "On northbound carriageway looking across the turning lane toward Didlaukio. Check divided approach, median termination, platform and open southern grass wedge. The historic photograph cannot verify current redevelopment.",
+      "confidence": "high alignment, exterior unknown"
+    },
+    {
+      "id": "kazlausko",
+      "x": 565,
+      "z": 1069,
+      "lat": 54.7229635,
+      "lon": 25.2816746,
+      "bearing": 87,
+      "trueBearing": 88.05,
+      "eye": 1.65,
+      "pitch": 0,
+      "hfov": 85,
+      "match": "street inspection against orthophoto",
+      "source": "ortho-kazlausko",
+      "related": [
+        "kaz"
+      ],
+      "osm": [
+        "w1137214054",
+        "w377593128",
+        "w377593129",
+        "w62200652"
+      ],
+      "notes": "East along the three-lane flare into Kalvarijų. Yellow hatched junction box, stepped commercial footprint on left beyond forecourt, service buildings across road on right. Historic glass-front industrial space is context only.",
+      "confidence": "high alignment, exterior unknown"
+    },
+    {
+      "id": "cedronas",
+      "x": 174,
+      "z": 768,
+      "lat": 54.7257313,
+      "lon": 25.2756917,
+      "bearing": 287,
+      "trueBearing": 288.04,
+      "eye": 1.65,
+      "pitch": 0,
+      "hfov": 88,
+      "match": "street inspection against orthophoto",
+      "source": "ortho-south",
+      "related": [
+        "park"
+      ],
+      "osm": [
+        "w1462176755",
+        "w578477613"
+      ],
+      "notes": "View from the east bank across the pond. Check curved shore, dense woodland fringe, gaps between the residential wings and pedestrian access.",
+      "confidence": "medium terrain context, low camera"
+    },
+    {
+      "id": "eastern",
+      "x": 402,
+      "z": 52,
+      "lat": 54.7321257,
+      "lon": 25.2794328,
+      "bearing": 349,
+      "trueBearing": 350.04,
+      "eye": 1.65,
+      "pitch": 0,
+      "hfov": 86,
+      "match": "street inspection against orthophoto",
+      "source": "ortho-east",
+      "related": [
+        "park"
+      ],
+      "osm": [
+        "w1137214044"
+      ],
+      "notes": "Look up Kalvarijų with forest-backed apartment groups to west and detached plots to east.",
+      "confidence": "medium alignment, exterior unknown"
+    },
+    {
+      "id": "northwest",
+      "x": -830,
+      "z": 15,
+      "lat": 54.7326583,
+      "lon": 25.2603194,
+      "bearing": 342,
+      "trueBearing": 343.03,
+      "eye": 1.65,
+      "pitch": 0,
+      "hfov": 90,
+      "match": "street inspection against orthophoto",
+      "source": "ortho-west",
+      "related": [
+        "park"
+      ],
+      "osm": [
+        "w5452878"
+      ],
+      "notes": "Check Didlaukio west of Geležinio Vilko. Angled residential wings, woodland and institutional parking.",
+      "confidence": "medium context, low camera"
+    }
+  ],
+  "measurements": [
+    {
+      "feature": "Baltupio eastern sidewalk, between Didlaukio and Ateities",
+      "metric": "existing altitude range m",
+      "value": [
+        160.68,
+        172.24
+      ],
+      "source": "cycle18",
+      "confidence": "survey interval, rises then falls toward Ateities"
+    },
+    {
+      "feature": "Ateities sidewalk near viaduct and Baltupio",
+      "metric": "existing altitude range m",
+      "value": [
+        159.74,
+        163.24
+      ],
+      "source": "cycle18",
+      "confidence": "survey interval"
+    },
+    {
+      "feature": "Didlaukio between Kalvarijų and Baltupio",
+      "metric": "length, red cycleway width and paver walkway width m",
+      "value": [
+        794,
+        2.5,
+        2.25
+      ],
+      "source": "did",
+      "confidence": "design only, local exceptions"
+    },
+    {
+      "feature": "Didlaukio 17",
+      "metric": "storeys",
+      "value": 13,
+      "source": "tower",
+      "confidence": "directory count, conflicts with OSM 20"
+    },
+    {
+      "feature": "Didlaukio 23 main wing",
+      "metric": "storeys visible on entrance side",
+      "value": 3,
+      "source": "school",
+      "confidence": "both photographs, whole OSM complex tagged 2"
+    },
+    {
+      "feature": "Baltupio 49",
+      "metric": "long wall and end width m",
+      "value": [
+        70.7,
+        12.0
+      ],
+      "source": "osm",
+      "osm": "w69363971",
+      "confidence": "OSM estimate, ground survey pending"
+    },
+    {
+      "feature": "Baltupio 51",
+      "metric": "long wall and end width m",
+      "value": [
+        39,
+        12
+      ],
+      "source": "osm",
+      "osm": "w236689811",
+      "confidence": "OSM estimate, ground survey pending"
+    },
+    {
+      "feature": "Didlaukio 80A",
+      "metric": "bounding width and depth m",
+      "value": [
+        60.9,
+        52.2
+      ],
+      "source": "osm",
+      "osm": "w19782735",
+      "confidence": "OSM estimate, ground survey pending"
+    },
+    {
+      "feature": "Cycle crossing east of Baltupio",
+      "metric": "tagged cycle strip width m",
+      "value": 2,
+      "source": "osm",
+      "osm": "w255603118",
+      "confidence": "OSM estimate, ground survey pending"
+    }
+  ],
+  "streetViewAttempts": [
+    {
+      "lat": 54.7291,
+      "lon": 25.2727,
+      "trueHeading": 73,
+      "url": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=54.7291,25.2727&heading=73",
+      "result": "No panorama displayed. Excluded from visual evidence."
+    },
+    {
+      "lat": 54.729086,
+      "lon": 25.2719743,
+      "trueHeading": 272.5,
+      "url": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=54.729086,25.2719743&heading=272.5",
+      "result": "No panorama displayed. Excluded from visual evidence."
+    },
+    {
+      "lat": 54.72755,
+      "lon": 25.27835,
+      "trueHeading": 355,
+      "url": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=54.72755,25.27835&heading=355",
+      "result": "No panorama displayed. Excluded from visual evidence."
+    },
+    {
+      "lat": 54.7291167,
+      "lon": 25.2685086,
+      "trueHeading": 81.05,
+      "url": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=54.7291167,25.2685086&heading=81.05",
+      "result": "No panorama displayed. Excluded from visual evidence."
+    }
+  ],
+  "anchors": [
+    {
+      "id": "Baltupio × Didlaukio",
+      "osm": "n32339618",
+      "x": -317.3,
+      "z": 401.1,
+      "lat": 54.7291071,
+      "lon": 25.2681696,
+      "notes": "Traffic signal node on the OSM road graph. Aerial cross-check at ground level.",
+      "source": "osm"
+    },
+    {
+      "id": "Didlaukio st.",
+      "osm": "n1429780888",
+      "x": -240.1,
+      "z": 408.0,
+      "lat": 54.7290326,
+      "lon": 25.2693659,
+      "notes": "Bus platform near IKI. Shelter, bench, bin, tactile paving and lighting tagged.",
+      "source": "osm"
+    },
+    {
+      "id": "Ateities st.",
+      "osm": "n661485496",
+      "x": -473.7,
+      "z": -361.6,
+      "lat": 54.7359837,
+      "lon": 25.2659556,
+      "notes": "Bus platform. Shelter, bench, bin and lighting tagged.",
+      "source": "osm"
+    },
+    {
+      "id": "Baltupiai",
+      "osm": "n775878094",
+      "x": 349.8,
+      "z": 558.4,
+      "lat": 54.7275853,
+      "lon": 25.2784793,
+      "notes": "Bus platform west of Kalvarijų. Shelter and bench tagged.",
+      "source": "osm"
+    },
+    {
+      "id": "Vilniaus Baltupių progimnazija",
+      "osm": "n8168772504",
+      "x": -2.8,
+      "z": 323.3,
+      "lat": 54.7297548,
+      "lon": 25.2730729,
+      "notes": "Main entrance on south elevation.",
+      "source": "osm"
+    },
+    {
+      "id": "Didlaukio g. south footway",
+      "osm": "n11581931069",
+      "x": -304.4,
+      "z": 416.1,
+      "lat": 54.7289702,
+      "lon": 25.2683656,
+      "notes": "Red fire hydrant mapped east of the signal crossing.",
+      "source": "osm"
+    },
+    {
+      "id": "Kalvarijų × J. Kazlausko",
+      "osm": "w1137214054",
+      "x": 625.8,
+      "z": 1058.9,
+      "lat": 54.7230442,
+      "lon": 25.2826211,
+      "notes": "East endpoint of J. Kazlausko centre line.",
+      "source": "osm"
+    },
+    {
+      "id": "Didlaukio × Kalvarijų",
+      "osm": "w5720052",
+      "x": 460.5,
+      "z": 559.6,
+      "lat": 54.7275564,
+      "lon": 25.2801971,
+      "notes": "Meeting point on northbound Kalvarijų carriageway.",
+      "source": "osm"
+    }
+  ]
+}

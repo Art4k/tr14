@@ -12,6 +12,8 @@ import {
   line,
   type Point,
 } from './route.ts'
+import { blockedAt, nextRise } from './baltGeo.ts'
+import { forkDistance, terminus, track as course } from './baltRoute.ts'
 import { aboard, blocked, near, slide } from './obstacles.ts'
 import { newBus, vehicleStep, idle, live, type Input } from './vehicle.ts'
 import {
@@ -22,6 +24,7 @@ import {
   readyToLeave,
   embark,
   coord,
+  metresTo,
   destination,
   loaded,
   streetBox,
@@ -50,6 +53,7 @@ export const newPlayer = (id: string, name: string, n: number) => ({
   x: 3.62 + n * 0.85,
   z: -5.934 - n * 0.46,
   yaw: 2.41,
+  rise: 0,
   inside: false,
   seat: -1,
   online: true,
@@ -133,13 +137,27 @@ export const driving = (g: Game, p: Player) => g.bus.driver === p.id
 // Only the seated driver can operate the cab switches and doors.
 export const atControls = (g: Game, p: Player) => driving(g, p)
 export const branch = (g: Game) => Math.max(0, g.bus.branch)
-export const nearby = (g: Game, p: Player) => hut(position(g, p), branch(g))
-export const atStop = (g: Game) => sites.findIndex((o) => Math.abs(o.s + g.bus.z) < 29)
+export function districtSpawn(g: Game, p?: Player) {
+  if (!p) {
+    Object.assign(g.bus, course(0, 0), { district: true })
+    return
+  }
+  const pos = world(g.bus, p.x, p.z)
+  Object.assign(p, pos, { yaw: p.yaw + g.bus.yaw })
+}
+export const kitAt = (g: Game) =>
+  g.bus.district ? world(course(0, 0), 2.86, -4.41) : { x: 2.86, z: -4.41 }
+export const phoneAt = (g: Game) => (g.bus.district ? world(course(0, 0), 6.8, -1.7) : phone)
+export const nearby = (g: Game, p: Player) =>
+  g.bus.district
+    ? sites.findIndex((_, i) => dist(position(g, p), coord(i, branch(g), true)) < 2.6)
+    : hut(position(g, p), branch(g))
+export const atStop = (g: Game) => sites.findIndex((_, i) => Math.abs(metresTo(g, i)) < 29)
 export function goal(g: Game) {
   const b = g.bus
   if (!g.picked) return 'kit'
   if (!b.power) return 'power'
-  if (!b.poles.every(Boolean)) return 'poles'
+  if (!b.district && !b.poles.every(Boolean)) return 'poles'
   if (b.fault) return 'repair'
   if (b.branch < 0) return 'map'
   const i = destination(g)
@@ -152,11 +170,11 @@ export function target(g: Game, p?: Player) {
   if (p && p.satchel >= 0) return frontDoor(g)
   const k = goal(g),
     b = g.bus
-  if (k === 'kit') return { x: 2.86, z: -4.41 }
+  if (k === 'kit') return kitAt(g)
   if (k === 'poles') return world(b, 0, 6.51)
   if (k === 'repair') return world(b, -2.01, -0.63)
   if (k === 'power' || k === 'map') return world(b, 1.7, -4.57)
-  return coord(destination(g), branch(g))
+  return coord(destination(g), branch(g), b.district)
 }
 export function context(g: Game, p: Player) {
   const b = g.bus,
@@ -173,18 +191,22 @@ export function context(g: Game, p: Player) {
     if (doors.some((z) => Math.abs(p.z - z) < 0.721) && p.x > -0.15) return b.doors ? 'exit' : 'closed'
     return 'sit'
   }
-  if (!g.picked && dist(p, { x: 2.86, z: -4.41 }) < 2.13) return 'kit'
-  if (dist(p, phone) < 1.5) return p.call ? 'hangup' : 'call'
+  if (!g.picked && dist(p, kitAt(g)) < 2.13) return 'kit'
+  if (dist(p, phoneAt(g)) < 1.5) return p.call ? 'hangup' : 'call'
   const box = streetBox(g, p)
   if (box >= 0 && !g.post[box] && !loaded(g, box)) return p.satchel >= 0 ? 'carrying' : 'collect'
   if (i >= 0) {
     if ((i === 1 && !g.relays[0]) || (i === 4 && !g.relays[1])) return 'grid'
     if ((i === 2 && !g.rescued[0]) || (i === 3 && !g.rescued[1])) return 'rescue'
     if (i === 5) return 'evacuate'
-    if (g.loot[i].length) return 'search'
+    const door = local(b, p)
+    const atDoor =
+      b.district && door.x < 2.58 && door.x > 0.88 && doors.some((z) => Math.abs(door.z - z) < 1.86)
+    if (g.loot[i].length && !atDoor) return 'search'
   }
+  if (b.district && Math.abs(b.rise - p.rise) > 1) return ''
   const q = local(b, p)
-  if (!b.poles.every(Boolean) && dist(q, { x: 0, z: 6 }) < 2.61) return 'poles'
+  if (!b.district && !b.poles.every(Boolean) && dist(q, { x: 0, z: 6 }) < 2.61) return 'poles'
   if (b.fault && dist(q, { x: -1.54, z: -0.65 }) < 2.27) return 'repair'
   if (q.x > 0.88 && q.x < 3.92 && doors.some((z) => Math.abs(q.z - z) < 1.86))
     return b.doors ? 'enter' : b.driver ? 'closed' : 'open'
@@ -255,7 +277,7 @@ export function action(g: Game, p: Player, a: string, n = 0) {
     n >= 0 &&
     n <= 1 &&
     stopped &&
-    b.z > -580 &&
+    (b.district ? b.s < forkDistance() - 20 : b.z > -580) &&
     (p.inside || dist(p, b) < 9)
   ) {
     b.branch = n
@@ -332,7 +354,7 @@ export function action(g: Game, p: Player, a: string, n = 0) {
   }
   if (k === 'kit') {
     g.picked = true
-    b.poles = [true, true]
+    if (!b.district) b.poles = [true, true]
     b.branch = 0
     const kit: Item[] = ['key', 'tools', 'parts', 'fuse', 'fuse', 'radio', 'tea']
     for (const it of kit) (p.inv.length < capacity ? p.inv : g.store).push(it)
@@ -395,7 +417,11 @@ export function action(g: Game, p: Player, a: string, n = 0) {
   if (k === 'exit') {
     if (!b.doors || b.open < 0.65) return
     const z = doors.reduce((a, v) => (Math.abs(a - p.z) < Math.abs(v - p.z) ? a : v))
-    Object.assign(p, world(b, 2.31, z))
+    const exit = [2.31, 1.66, 2.95, 3.55]
+      .map((x) => world(b, x, z))
+      .find((pt) => !b.district || (!blockedAt(pt.x, pt.z) && nextRise(pt, b.rise) !== undefined))
+    if (!exit) return
+    Object.assign(p, exit, { rise: b.rise })
     p.inside = false
     p.yaw = b.yaw - Math.PI / 2
   }
@@ -413,7 +439,10 @@ export function action(g: Game, p: Player, a: string, n = 0) {
       () => 1 + Math.floor(Math.random() * 4),
     )
   }
-  if (k === 'rescue' && Math.abs(b.z + sites[i].s) < 70) {
+  if (
+    k === 'rescue' &&
+    (b.district ? dist(b, coord(i, b.branch, true)) : Math.abs(b.z + sites[i].s)) < 70
+  ) {
     g.rescued[i - 2] = true
     if (g.waypoint === i) g.waypoint = -1
     b.battery = Math.max(0, b.battery - 6)
@@ -422,12 +451,13 @@ export function action(g: Game, p: Player, a: string, n = 0) {
     k === 'evacuate' &&
     readyToLeave(g) &&
     stopped &&
-    -b.z > end - 60 &&
+    (b.district ? b.s > terminus(b.branch) - 60 : -b.z > end - 60) &&
     Object.values(g.players).every((q) => !q.online || (!q.down && dist(b, position(g, q)) < 37))
   )
     g.phase = 'won'
 }
 function allowed(g: Game, x: number, z: number) {
+  if (g.bus.district) return !blockedAt(x, z)
   const p = { x, z },
     b = branch(g)
   const s = -z,
@@ -468,7 +498,7 @@ export function walk(g: Game, p: Player, h: Input, dt: number) {
   const { x, z } = world(p, h.right * v, -h.forward * v)
   if (p.inside) Object.assign(p, aboard({ x, z }))
   else {
-    const solid = near(-p.z),
+    const solid = g.bus.district ? [] : near(-p.z),
       free = !blocked(solid, p)
     // Someone already inside an obstacle may walk out of it.
     const open = (q: { x: number; z: number }) => allowed(g, q.x, q.z) && !(free && blocked(solid, q))
@@ -484,6 +514,11 @@ export function walk(g: Game, p: Player, h: Input, dt: number) {
     if (free) to = slide(solid, p, to)
     for (const q of [to, { x: to.x, z: p.z }, { x: p.x, z: to.z }])
       if (open(q)) {
+        if (g.bus.district) {
+          const h = nextRise(q, p.rise, 0.12)
+          if (h === undefined) continue
+          p.rise = h
+        }
         p.x = q.x
         p.z = q.z
         break
@@ -542,7 +577,7 @@ export function step(
             : 0.0057
     p.temp = clamp(p.temp - loss * dt, 27, 37)
     if (p.temp < 33) p.health = Math.max(0, p.health - dt * (33 - p.temp) * 0.57)
-    if (p.call && (p.inside || p.down || dist(p, phone) > 1.9)) p.call = false
+    if (p.call && (p.inside || p.down || dist(p, phoneAt(g)) > 1.9)) p.call = false
     if (p.health <= 0 && !p.down) {
       g.falls++
       p.down = g.time

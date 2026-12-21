@@ -1,6 +1,23 @@
+import { brotliCompressSync, constants } from 'node:zlib'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
+  plugins: [
+    {
+      name: 'district-compression',
+      apply: 'build',
+      writeBundle({ dir }) {
+        for (const file of ['map', 'height']) {
+          const path = dir + '/baltupiai/' + file + '.json'
+          writeFileSync(
+            path + '.br',
+            brotliCompressSync(readFileSync(path), { params: { [constants.BROTLI_PARAM_QUALITY]: 6 } }),
+          )
+        }
+      },
+    },
+  ],
   build: {
     rolldownOptions: {
       output: {

@@ -18,7 +18,7 @@ async function boot() {
     audio = new Sound(),
     voice = new Voice(net)
   const ui = new UI(net, audio, voice)
-  if (location.search.includes('world=')) by('ui').style.display = 'none'
+  if (/[?&](world|balt)=/.test(location.search)) by('ui').style.display = 'none'
   const v = await makeScene(),
     game = new Playing(v)
   game.reset()
@@ -71,7 +71,9 @@ async function boot() {
             ),
           )
       } else if (act === 'exit' && g && p && p.inside && !driving(g, p) && !g.bus.doors) {
-        ui.notify(tr('Doors closed · driver must open [O]', 'Durys uždarytos · vairuotojas turi atverti [O]'))
+        ui.notify(
+          tr('Doors closed · driver must open [O]', 'Durys uždarytos · vairuotojas turi atverti [O]'),
+        )
       } else {
         net.act(act)
       }
@@ -275,10 +277,15 @@ async function boot() {
       frames = 0
       const info = v.renderer.info
       if (pref.dynamic && wasPlaying && now > 4200 && now - lastResizeAt > 3500) {
-        const target = pref.quality === 0 ? 52 : 34
+        // The interface stays at native resolution. On Low let the GPU
+        // approach a similar pixel budget on 1080p and 720p monitors.
+        const lean = pref.quality === 0 && g?.bus.district
+        const target = lean ? 30 : pref.quality === 0 ? 52 : 34
+        const floor = lean ? clamp(302 / innerHeight, 0.28, 0.46) : 0.5
+        const drop = lean && fps < 19 ? 0.13 : 0.06
         const next = clamp(
-          scale + (fps < target * 0.82 ? -0.06 : fps > target * 1.18 ? 0.03 : 0),
-          Math.min(0.5, pref.scale),
+          scale + (fps < target * 0.82 ? -drop : fps > target * 1.18 ? 0.03 : 0),
+          Math.min(floor, pref.scale),
           pref.scale,
         )
         if (Math.abs(next - scale) > 0.025) {

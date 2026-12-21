@@ -1,0 +1,209 @@
+Baltupiai • Production checks • 2026-12-21
+Node.js v26.15.0 • Brave • Arch Linux
+Private local servers, disposable saves
+
+npm run build
+npm notice run build
+npm notice run tsc --noEmit && vite build
+vite v8.4.4 building client environment for production...
+transforming...
+✓ 74 modules transformed.
+✓ built in 1.18s
+
+npm test
+npm notice run test
+npm notice run tsx --test tests/*.test.ts
+✔ the departure clip plays once per shift and never for a late joiner (3.94636ms)
+✔ LKS grid, source anchors, collision and stop sides (366.78023ms)
+✔ Geležinio Vilko carries traffic above the junction without lifting Ateities (0.569027ms)
+✔ inferred storeys stay separate, the pond has a level ice surface and stops keep their tags (12.325143ms)
+✔ district shift with real inputs, stops, return trips and ending 0 (705.967427ms)
+✔ district shift with real inputs, stops, return trips and ending 1 (391.540055ms)
+✔ people board at a halt with open doors, ride and pay more for a warm trip (3.684717ms)
+✔ passengers never take a seat a crew member holds (0.933042ms)
+✔ a shift pays into the career and a win unlocks a harder night (0.905233ms)
+✔ upgrades cost tickets, stop at level three and only fit at the depot (0.525731ms)
+✔ upgrades change how 1615 drives, heats and holds its poles (67.479589ms)
+✔ later nights are colder and leave fewer spare supplies (0.566779ms)
+✔ the career rides in the snapshot without its secret key (2.001407ms)
+✔ the depot payphone rings while someone holds the receiver and stops when they walk off (1.84299ms)
+✔ all six side streets can be walked both ways and either wire loop reaches its post box (779.805149ms)
+✔ a walker can reach the front of a mailbox but cannot pass through a shop from behind (56.185538ms)
+✔ concurrent collection is exclusive and loads only on boarding (4.192202ms)
+✔ shelter checks proximity, delivery, rescue and the rest of the crew (0.706436ms)
+✔ sharing, locker limits, a cooked meal and radio scan are authoritative (4.588358ms)
+✔ company slows exposure, squalls have advance warning, food enables sprint again (136.08657ms)
+✔ real grades keep collectors on each sagging wire and platforms level (475.586344ms)
+✔ driver and passenger see a steady bus through jitter and stalls (2335.345609ms)
+✔ own walking responds at once and settles exactly where the server puts it (1760.756889ms)
+✔ command queue ignores replays, drains bursts and bounds speed (3.25259ms)
+✔ stale or malformed commands cannot replace held driving input, even across boarding (1.740962ms)
+✔ retries survive two failed opens, stale sockets and cancelling a pending rejoin (4.900842ms)
+✔ the lane is free along both lines and every stop can be reached on foot (314.697937ms)
+✔ the way from the road into every stop building is open (1331.656208ms)
+✔ nobody walks through a building, car, wall or tree, from any side (59893.343946ms)
+✔ a parked car stops and damages the bus, which can back away (19.645515ms)
+✔ the bus gathers speed gently and tops out at 50 km/h (52.392626ms)
+✔ several people fit beside the driver while only the driver works the switches, the partition stays shut (16.979057ms)
+✔ side streets stay open and nobody can step down to the river (5615.252256ms)
+✔ inertia and manual pole reset, speed restriction, lamp counterplay and defeat (582.97575ms)
+✔ full solo trip with steering assist on branch 0 (1083.311774ms)
+✔ full solo trip with steering assist on branch 1 (700.811782ms)
+✔ concurrent seat, moving aisle, distinct contact points and revival (5.064823ms)
+✔ walking diagonally into the left flank slides along a rotated body (17.17141ms)
+✔ unpowered line, overspeed and cold dynamics are authoritative (124.0107ms)
+✔ wrong pulse resets puzzle, duplicate inventory transfer cannot mint tools (0.575204ms)
+✔ windscreen ices and snows over until cleared, horn and cabin light are separate controls (196.559773ms)
+✔ packed 1615 retains metre-scale pivots, paint coordinates and the contact atlas (173.989903ms)
+ℹ tests 42
+ℹ suites 0
+ℹ pass 42
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 69850.155533
+
+Map and terrain SHA-256 after rebuilding
+a379c105c8566870175891ae304c10f4b392ff039e1c0dc6a3e010ed8bfc4b26  public/baltupiai/height.json
+97e9bc74ab9b7ab540572a8d28a1d51d908a97b327ce420753e3e813086cda3f  public/baltupiai/map.json
+
+python geodata/check.py
+building 29468 vertices, max round-trip error 7.062 mm
+road/path 28429 vertices, max round-trip error 7.032 mm
+stop 77 vertices, max round-trip error 6.070 mm
+Checked road and platform names, wire flags, outer walls and courtyards
+
+python geodata/terrain.py --check
+19036 contour vertices and 11 spot heights
+501 × 576, 90.00 to 194.99 m
+Absolute residuals at 13885 controls, median 0.19 m, p95 0.77 m
+public/baltupiai/height.json verified
+
+Blender and GLB inspection
+Baking 4484 charts at 48 texels/m
+Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-08 01:31:17)
+✔ packed 1615 retains metre-scale pivots, paint coordinates and the contact atlas (238.268331ms)
+
+tests/baltViews.mjs • day
+camera (x,z,bearing,eye,pitch,hfov) • loaded sections
+signals (-323,417,2,1.65,4,84) • 22
+cycle (-302,392,350,1.65,3,80) • 20
+slabs (-354,229,130,1.65,6,83) • 22
+gables (-303,228,175,1.65,5,74) • 23
+iki (-270,404,159,2.2,9,83) • 22
+school (-6,336,11,1.65,9,84) • 23
+tower (112,425,343,1.65,15,73) • 23
+jomantas (-454,-83,344,1.65,1,77) • 22
+ateities (-468,-377,285,1.65,1,86) • 20
+kalvariju (467,604,331,1.65,1,88) • 22
+kazlausko (565,1069,87,1.65,0,85) • 20
+cedronas (174,768,287,1.65,0,88) • 22
+eastern (402,52,349,1.65,0,86) • 23
+northwest (-830,15,342,1.65,0,90) • 22
+
+tests/baltViews.mjs • night
+camera (x,z,bearing,eye,pitch,hfov) • loaded sections
+signals (-323,417,2,1.65,4,84) • 22
+cycle (-302,392,350,1.65,3,80) • 20
+slabs (-354,229,130,1.65,6,83) • 22
+gables (-303,228,175,1.65,5,74) • 23
+iki (-270,404,159,2.2,9,83) • 22
+school (-6,336,11,1.65,9,84) • 23
+tower (112,425,343,1.65,15,73) • 23
+jomantas (-454,-83,344,1.65,1,77) • 22
+ateities (-468,-377,285,1.65,1,86) • 20
+kalvariju (467,604,331,1.65,1,88) • 22
+kazlausko (565,1069,87,1.65,0,85) • 20
+cedronas (174,768,287,1.65,0,88) • 22
+eastern (402,52,349,1.65,0,86) • 23
+northwest (-830,15,342,1.65,0,90) • 22
+
+tests/baltViews.mjs • top
+camera (x,z,bearing,eye,pitch,hfov) • loaded sections
+kalvariju (403,540,0,154,-90,90) • 25
+kazlausko (569,1093,0,144,-90,90) • 20
+cedronas (36,761,0,244,-90,90) • 42
+eastern (440,50,0,274,-90,90) • 49
+northwest (-773,0,0,215,-90,90) • 36
+
+DISTRICT=1 sh tests/server-run.sh node tests/browser.mjs
+Baltupiai independent players, marker, both routes, boarding, driving, reconnect and restart passed
+
+DISTRICT=1 OUTAGE=1 sh tests/server-run.sh node tests/network.mjs
+Snapshot 3061 bytes as JSON, 5.4 kB/s on the wire
+Snapshots in four independent clients [ 124, 123, 123, 123 ] tick EWMA 0.0846
+Replayed movement and stale grid actions rejected
+Capacity, private resume, validation, authority, shared kit, host succession and reconnect passed
+After 45 seconds offline supplies moved to the locker exactly once, including on late resume
+
+sh tests/server-run.sh node tests/network.mjs • classic
+Snapshot 3040 bytes as JSON, 5.6 kB/s on the wire
+Snapshots in four independent clients [ 126, 124, 124, 124 ] tick EWMA 0.5406
+Replayed movement and stale grid actions rejected
+Capacity, private resume, validation, authority, shared kit, host succession and reconnect passed
+
+sh tests/server-run.sh node tests/browser.mjs • classic
+Room created
+Both in depot Rūta Matas
+Tab pack grid, selection and nearby gift passed
+Co-op delivery at Klinikos passed, one player stayed aboard
+Shared hot meal passed
+Driver handover, moving aisle, kit, storage, map and poles passed
+Chat, ping, disconnection, reconnect, driver release and synchronized restart passed
+Solo, continue, inventory use, localization, settings and console passed
+
+LOW=1 TRIP=1 sh tests/server-run.sh node tests/browser.mjs • classic regression during development
+Station 6 94 m · temp 36.4398
+Mail aboard Klinikos
+Station 1 418 m · temp 37
+Station 8 890 m · temp 37
+Mail aboard Turgavietė
+Station 2 960 m · temp 36.9488
+Station 9 1370 m · temp 37
+Mail aboard Giedraičių g.
+Station 3 1535 m · temp 37
+Station 4 1916 m · temp 37
+Station 5 2235 m · temp 37
+Real-time solo browser trip passed 410.5667
+
+sh tests/server-run.sh node tests/perf.mjs
+ANGLE (Intel, Mesa Intel(R) HD Graphics 630 (KBL GT2), OpenGL ES 3.2)
+{"quality":0,"scale":0.56,"width":1075,"height":604,"frames":152,"seconds":6.0165,"meanFPS":25.263857724590707,"p95ms":66.60000000000218,"overlay":"24 FPS   39.4 ms   56%\n275 draws   183843 tris\n95 tex   1 crew\n13 ms RTT   83 ms buffer   0.15 ms tick","metres":0}
+{"quality":1,"scale":0.75,"width":1440,"height":810,"frames":79,"seconds":6.016400000000002,"meanFPS":13.130775879263343,"p95ms":100,"overlay":"12 FPS   79.9 ms   75%\n347 draws   285244 tris\n111 tex   1 crew\n1 ms RTT   71 ms buffer   0.10 ms tick","metres":0}
+{"quality":2,"scale":1,"width":1920,"height":1080,"frames":51,"seconds":6.049699999999997,"meanFPS":8.430170091078901,"p95ms":150.09999999999854,"overlay":"8 FPS   119.5 ms   100%\n360 draws   318863 tris\n111 tex   1 crew\n3 ms RTT   60 ms buffer   0.08 ms tick","metres":0}
+{"quality":3,"scale":1.22,"width":2342,"height":1317,"frames":35,"seconds":6.099699999999997,"meanFPS":5.7379871141203695,"p95ms":233.40000000000146,"overlay":"6 FPS   175.3 ms   122%\n456 draws   475852 tris\n118 tex   1 crew\n2 ms RTT   65 ms buffer   0.17 ms tick","metres":0}
+
+ONLY=0 DRIVE=1 sh tests/server-run.sh node tests/perf.mjs
+ANGLE (Intel, Mesa Intel(R) HD Graphics 630 (KBL GT2), OpenGL ES 3.2)
+{"quality":0,"scale":0.56,"width":1075,"height":604,"frames":444,"seconds":20.0326,"meanFPS":22.163872887193875,"p95ms":83.39999999999418,"overlay":"24 FPS   43.1 ms   56%\n238 draws   224637 tris\n101 tex   1 crew\n11 ms RTT   95 ms buffer   0.09 ms tick","metres":141.0401}
+
+ONLY=0 DRIVE=1 DYNAMIC=1 sh tests/server-run.sh node tests/perf.mjs
+ANGLE (Intel, Mesa Intel(R) HD Graphics 630 (KBL GT2), OpenGL ES 3.2)
+{"quality":0,"scale":0.56,"width":787,"height":442,"frames":574,"seconds":20.015800000000002,"meanFPS":28.677344897530947,"p95ms":66.69999999999709,"overlay":"30 FPS   36.8 ms   41%\n241 draws   223915 tris\n105 tex   1 crew\n3 ms RTT   95 ms buffer   0.10 ms tick","metres":141.0401}
+
+Development sample before reducing mesh cost • fixed Low drive
+ANGLE (Intel, Mesa Intel(R) HD Graphics 630 (KBL GT2), OpenGL ES 3.2)
+{"quality":0,"scale":0.56,"width":1075,"height":604,"frames":172,"seconds":20.032500000000002,"meanFPS":8.586047672532134,"p95ms":150,"overlay":"10 FPS   126.7 ms   56%\n386 draws   891001 tris\n108 tex   1 crew\n3 ms RTT   193 ms buffer   0.11 ms tick","metres":138.0607}
+
+Earlier four-preset sample • fixed
+ANGLE (Intel, Mesa Intel(R) HD Graphics 630 (KBL GT2), OpenGL ES 3.2)
+{"quality":0,"scale":0.56,"width":1075,"height":604,"frames":77,"seconds":6.033100000000002,"meanFPS":12.762924532992985,"p95ms":100,"overlay":"13 FPS   78.6 ms   56%\n276 draws   183903 tris\n95 tex   1 crew\n3 ms RTT   64 ms buffer   0.18 ms tick","metres":0}
+{"quality":1,"scale":0.75,"width":1440,"height":810,"frames":39,"seconds":6.083099999999998,"meanFPS":6.411204813335307,"p95ms":233.3000000000029,"overlay":"6 FPS   181.4 ms   75%\n347 draws   285164 tris\n111 tex   1 crew\n3 ms RTT   120 ms buffer   0.10 ms tick","metres":0}
+{"quality":2,"scale":1,"width":1920,"height":1080,"frames":25,"seconds":6.116400000000001,"meanFPS":4.087371656529984,"p95ms":283.3000000000029,"overlay":"4 FPS   239.5 ms   100%\n360 draws   318995 tris\n111 tex   1 crew\n3 ms RTT   94 ms buffer   0.13 ms tick","metres":0}
+{"quality":3,"scale":1.22,"width":2342,"height":1317,"frames":19,"seconds":6.133200000000004,"meanFPS":3.097893432465921,"p95ms":466.59999999999854,"overlay":"3 FPS   321.6 ms   122%\n457 draws   476260 tris\n118 tex   1 crew\n2 ms RTT   78 ms buffer   0.13 ms tick","metres":0}
+
+Earlier Low drive • fixed
+ANGLE (Intel, Mesa Intel(R) HD Graphics 630 (KBL GT2), OpenGL ES 3.2)
+{"quality":0,"scale":0.56,"width":1075,"height":604,"frames":226,"seconds":20.099199999999996,"meanFPS":11.244228626014968,"p95ms":116.70000000000437,"overlay":"11 FPS   94.6 ms   56%\n233 draws   220403 tris\n102 tex   1 crew\n2 ms RTT   90 ms buffer   0.13 ms tick","metres":142.2822}
+
+LOW=1 VOICE=1 sh tests/server-run.sh node tests/browser.mjs • classic
+Room created
+Both in depot Rūta Matas
+Synthetic WebRTC track, peer connection and mute passed
+Tab pack grid, selection and nearby gift passed
+Co-op delivery at Klinikos passed, one player stayed aboard
+Shared hot meal passed
+Driver handover, moving aisle, kit, storage, map and poles passed
+Chat, ping, disconnection, reconnect, driver release and synchronized restart passed
+Solo, continue, inventory use, localization, settings and console passed

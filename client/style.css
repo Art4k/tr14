@@ -565,3 +565,4 @@ body {
     text-align: center;
   }
 }
+.footer a, .credits a {color:inherit;text-underline-offset: .22em;}

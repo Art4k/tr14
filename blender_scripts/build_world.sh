@@ -24,5 +24,8 @@ echo "=== 6. Building concrete curbs & courtyard props (curbs_courtyard.glb) ===
 echo "=== 7. Building the winter transit shelter (winter_stop.glb) ==="
 "$BLENDER_BIN" -b --python-exit-code 1 -P "$DIR/build_stop.py"
 
+echo "=== 8. Building Baltupiai parcel lockers, recycling bins and bicycle stand ==="
+"$BLENDER_BIN" -b --python-exit-code 1 -P "$DIR/build_balt.py"
+
 echo "=== World asset build complete ==="
 ls -lh "$DIR/../public/assets/"*.glb

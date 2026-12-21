@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
 import { frostGlass } from './transit.ts'
 import { snowNormalMap, weatheredConcreteMat } from './nature.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -171,7 +172,7 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
 
   if (name === 'SpaudaMain') {
     raw.emissive.setHex(0xffe9cc)
-    raw.emissiveIntensity = 0.50
+    raw.emissiveIntensity = 0.5
     raw.side = T.FrontSide
   } else if (name === 'KebabaiMain') {
     raw.emissive.setHex(0xfff0d8)
@@ -230,7 +231,7 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
     raw.roughness = 0.44
     raw.metalness = 0.34
     raw.normalScale.set(1.35, 1.35)
-    raw.envMapIntensity = 1.20
+    raw.envMapIntensity = 1.2
     raw.side = T.FrontSide
   } else if (name === 'CarGlass') {
     raw.transparent = true
@@ -288,6 +289,7 @@ export function loadWorldAssets(): Promise<WorldAssets> {
       '/assets/urban_props.glb',
       '/assets/curbs_courtyard.glb',
       '/assets/winter_stop.glb',
+      '/assets/balt_props.glb',
     ]
 
     const loaded = await Promise.all(packs.map((url) => loader.loadAsync(url)))
@@ -318,7 +320,10 @@ export function loadWorldAssets(): Promise<WorldAssets> {
         geo.computeBoundingSphere()
 
         const tintable =
-          mat.name === 'CarPaint' || suffix === 'Concrete' || mat.name === 'CurbConcreteMat'
+          mat.name === 'CarPaint' ||
+          suffix === 'Coat' ||
+          suffix === 'Concrete' ||
+          mat.name === 'CurbConcreteMat'
         const castsShadow =
           suffix !== 'Glass' &&
           suffix !== 'Canopy' &&
@@ -334,6 +339,33 @@ export function loadWorldAssets(): Promise<WorldAssets> {
       })
     }
 
+    // A second index buffer shares the original attributes, UVs and paint.
+    // Keep silhouettes and full glass, simplify wheels, trim and snow first.
+    if (MeshoptSimplifier.supported) {
+      await MeshoptSimplifier.ready
+      for (const [key, parts] of Object.entries(assets)) {
+        if (!key.startsWith('Car') && !key.startsWith('Spruce')) continue
+        assets[key + 'Distant'] = parts.map((part) => {
+          const g = part.geo,
+            positions = g.getAttribute('position')
+          if (!g.index || g.index.count < 240 || !(positions.array instanceof Float32Array)) return part
+          const [indices] = MeshoptSimplifier.simplify(
+            new Uint32Array(g.index.array),
+            positions.array,
+            3,
+            3 * Math.max(20, Math.floor(g.index.count * 0.054)),
+            0.04,
+            ['Permissive', 'Prune'],
+          )
+          const geo = new T.BufferGeometry()
+          for (const [name, attribute] of Object.entries(g.attributes))
+            geo.setAttribute(name, attribute)
+          geo.setIndex(new T.BufferAttribute(indices, 1))
+          geo.boundingSphere = g.boundingSphere
+          return { ...part, geo, castsShadow: part.suffix === 'Body' }
+        })
+      }
+    }
     draco.dispose()
     return assets
   })()

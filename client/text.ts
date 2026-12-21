@@ -1,4 +1,13 @@
-import { destination, coord, mail, delivered, mailQuota, readyToLeave } from '../shared/expedition.ts'
+import {
+  metresTo,
+  placeName,
+  destination,
+  coord,
+  mail,
+  delivered,
+  mailQuota,
+  readyToLeave,
+} from '../shared/expedition.ts'
 import { sites } from '../shared/route.ts'
 import { type Game, type Player, context, goal, driving } from '../shared/game.ts'
 export const pref = Object.assign(
@@ -6,6 +15,9 @@ export const pref = Object.assign(
     lt: false,
     volume: 0.64,
     quality: 1,
+    range: 1,
+    weather: 1,
+    baltupiai: true,
     scale: 0.75,
     dynamic: true,
     fov: 78,
@@ -17,6 +29,7 @@ export const pref = Object.assign(
   },
   JSON.parse(localStorage.settings || '{}'),
 )
+export const districtMode = () => pref.baltupiai && !new URLSearchParams(location.search).has('classic')
 export function save() {
   localStorage.settings = JSON.stringify(pref)
 }
@@ -88,7 +101,7 @@ export function objective(g: Game, p: Player) {
     k = goal(g)
   if (p.down) return tr('Down · call for a teammate', 'Parkritote · kvieskite pagalbą')
   const stop = destination(g),
-    a = coord(stop, b.branch)
+    a = coord(stop, b.branch, b.district)
   if (p.satchel >= 0)
     return tr('Mail collected · board 1615 to stow it', 'Paštas paimtas · įlipkite į 1615')
   if (p.energy < 18)
@@ -108,6 +121,10 @@ export function objective(g: Game, p: Player) {
       'Take the front-door kit · 3 mailbags + 1 survivor [M]',
       'Paimkite rinkinį · 3 krepšiai ir 1 žmogus [M]',
     )
+  if (k === 'power' && b.district && p.inside)
+    return driving(g, p)
+      ? tr('Auxiliary drive [P] · collectors stowed', 'Papildoma pavara [P] · ūsai nuleisti')
+      : tr('Take the wheel [E] · power [P]', 'Sėskite prie vairo [E] · pavara [P]')
   if (k === 'power')
     return driving(g, p)
       ? tr('Driver cab · switch on line power [P]', 'Kabinoje įjunkite tinklą [P]')
@@ -129,17 +146,17 @@ export function objective(g: Game, p: Player) {
   if (k === 'repair')
     return tr('Left hatch · toolbox and parts required', 'Kairysis dangtis · reikia įrankių ir dalių')
   if (k === 'map') return tr('Choose a line on the route map [M]', 'Pasirinkite liniją žemėlapyje [M]')
-  if (!b.driver && p.inside && Math.abs(b.z) < 30)
+  if (!b.driver && p.inside && Math.abs(b.district ? b.s : b.z) < 30)
     return tr(
       'Walk to the front partition · take the wheel [E]',
       'Eikite į priekį · sėskite prie vairo [E]',
     )
   if (driving(g, p) && b.doors) return tr('Close the doors [O] to depart', 'Uždarykite duris [O]')
   if (driving(g, p)) {
-    const to = [640, 1280].map((v) => v + b.z).find((v) => v > 0 && v < 105)
+    const to = b.district ? undefined : [640, 1280].map((v) => v + b.z).find((v) => v > 0 && v < 105)
     if (to !== undefined)
       return tr('Wire switch · below 40 km/h in ', 'Iešmas · iki 40 km/h už ') + Math.round(to) + ' m'
-    const distance = -a.z + b.z
+    const distance = b.district ? metresTo(g, stop) : -a.z + b.z
     if (distance < -40) return tr('Stop missed · reverse [R + W]', 'Pravažiavote · atgal [R + W]')
     if (distance < 68 && distance > 0 && b.v > 6)
       return tr('Brake [S] · stop in ', 'Stabdykite [S] · už ') + Math.round(distance) + ' m'
@@ -152,6 +169,22 @@ export function objective(g: Game, p: Player) {
       return tr('Windscreen iced over · heat it [J]', 'Stiklas apšalo · įjunkite jo šildymą [J]')
     if (b.snow > 0.45 && !b.wipers)
       return tr('Snow on the windscreen · wipers [K]', 'Stiklas užsnigtas · įjunkite valytuvus [K]')
+  }
+  if (b.district) {
+    const name = placeName(stop, b.branch, true)
+    if (k === 'post')
+      return (
+        name +
+        ([1, 3].includes(stop - sites.length)
+          ? tr(' · courier case [M]', ' · kurjerio dėžė [M]')
+          : tr(' · parcel locker [M]', ' · paštomatas [M]'))
+      )
+    if (k === 'supplies') return name + tr(' · rest and resupply', ' · poilsis ir atsargos')
+    if (k === 'rescue')
+      return (
+        name + tr(' · find ', ' · raskite ') + (stop === 2 ? tr('Ona', 'Oną') : tr('Jonas', 'Joną'))
+      )
+    if (readyToLeave(g)) return name + tr(' · gather by the shelter', ' · susirinkite prie stoginės')
   }
   if (k === 'post') {
     const m = mail[stop - sites.length]
