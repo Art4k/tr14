@@ -24,6 +24,8 @@ On Intel HD 630, choose **Low** with **Adaptive scale**. Adjust **View distance*
 
 ## First departure in Baltupiai
 
+Before collecting the case, press **Esc → Depot** to spend career tickets on upgrades. The payphone is beside the departure stop. Walk up and press **E** to use it. At intermediate stops, hold the doors open while passengers get off and board. Their fares depend on the distance along your chosen route and the warmth of the ride. Winning a shift unlocks the next career night, up to night 12.
+
 1. Press **E** three times to take the yellow case, board and sit at the wheel. Turn on power **P**, heat **H**, lights **L**, wipers **K** and the windscreen heater **J**.
 2. Open **M**. Drag to pan, scroll to zoom and select a shared stop. MRU is selected initially. You can change to Kalvarijos while stopped, before the fork at about 2.24 km. Close the map with **M**.
 3. Close the doors with **O**. Hold **W** to drive with lane assistance. Use **S** to brake. The first collection is near Kalvarijų 206, roughly 170 m along the route. Stop with room at the right doors.

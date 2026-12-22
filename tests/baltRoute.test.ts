@@ -12,12 +12,47 @@ import {
 } from '../shared/baltGeo.ts'
 import { track, haltsAt, chainage, terminus, forkDistance } from '../shared/baltRoute.ts'
 import { world, dist, local, sites, type Point } from '../shared/route.ts'
-import { districtSpawn, action, context, step, fresh, newPlayer } from '../shared/game.ts'
+import { districtSpawn, action, context, step, fresh, newPlayer, phoneAt } from '../shared/game.ts'
 import { idle, attitude } from '../shared/vehicle.ts'
-import { prepare } from '../shared/career.ts'
+import { buy, prepare, settle, traffic } from '../shared/career.ts'
 import { coord, metresTo } from '../shared/expedition.ts'
 const data = (name: string) => JSON.parse(readFileSync('public/baltupiai/' + name + '.json', 'utf8'))
 useDistrict(data('map'), data('height'))
+test('the depot workshop and payphone work at the Baltupiai departure stop', () => {
+  const g = fresh()
+  districtSpawn(g)
+  const p = (g.players.a = newPlayer('a', 'Ūla', 0))
+  districtSpawn(g, p)
+  g.phase = 'play'
+  g.career.cash = 1000
+  assert(buy(g.career, g, 'heat'))
+  assert.equal(g.career.up.heat, 1)
+  assert.equal(context(g, p), 'kit')
+  action(g, p, 'interact')
+  assert(!buy(g.career, g, 'heat'))
+  Object.assign(p, phoneAt(g))
+  assert.equal(context(g, p), 'call')
+  action(g, p, 'interact')
+  step(g, {}, 1 / 30)
+  assert.equal(context(g, p), 'hangup')
+  p.x += 3
+  step(g, {}, 1 / 30)
+  assert(!p.call)
+})
+test('passengers pay for the distance to the chosen Baltupiai terminus', () => {
+  for (const branch of [0, 1]) {
+    const g = fresh()
+    districtSpawn(g)
+    const stops = haltsAt(branch).slice(1)
+    const s = stops.at(-1)!.s
+    Object.assign(g.bus, track(s, branch), { branch, s, open: 1, doors: true })
+    g.time = 10
+    g.riders = [{ from: 0, to: stops.length - 1, seat: 0, mood: 0.5 }]
+    traffic(g, 1, [], 1)
+    assert.equal(g.carried, 1)
+    assert.equal(g.fares, Math.round(8 + 0.02 * (s - stops[0].s)))
+  }
+})
 test('LKS grid, source anchors, collision and stop sides', () => {
   const junction = district.points.find((m) => m[3] === 32339618)!
   assert.deepEqual(junction.slice(1, 3), [-317.3, 401.11])
@@ -192,6 +227,9 @@ for (const branch of [0, 1])
         use('evacuate')
         assert.equal(g.phase, 'won')
         assert(g.carried > 0)
+        settle(g.career, g)
+        assert.equal(g.career.night, 2)
+        assert.equal(Object.fromEntries(g.career.last).fares, g.fares)
         break
       }
       if (id >= sites.length) use('collect')

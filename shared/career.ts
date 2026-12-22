@@ -78,8 +78,8 @@ export function prepare(g: Game) {
 export const halts = [...new Set([...sites.slice(1).map((o) => o.s), ...mail.map((m) => m.s)])].sort(
   (a, b) => a - b,
 )
-export const fare = (from: number, to: number, mood: number) =>
-  Math.round((8 + 0.02 * (halts[to] - halts[from])) * (mood > 0.6 ? 1.5 : mood < 0.25 ? 0.5 : 1))
+export const fare = (from: number, to: number, mood: number, stops: readonly number[] = halts) =>
+  Math.round((8 + 0.02 * (stops[to] - stops[from])) * (mood > 0.6 ? 1.5 : mood < 0.25 ? 0.5 : 1))
 
 export function payout(g: Game): [string, number][] {
   const won = g.phase === 'won',
@@ -170,7 +170,7 @@ export function traffic(g: Game, dt: number, taken: number[], seatCount: number)
   const leaving = g.riders.findIndex((r) => r.to === here || here === stops.length - 1)
   if (leaving >= 0) {
     const [r] = g.riders.splice(leaving, 1)
-    const paid = fare(r.from, here, r.mood)
+    const paid = fare(r.from, here, r.mood, stops)
     g.fares += paid
     g.carried++
     g.pay = { amount: paid, mood: r.mood, time: g.time }

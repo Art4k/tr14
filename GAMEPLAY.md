@@ -4,6 +4,8 @@
 
 Pamaina prasideda 23:17 Jono Kazlausko stotelėje. Iki 23:41 reikia atvykti į Mykolo Romerio universiteto arba Kalvarijų stotelę. Pirmąją naktį surinkite bent tris pašto krepšius ir išgelbėkite bent vieną žmogų. Šioje išgalvotoje pamainoje 1615 važiuoja su nuleistais ūsais, naudodamas pagalbinę pavarą.
 
+Prieš paimdami dėžę spauskite **Esc → Depas** ir už sukauptus talonus įsigykite patobulinimų. Prie pradinės stotelės stovi taksofonas. Priėję spauskite **E**. Tarpinėse stotelėse palaukite atidarę duris, kol keleiviai išlips ir įlips. Kelionės kaina priklauso nuo atstumo pasirinktu maršrutu ir keleivio nuotaikos. Laimėję pamainą atrakinsite kitą naktį. Iš viso yra 12 naktų.
+
 1. Tris kartus spauskite **E**. Paimsite geltoną dėžę, įlipsite ir atsisėsite prie vairo. Įjunkite srovę **P**, šildymą **H**, žibintus **L**, valytuvus **K** ir priekinio stiklo šildymą **J**.
 2. Žemėlapyje **M** pasirinkite bendrą kelionės tikslą. Žemėlapį vilkite pele, mastelį keiskite ratuku. Pradinis maršrutas veda į MRU. Sustoję prieš išsišakojimą Ateities gatvėje galite pasirinkti Kalvarijas.
 3. Uždarykite duris **O**, važiuokite **W**, stabdykite **S**. Pirmasis paštomatas yra prie Kalvarijų g. 206. Sustoję atidarykite duris **O**, atsistokite **E** ir išlipkite **Q**.
