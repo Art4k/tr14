@@ -198,6 +198,7 @@ export class Playing {
       t = g.time
     const height = (p: Point) => (b.district ? ground(p.x, p.z) : elevation(-p.z))
     const { balt, districtLight } = this.view
+    const lift = (a: Point) => (b.district ? balt.snow(a.x, a.z) : 0)
     const mode = p.inside ? (driving(g, p) ? 'cab' : p.seat >= 0 ? 'sit' : 'walk') : 'street'
     if (mode !== this.lastMode || t < this.lastT) {
       this.yaw = mode === 'street' ? (t < 3 ? 2.41 + (b.district ? track(0, 0).yaw : 0) : p.yaw) : 0
@@ -255,7 +256,7 @@ export class Playing {
     for (const { i, prop } of this.cases) {
       const o = outpost(i, route, b.district)
       prop.visible = b.district && !g.post[i] && !loaded(g, i) && dist(o, loc) < 95
-      if (prop.visible) prop.position.set(o.x, height(o), o.z)
+      if (prop.visible) prop.position.set(o.x, height(o) + lift(o), o.z)
     }
     this.phone.group.visible = dist(phone, loc) < 110
     this.phone.group.position.set(phone.x, height(phone), phone.z)
@@ -303,7 +304,11 @@ export class Playing {
         const dx = Math.abs(loc.x - line(s, route))
         camera.position.set(
           loc.x,
-          bob + height(loc) + p.rise + (!b.district && s > 15 && dx > curb && dx < 6.6 ? 0.14 : 0),
+          bob +
+            height(loc) +
+            p.rise +
+            Math.max(0, lift(loc) - 0.085) +
+            (!b.district && s > 15 && dx > curb && dx < 6.6 ? 0.14 : 0),
           loc.z,
         )
       }
@@ -359,7 +364,11 @@ export class Playing {
         pt = position(g, q),
         sit = q.seat >= 0 || driving(g, q)
       const y = (q.inside ? 0.754 : 0) - (sit ? 0.35 : 0)
-      a.group.position.set(pt.x, height(pt) + (q.inside ? b.rise : q.rise) + (q.down ? 0.27 : y), pt.z)
+      a.group.position.set(
+        pt.x,
+        height(pt) + (q.inside ? b.rise : q.rise + Math.max(0, lift(pt) - 0.064)) + (q.down ? 0.27 : y),
+        pt.z,
+      )
       const facing = (sit ? 0 : q.yaw) + (q.inside ? b.yaw : 0)
       a.group.rotation.set(q.down ? Math.PI / 2 : 0, facing, 0, 'YXZ')
       a.pose(q.walk, sit, driving(g, q), t)
@@ -407,9 +416,9 @@ export class Playing {
         Math.abs(pt.x - line(-pt.z, route)) < 6.6
       m.visible = true
       m.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ')
-      m.position.set(pt.x, height(pt) + p.rise + (onSidewalk ? 0.215 : 0.032), pt.z)
+      m.position.set(pt.x, height(pt) + p.rise + lift(pt) + (onSidewalk ? 0.215 : 0.032), pt.z)
       if (b.district) {
-        m.quaternion.copy(tilt(pt.x, pt.z, yaw))
+        m.quaternion.copy(tilt(pt.x, pt.z, yaw, (x, z) => ground(x, z) + balt.snow(x, z), 0.16))
         m.rotateX(-Math.PI / 2)
       } else m.rotateX(Math.atan(grade(-pt.z)))
     }

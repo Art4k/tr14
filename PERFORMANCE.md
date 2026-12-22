@@ -1,5 +1,19 @@
 # Performance
 
+## 2026-12-22 · Baltupiai snow cover
+
+The terrain uses 1 m spacing near the viewer on Medium and above, 2 m on Low and in the middle distance, and 4 m farther out. All sections share 4 m edge samples. The browser builds the cover from the existing map and holds it only for loaded sections. Snow adds no network messages or map downloads.
+
+The following samples use `ONLY=0 DRIVE=1 sh tests/server-run.sh node tests/perf.mjs` on the Intel HD 630, hardware ANGLE in Brave, 1920 × 1080 viewport, fixed Low at 1075 × 604. Each run drove 141 m in 20 seconds. Draw and triangle counts are single overlay readings.
+
+Build | Mean FPS | Frame time p95 | Draws | Triangles | Textures
+---|---:|---:|---:|---:|---:
+Before snow changes | 32.4 | 50.0 ms | 231 | 222,307 | 104
+Snow and terraces, tests running | 23.6 | 66.7 ms | 254 | 254,961 | 111
+Snow and terraces, tests idle | 25.2 | 66.6 ms | 242 | 242,521 | 108
+
+The two snow runs drew about 9–15% more triangles at the sample point. The earlier baseline was recorded the previous day, so desktop load may account for some of the difference in frame rate. Low with adaptive resolution remains the recommended setting on this GPU.
+
 ## 2026-12-21 · Baltupiai
 
 **On the Intel HD 630, use Low with Adaptive scale enabled.** The 20 s moving run averaged 28.7 FPS, ending at 787 × 442 internal pixels. At fixed Low it averaged 22.2 FPS. The lower resolution softens distant lettering. Use M for the full map or raise the resolution on a faster GPU.

@@ -18,6 +18,7 @@ export type House = {
   entrances?: number[]
 }
 type LOD = 0 | 1 | 2
+type OpenYard = (x: number, z: number, radius: number) => boolean
 type Grade = (x: number, z: number) => number
 const snow = 0xffffff,
   white = 0xefeae0,
@@ -173,6 +174,15 @@ class Wall {
     v1 = 1,
   ) {
     if (w > 0 && h > 0) this.patch(tile, c, ao, x, y, d, w, 0, 0, 0, h, 0, u0, v0, u1, v1)
+  }
+  back(x: number, y: number, d: number, width: number, h: number) {
+    this.patch(mat.plinth, cement, 0.85, x + width, y, d, -width, 0, 0, 0, h, 0)
+  }
+  slopeRail(x: number, d: number, y: number, run: number, drop: number) {
+    this.patch(mat.metal, iron, 0.91, x - 0.036, y, d, 0.072, 0, 0, 0, -drop, run)
+    this.patch(mat.snow, snow, 0.95, x - 0.036, y + 0.064 - drop, d + run, 0.072, 0, 0, 0, drop, -run)
+    this.patch(mat.metal, 0x454947, 1, x + 0.036, y, d, 0, 0.068, 0, 0, -drop, run)
+    this.patch(mat.metal, 0x454947, 1, x - 0.036, y - drop, d + run, 0, 0.068, 0, 0, drop, -run)
   }
   // Returns on reveals and balconies. Positive signed depth is a right-facing normal.
   side(tile: number, c: number, x: number, y: number, d: number, depth: number, h: number, ao = 0.84) {
@@ -542,6 +552,18 @@ function entry(
   if (lod === 2) {
     for (const dir of [-1, 1]) {
       const x = mid + dir * (doorW * 0.5 + 0.068)
+      if (steps >= 3) {
+        const edge = mid + dir * (awningW * 0.5 - 0.061)
+        const run = 0.25 * (steps - 1)
+        for (const [d, h] of [
+          [0.38, lift],
+          [0.38 + run, lift / steps],
+        ]) {
+          w.ledge(mat.metal, 0x434a46, edge - 0.025, bottom + h - 0.03, d, 0.05, 0.916, 0.05)
+          w.ledge(mat.metal, 0x77523c, edge - 0.043, bottom + h - 0.025, d + 0.018, 0.086, 0.057, 0.086)
+        }
+        w.slopeRail(edge, 0.38, bottom + lift + 0.86, run, lift * (1 - 1 / steps))
+      }
       w.ledge(mat.metal, iron, x - 0.05, threshold, 0.094, 0.1, 2.22, 0.13)
     }
     const label = b.address.split(' ').pop()
@@ -639,7 +661,30 @@ function loggia(
   }
 }
 
-function add(out: Tile, b: House, grade: Grade, lod: LOD) {
+// Only retain the downhill side of a cut-and-fill terrace. The slab tops
+// step in 18 cm increments and stop before paths, doors and adjacent buildings.
+function retainingEdge(w: Wall, level: number, grade: Grade, open: OpenYard) {
+  const count = Math.floor(w.width / 1.82)
+  for (let i = 0; i < count; i++) {
+    const u = w.width / count
+    const mid = u * (i + 0.5)
+    if (w.entries.some((s) => Math.abs(mid - s) < 2.7)) continue
+    const a = w.at(mid, 6.42),
+      y = grade(a.x, a.z)
+    if (level - y < 0.43 || !open(a.x, a.z, u * 0.55)) continue
+    const top = level - 0.18 * Math.max(0, Math.floor((level - y - 0.69) / 0.18)) + 0.26
+    const base = y - 0.28,
+      width = u - 0.018
+    const x = i * u
+    w.ledge(mat.plinth, i % 4 === 0 ? 0x9b9792 : 0xbdb9b0, x, base, 6.57, width, top - base, 0.31)
+    w.back(x, base, 6.26, width, top - base)
+    w.ledge(mat.stone, 0x93908a, x - 0.01, top, 6.61, width + 0.02, 0.072, 0.38)
+    const cap = 0.087 + 0.051 * Math.sin(x * 3.1 + w.z)
+    w.ledge(mat.snow, snow, x - 0.01, top + 0.07, 6.63, width + 0.019, cap, 0.43, true)
+  }
+}
+
+function add(out: Tile, b: House, grade: Grade, lod: LOD, open?: OpenYard) {
   const ext = polygon(b.ring)
   if (ext.length < 3) return
   const rings = [ext, ...(b.holes ?? []).map((h) => polygon(h, true)).filter((r) => r.length >= 3)]
@@ -742,7 +787,23 @@ function add(out: Tile, b: House, grade: Grade, lod: LOD) {
       w.width < Math.min(16.2, longest.width * 0.68) &&
       !a.tower &&
       !a.redTower
-    w.face(mat.plinth, a.primary ? 0xa9b088 : cement, 0, min, 0, w.width, base - min)
+    // Tile the splash zone at the scale of a concrete panel instead of
+    // stretching a single streak across the entire foundation.
+    const panels = lod ? Math.max(1, Math.round(w.width / 3.15)) : 1
+    for (let i = 0; i < panels; i++) {
+      const span = w.width / panels
+      w.face(
+        mat.plinth,
+        a.primary ? 0xa9b088 : cement,
+        i * span,
+        min,
+        0,
+        span,
+        base - min,
+        0.9 + ((i * 11) % 7) * 0.016,
+      )
+    }
+    if (lod && open && w.width >= 8 && (a.flats || a.school)) retainingEdge(w, ground, grade, open)
     w.face(mat.stone, cement, 0, roof - 0.235, 0, w.width, 0.235)
     if (lod) w.ledge(mat.metal, iron, 0, roof - 0.127, 0.055, w.width, 0.13, 0.11, true)
     const count = Math.max(
@@ -855,8 +916,8 @@ function add(out: Tile, b: House, grade: Grade, lod: LOD) {
   }
 }
 
-export function buildings(houses: House[], heightAt: Grade, lod: LOD): T.Group {
+export function buildings(houses: House[], heightAt: Grade, lod: LOD, open?: OpenYard): T.Group {
   const out = new Tile()
-  for (const house of houses) add(out, house, heightAt, lod)
+  for (const house of houses) add(out, house, heightAt, lod, open)
   return out.finish()
 }

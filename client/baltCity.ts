@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { grain, snowLift, bankLift, type Cover } from './baltSnow.ts'
+import { glaze, brine } from './baltWinter.ts'
 import { world, type Point, type Pose } from '../shared/route.ts'
 import {
   bridgeRise,
@@ -13,6 +15,8 @@ import {
   ground,
   legPoint,
   useDistrict,
+  wardKey,
+  blockedAt,
   type Cell,
   type Mark,
 } from '../shared/baltGeo.ts'
@@ -39,7 +43,7 @@ import { handoffs } from '../shared/expedition.ts'
 import { pref } from './text.ts'
 
 type Tier = 0 | 1 | 2
-type Chunk = { group: T.Group; spots: LightSpot[]; lod: Tier }
+type Chunk = { group: T.Group; spots: LightSpot[]; lod: Tier; grid: Cover }
 const snow = 0xdbdfe3
 const pi = Math.PI
 export async function readSurvey() {
@@ -84,6 +88,10 @@ function signal(B: Batch, p: Pose, green: boolean, label: string) {
   if (label)
     plane(B.group, sign(label, '#ece8dc', '#222729', 6), p.x, y + 3.66, p.z, 1.29, 0.215, p.yaw, 0.13)
 }
+function openVerge(x: number, z: number, r: number) {
+  return !blockedAt(x, z, r) && !roadsAt(x, z).some((l) => gap(l, x, z) < l.way[4] / 2 + r + 0.18)
+}
+
 function feature(B: Batch, city: City, spots: LightSpot[], mark: Mark, lod: Tier) {
   const [k, x, z, id, name] = mark
   let y = ground(x, z)
@@ -131,7 +139,27 @@ function feature(B: Batch, city: City, spots: LightSpot[], mark: Mark, lod: Tier
         size,
       )
     }
-    if (lod === 2) decal(B, shade, 0xffffff, x, z, 4, 4, 0, 0.001)
+    if (lod === 2 && k === 'tree' && grain(id, 319) < 0.33) {
+      // Low scrub catches blown snow along the existing rows of trees.
+      for (let side = 0; side < 2; side++) {
+        const d = grain(id, side + 20)
+        const tx = x + 1.6 * Math.cos(d * 6.28),
+          tz = z + 1.6 * Math.sin(d * 6.28)
+        if (!openVerge(tx, tz, 0.86)) continue
+        const size = 0.57 + d * 0.44
+        B.asset(
+          city.assets,
+          'SnowBush',
+          tx,
+          ground(tx, tz) + 0.12,
+          tz,
+          d * 5.2,
+          size,
+          0.84 + d * 0.33,
+          size,
+        )
+      }
+    }
     return
   }
   if (!lod) return
@@ -209,6 +237,30 @@ function feature(B: Batch, city: City, spots: LightSpot[], mark: Mark, lod: Tier
   }
   if (k === 'bus_stop') {
     const shelter = mark[5] !== 'open'
+    if (road && lod === 2) {
+      // The grit bin sits off the boarding pad near its far end. Leave
+      // the path, kerb, route marker and passenger waiting area unobstructed.
+      for (const end of [6.8, -6.8]) {
+        const a = world({ x, z, yaw }, 1.06, end)
+        if (!openVerge(a.x, a.z, 0.78)) continue
+        B.asset(
+          city.assets,
+          'SaltBin',
+          a.x,
+          ground(a.x, a.z),
+          a.z,
+          yaw,
+          1,
+          1,
+          1,
+          0xffffff,
+          0,
+          tilt(a.x, a.z, yaw),
+        )
+        decal(B, brine, 0xc0ad9b, a.x, a.z, 2.1, 2.7, yaw, 0.03)
+        break
+      }
+    }
     if (shelter) B.asset(city.assets, 'WinterStop', x, y - 0.018, z, yaw)
     const p = world({ x, z, yaw }, -0.69, -2.16)
     B.rod(0x797c81, new V(p.x, y, p.z), new V(p.x, y + 3.27, p.z), 0.048)
@@ -446,13 +498,14 @@ function build(city: City, i: number, j: number, lod: Tier): Chunk {
     B = new Batch(),
     spots: LightSpot[] = []
   B.foundation = 0
-  streets(B, c, i, j, lod)
+  const grid = streets(city, B, c, i, j, lod)
   if (c) {
     if (c.houses.length) {
-      const blocks = buildings(c.houses, ground, pref.quality === 0 && lod === 2 ? 1 : lod)
+      const blocks = buildings(c.houses, ground, pref.quality === 0 && lod === 2 ? 1 : lod, openVerge)
       B.group.add(blocks)
       for (const { x, y, z } of blocks.userData.entrances) {
         decal(B, pool, 0xffcf91, x, z, 5.6, 5.6, 0, 0.071)
+        decal(B, brine, 0xc0ad98, x, z, 3.8, 3.25, 0.04, 0.036)
         spots.push({ x, y, z, color: 0xffd29e, intensity: 14, distance: 7, priority: 0 })
       }
     }
@@ -493,6 +546,10 @@ function build(city: City, i: number, j: number, lod: Tier): Chunk {
               tilt(a.x, a.z, l.yaw),
             )
             const b = legPoint(l, s, l.way[4] / 2 - 0.31)
+            decal(B, brine, 0xaaa18d, b.x, b.z, 1.97, 3.04, l.yaw, 0.035)
+            decal(B, brine, 0xc7b394, a.x, a.z, 1.93, 2.04, l.yaw, 0.038)
+            const thaw = legPoint(l, s - 1.6, l.way[4] / 2 - 0.59)
+            decal(B, glaze, 0xcad3d8, thaw.x, thaw.z, 1.12, 2.96, l.yaw + 0.11, 0.039)
             B.asset(
               city.assets,
               'DrainGrate',
@@ -507,11 +564,11 @@ function build(city: City, i: number, j: number, lod: Tier): Chunk {
               0,
               tilt(b.x, b.z, l.yaw),
             )
-            for (let j = 0; j < 6; j++) {
+            for (let j = 0; j < 6 && s + 0.66 + j * 0.59 < l.length; j++) {
               const t = legPoint(
                 l,
-                s + j * 0.77,
-                l.way[4] / 2 - 0.29 - 0.18 * Math.sin(l.offset + j * 7.7),
+                s + 0.66 + j * 0.59,
+                l.way[4] / 2 - 0.18 - 0.27 * Math.sin(l.offset + j * 7.7),
               )
               B.asset(
                 city.assets,
@@ -550,7 +607,7 @@ function build(city: City, i: number, j: number, lod: Tier): Chunk {
       }
     }
   }
-  return { group: B.finish(), lod, spots }
+  return { group: B.finish(), lod, spots, grid }
 }
 function free({ group }: Chunk) {
   group.removeFromParent()
@@ -572,6 +629,10 @@ export class BaltCity {
   simplified = false
   constructor(public city: City) {
     city.scene.add(this.root)
+  }
+  snow(x: number, z: number) {
+    const chunk = this.chunks.get(wardKey(x, z))
+    return chunk ? Math.max(snowLift(chunk.grid, x, z), bankLift(x, z)) : 0
   }
   switch(on: boolean) {
     if (on === this.active) return

@@ -1,18 +1,20 @@
 import * as T from 'three'
+import { snowGrid, grain, noise, openKerb, bankPoint, plowRow, plowHeight } from './baltSnow.ts'
+import { powder, footSnow, glaze, grittedSnow, wornYard } from './baltWinter.ts'
+import { pref } from './text.ts'
 import { V } from './art.ts'
-import { asphalt, Batch } from './city.ts'
+import { asphalt, Batch, type City } from './city.ts'
 import {
   courtyardWalkMat,
   flat,
-  parkingAsphalt,
   sidewalkSnowMat,
+  weatheredConcreteMat,
   snowVergeMat,
   snowfield,
   trodden,
 } from './nature.ts'
 import {
   bridgeRise,
-  clearedAt,
   cellSize,
   ground,
   arterial,
@@ -31,10 +33,10 @@ class Surface {
   uv: number[] = []
   rgb: number[] = []
   idx: number[] = []
-  vertex(x: number, z: number, y: number, u: number, v: number, tint = 1) {
+  vertex(x: number, z: number, y: number, u: number, v: number, tint = 1, green = tint, blue = tint) {
     this.p.push(x, ground(x, z) + y, z)
     this.uv.push(u, v)
-    this.rgb.push(tint, tint, tint)
+    this.rgb.push(tint, green, blue)
   }
   grid(nx: number, nz: number, add: (x: number, z: number) => void) {
     const first = this.p.length / 3
@@ -80,11 +82,11 @@ const paint = new T.MeshStandardMaterial({
   polygonOffsetFactor: -1,
   polygonOffsetUnits: -2,
 })
-export function tilt(x: number, z: number, yaw: number) {
+export function tilt(x: number, z: number, yaw: number, sample = ground, span = 1) {
   const up = new V(
-    ground(x - 1, z) - ground(x + 1, z),
-    2,
-    ground(x, z - 1) - ground(x, z + 1),
+    sample(x - span, z) - sample(x + span, z),
+    2 * span,
+    sample(x, z - span) - sample(x, z + span),
   ).normalize()
   return new T.Quaternion()
     .setFromUnitVectors(new V(0, 1, 0), up)
@@ -109,31 +111,87 @@ export function stripes(B: Batch, l: Leg, s: number) {
     decal(B, paint, 0xd1cdc0, x, z, 0.46, 3.8, l.yaw, 0.049)
   }
 }
-function bank(s: Surface, l: Leg, t: number, d: number, step: number) {
-  const half = l.way[4] / 2
-  const p = legPoint(l, t + step * 0.5, d * (half + 0.3))
-  if (clearedAt(p.x, p.z)) return
-  if (
-    (l.way[0] === 4926514 && d < 0 && p.z >= 317 && p.z <= 389) ||
-    Math.hypot(p.x + 318, p.z - 401) < 13
-  )
-    return
-  if (roadsAt(p.x, p.z).some((r) => r.way !== l.way && gap(r, p.x, p.z) < r.way[4] / 2 + 0.36)) return
-  // Ridge heights are continuous in world space even at OSM node boundaries.
-  s.grid(5, 1, (u, v) => {
+function bank(s: Surface, l: Leg, d: number, spacing: number) {
+  const cuts = Math.ceil(l.length / spacing)
+  const sections = spacing > 0.85 ? 6 : 10
+  // Use one strip per side to share the edge normals as well as positions.
+  const rows = Array.from({ length: cuts + 1 }, (_, i) => plowRow(l, (l.length * i) / cuts, d))
+  if (rows.every((r) => r.h < 0.03)) return
+  s.grid(sections, cuts, (u, v) => {
     const a = d === 1 ? u : 1 - u
-    const { x, z } = legPoint(l, t + step * v, d * (half - 0.13 + a * 1.04))
-    const noise = Math.sin(x * 0.94 + z * 0.87) * 0.055 + Math.cos(x * 3.1 - z * 2.7) * 0.034
-    const y = [-0.075, 0.085, 0.202, 0.251, 0.162, -0.066][Math.round(5 * a)]
+    const row = rows[Math.round(v * cuts)]
+    const { x, z } = bankPoint(l, l.length * v, d * (l.way[4] / 2 + row.front + a * row.width))
+    const chunks = noise(2.35 * x, 2.35 * z)
+    const h = plowHeight(row, a, chunks)
+    // Sand from the road clings to the bottom of the plough face.
+    const muck = (1 - Math.min(1, a / (row.crest + 0.13))) ** 0.68
+    const c = 0.64 + 0.51 * chunks + 0.08 * a
     s.vertex(
       x,
       z,
-      y + (y > 0 ? noise * (1 + 0.45 * Math.sin(x * 5.7 + z * 4.2)) : 0),
-      x * 0.4,
-      z * 0.4,
-      0.47 + 0.51 * a + noise,
+      h,
+      x * 0.53,
+      z * 0.53,
+      c * (1 - 0.71 * muck),
+      c * (1 - 0.82 * muck),
+      c * (1 - 0.94 * muck),
     )
   })
+}
+function edges(city: City, B: Batch, l: Leg, t: number, d: number, step: number) {
+  const half = l.way[4] / 2
+  const pos = legPoint(l, t, d * (half + 0.09))
+  if (openKerb(l, d, pos.x, pos.z)) return
+  if (roadsAt(pos.x, pos.z).some((r) => r.way !== l.way && gap(r, pos.x, pos.z) < r.way[4] / 2 + 0.4))
+    return
+  const wear = grain(l.way[0], Math.round(l.offset + t) * d)
+  if (wear > 0.76 && pref.quality > 0) {
+    // Broken blocks of refrozen snow at the road-facing edge of a bank.
+    const a = legPoint(l, t, d * (half - 0.24 - 0.28 * grain(Math.floor(pos.x), Math.ceil(pos.z))))
+    B.asset(
+      city.assets,
+      'SlushChunk',
+      a.x,
+      ground(a.x, a.z) + 0.018,
+      a.z,
+      wear * 27,
+      0.86,
+      0.54 + wear * 0.51,
+      0.98,
+    )
+  }
+  const y = ground(pos.x, pos.z)
+  const yaw = l.yaw + (d === 1 ? 0 : Math.PI)
+  // Reuse the project's spalled kerb meshes on exposed stretches only.
+  if (pref.quality > 0 && wear > 0.81)
+    B.asset(
+      city.assets,
+      wear > 0.94 ? 'CurbChipped' : 'CurbWorn',
+      pos.x,
+      y - 0.026,
+      pos.z,
+      yaw,
+      1,
+      0.91,
+      step,
+      0xffffff,
+      0,
+      tilt(pos.x, pos.z, yaw),
+    )
+  else
+    B.add(
+      slab,
+      weatheredConcreteMat,
+      wear > 0.63 ? 0x8e8a82 : 0xb8b2a7,
+      pos.x,
+      y + 0.02,
+      pos.z,
+      0.192,
+      0.25 + wear * 0.04,
+      step - 0.012,
+      yaw,
+      tilt(pos.x, pos.z, yaw),
+    )
 }
 function viaduct(B: Batch, l: Leg) {
   const half = l.way[4] / 2
@@ -187,47 +245,71 @@ function viaduct(B: Batch, l: Leg) {
 }
 const slab = new T.BoxGeometry()
 const concrete = new T.MeshStandardMaterial({ roughness: 0.89 })
-export function streets(B: Batch, cell: Cell | undefined, i: number, j: number, lod: number) {
+export function streets(
+  city: City,
+  B: Batch,
+  cell: Cell | undefined,
+  i: number,
+  j: number,
+  lod: number,
+) {
   const layers = new Map<T.Material, Surface>()
   function layer(m: T.Material) {
     if (!layers.has(m)) layers.set(m, new Surface())
     return layers.get(m)!
   }
-  const base = layer(snowfield)
-  base.grid(24, 24, (u, v) => {
+  const base = layer(powder)
+  const grid = snowGrid(i, j, lod === 2 && pref.quality > 0 ? 1 : lod ? 2 : 4)
+  const n = grid.n
+  base.grid(n, n, (u, v) => {
     const x = (i + u) * cellSize,
       z = (j + 1 - v) * cellSize
-    base.vertex(x, z, -0.052, x / (68 * 4.8), z / (320 * 4.8))
+    const k = Math.round(u * n) + Math.round((1 - v) * n) * (n + 1)
+    const c = grid.color
+    base.vertex(x, z, grid.height[k], x / 4.8, z / 4.8, c[k * 3], c[k * 3 + 1], c[k * 3 + 2])
   })
   for (const l of cell?.legs ?? []) {
     const w = l.way,
       walk = path(w),
       main = arterial(w),
       cycle = w[1] === 'cycleway'
-    const mat = cycle
-      ? red
-      : walk
-        ? w[1] === 'path'
-          ? trodden
-          : sidewalkSnowMat
-        : main
-          ? asphalt.material
-          : parkingAsphalt
+    const mat = cycle ? red : walk ? footSnow : main ? asphalt.material : wornYard
     const s = layer(mat),
       width = w[4],
       extend = Math.min(width * 0.23, 1.05)
-    s.grid(Math.ceil(width / 1.45), Math.ceil(l.length / 1.85), (u, v) => {
-      const d = (l.length + 2 * extend) * v - extend,
-        { x, z } = legPoint(l, d, (u - 0.5) * width)
-      const y = main ? 0.022 : walk ? (cycle ? -0.003 : -0.015) : 0.007
-      s.vertex(
-        x,
-        z,
-        y + bridgeRise(w, x, z),
-        main ? (u * w[5]) / 2 : walk ? u : x / 5,
-        main ? (d + l.offset) / 16 : walk ? (d + l.offset) / 4.8 : z / 5,
-      )
-    })
+    s.grid(
+      Math.ceil(width / (lod === 2 ? (walk ? 0.48 : 0.93) : 1.45)),
+      Math.ceil(l.length / (lod === 2 ? 1.09 : 1.85)),
+      (u, v) => {
+        const d = (l.length + 2 * extend) * v - extend,
+          { x, z } = legPoint(l, d, (u - 0.5) * width)
+        const crown = 1 - Math.abs(2 * u - 1)
+        const y = main
+          ? 0.015 + 0.016 * crown
+          : walk
+            ? cycle
+              ? -0.003
+              : -0.015 + 0.009 * (1 - crown)
+            : 0.007
+        const grit = walk && !cycle ? 0.2 + 0.51 * noise(x * 0.33, z * 0.33) + 0.23 * crown : 0
+        s.vertex(
+          x,
+          z,
+          y + bridgeRise(w, x, z),
+          main
+            ? (u * w[5]) / 2
+            : cycle
+              ? u
+              : walk
+                ? 0.5 + (u - 0.5) * Math.min(1, width / 4.3)
+                : x / 13,
+          main ? (d + l.offset) / 16 : walk ? (d + l.offset) / 4.8 : z / 21,
+          1 - grit * 0.21,
+          1 - grit * 0.34,
+          1 - grit * 0.42,
+        )
+      },
+    )
     if (bridgeRise(w, l.ax, l.az) || bridgeRise(w, l.bx, l.bz)) {
       viaduct(B, l)
       continue
@@ -259,10 +341,39 @@ export function streets(B: Batch, cell: Cell | undefined, i: number, j: number, 
       }
     }
     if (main) {
-      const step = l.length / Math.ceil(l.length / (lod === 2 ? 0.86 : 1.75))
-      for (let a = 0; a < l.length - 0.001; a += step) {
-        bank(layer(snowVergeMat), l, a, 1, step)
-        bank(layer(snowVergeMat), l, a, -1, step)
+      const step = lod === 2 && pref.quality > 0 ? 0.47 : 1.19
+      if (lod === 2) {
+        const spacing = l.length / Math.ceil(l.length)
+        for (let a = spacing / 2; a < l.length; a += spacing) {
+          edges(city, B, l, a, 1, spacing)
+          edges(city, B, l, a, -1, spacing)
+        }
+      }
+      bank(layer(grittedSnow), l, 1, step)
+      bank(layer(grittedSnow), l, -1, step)
+    }
+    if (lod === 2 && w[1] !== 'steps') {
+      const scatter = (17 - ((w[0] + l.offset) % 17)) % 17
+      for (let d = scatter; d < l.length; d += 17) {
+        const f = grain(w[0], Math.round(d + l.offset))
+        if (f > (walk ? 0.53 : 0.84)) continue
+        const a = legPoint(l, d, (f > 0.33 ? 1 : -1) * width * (walk ? 0.16 : 0.33))
+        // Pool against the gutter and on low-gradient paths. Steeper
+        // streets get just a short tongue of refrozen runoff.
+        const end = legPoint(l, d + 1, (f > 0.33 ? 1 : -1) * width * (walk ? 0.16 : 0.33))
+        const slope = Math.abs(ground(end.x, end.z) - ground(a.x, a.z))
+        const size = slope > 0.065 ? 0.58 : 1
+        decal(
+          B,
+          glaze,
+          0xe6edf1,
+          a.x,
+          a.z,
+          Math.min(width * 0.81, 1.3 + f * 0.79),
+          size * (2.15 + f * 2.52),
+          l.yaw + 0.38 * (f - 0.4),
+          main ? 0.041 : walk ? 0.012 : 0.028,
+        )
       }
     }
     if (w[1] === 'steps') {
@@ -403,7 +514,7 @@ export function streets(B: Batch, cell: Cell | undefined, i: number, j: number, 
     const poly = ring(r),
       voids = holes.map(ring),
       vertices = [...poly, ...voids.flat()]
-    const s = layer(kind === 'water' ? ice : kind === 'pitch' ? trodden : parkingAsphalt)
+    const s = layer(kind === 'water' ? ice : kind === 'pitch' ? trodden : wornYard)
     // Split large triangles against the rolling ground.
     function triangle(a: T.Vector2, b: T.Vector2, c: T.Vector2, depth: number) {
       if (
@@ -420,7 +531,7 @@ export function streets(B: Batch, cell: Cell | undefined, i: number, j: number, 
       } else {
         const k = s.p.length / 3
         for (const v of [a, b, c]) {
-          const scale = kind === 'water' ? 38 : 5
+          const scale = kind === 'water' ? 38 : 15
           s.vertex(v.x, v.y, kind === 'apron' ? 0.002 : -0.028, v.x / scale, v.y / scale)
         }
         s.idx.push(k, k + 2, k + 1)
@@ -430,4 +541,5 @@ export function streets(B: Batch, cell: Cell | undefined, i: number, j: number, 
       triangle(vertices[a], vertices[b], vertices[c], 0)
   }
   for (const [mat, s] of layers) s.finish(B.group, mat)
+  return grid
 }

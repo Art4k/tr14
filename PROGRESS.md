@@ -1,5 +1,21 @@
 # Development log
 
+## 2026-12-22 · Winter terrain and career checks in Baltupiai
+
+The Baltupiai revision `2c8bf5e` builds directly on Robertas’s career revision `2ac314b`. Baltupiai remains the default. The street survey, elevation data, save format and Classic route are unchanged. The new departure test exercises a workshop purchase, the kit pickup and the payphone. Both district trip tests now check the fare line on the pay slip and the next career night after evacuation.
+
+The fare calculation used Classic stop distances even when boarding followed the Baltupiai timetable. A neutral passenger travelling from Naujakiemio to MRU paid 25 tickets. The server now uses the selected route’s stop distances, giving 60 tickets to MRU and 65 to Kalvarijos. A regression test covers both destinations.
+
+The renderer adds shoulder drifts and terraced yards to the mapped slopes. Crosswinds shape the snow around trees and lamp posts. Plows expose chipped kerbs and leave dirty banks cut back at junctions, grates and stops. Concrete walls step down on the low side of sloping plots. Entrance rails, grit bins, slush and low bushes use the existing material and object libraries. The footpaths expose paving through the compacted snow. Thaw darkens the edges of buildings and drains, and rough ice surrounds smoother frozen puddles.
+
+During inspection, a bank crossed the guided line on two turns, a parcel case sat in the snow and gaps appeared on the outside of curves. The plow leaves space at the turns, the case follows local snow height and adjacent bank sections share an angled joint. New tests sample both guided lines every half metre, all 77 stop markers, a grate, two terrain borders at different detail levels and a bend on Didlaukio.
+
+The visual checks covered eleven daylight cameras and six night cameras at 1440 × 810 on High. The captures show [drifting snow between blocks](screenshots/baltupiai/drifts.jpg), [a terraced yard and footprints](screenshots/baltupiai/terraces.jpg), [refrozen patches on Baltupio](screenshots/baltupiai/ice.jpg), [plowed banks on Didlaukio](screenshots/baltupiai/snowbanks.jpg) and [thaw around a drain](screenshots/baltupiai/gutter.jpg).
+
+All 48 tests and the production TypeScript and Vite build passed. Separate browser clients exercised dispatch, route selection, boarding, driving, reconnect and restart in Baltupiai. The Classic browser run covered shared delivery, driver handover and solo resume. See the [performance samples](PERFORMANCE.md) and [limitations](KNOWN_ISSUES.md).
+
+Rebuilt 1615 in a temporary copy with Blender 5.3.1, checked the packed vehicle and recaptured the reference, front, rear, left, right, roof, saloon, cab, night, comparison and overlay views locally. The six source photo hashes matched. The vehicle source and shipped binary are unchanged.
+
 ## 2026-12-21 · Baltupiai winter shift
 
 The [project audit and pilot](geodata/PLAN.md) preceded expansion from the Baltupio / Didlaukio crossing. Local restore tags preserve the starting revision and the subsequent career work. The default shift now starts by Jono Kazlausko st. and ends at Mykolo Romerio universitetas or Kalvarijos. The saved world follows the room. The original route, crew, upgrades, payphone and passenger systems remain available.

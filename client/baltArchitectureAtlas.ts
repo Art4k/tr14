@@ -119,6 +119,15 @@ function paint() {
       case surface.plinth:
         patch(0, 0, 128, 128, shade('#98958d', '#d5d4ce'))
         patch(0, 0, 128, 8, '#67625e', 70)
+        // Freeze-thaw spalling, mineral streaks below the sill and dark
+        // splashback along the lower edge of the foundation.
+        patch(0, 0, 2, 128, '#47464180', 73)
+        patch(0, 50, 128, 78, shade('#443d3200', '#272723bf', 50, 128), 112, 151)
+        for (let i = 0; i < 27; i++) {
+          const x = (i * 17.31) % 127
+          patch(x, 8, 1 + (i % 3), 6 + ((i * 37) % 57), '#51453638', 105, 177)
+          patch(x, 49 + ((i * 29) % 52), 2 + (i % 8), 1 + (i % 6), '#57524866', 77, 166)
+        }
         dirt(540, 33, 0.25)
         break
       case surface.parapet:
