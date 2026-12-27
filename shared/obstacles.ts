@@ -2,7 +2,7 @@ import type { Model } from './fleet.ts'
 import { mail } from './expedition.ts'
 import { clamp, dist, heading, line, local, site, sites, world, type Point } from './route.ts'
 // Everything solid beside the road. The city draws these same boxes, so what is seen is what is hit.
-export type Kind =
+type Kind =
   | 'building'
   | 'garage'
   | 'wall'
@@ -14,7 +14,7 @@ export type Kind =
   | 'rail'
   | 'kiosk'
   | 'column'
-export type Style =
+type Style =
   | ''
   | 'panel'
   | 'town'
@@ -223,13 +223,13 @@ export function obstacles(j: number, b: number) {
             for (let k = 0; k < slots.length; k++) {
               if (r(41 + k) < 0.88) {
                 const jx = (r(51 + k) - 0.5) * 0.38
-                const jz = (r(61 + k) - 0.5) * 0.30
+                const jz = (r(61 + k) - 0.5) * 0.3
                 const jyaw = (r(71 + k) - 0.5) * 0.11
                 const bayYaw = angled ? d * 0.52 + jyaw : (r(81 + k) < 0.5 ? 0 : Math.PI) + jyaw
                 const bayX = angled ? 16.2 * d + jx : 17.2 * d + jx
                 // Spread roll across all 6 distinct 1980s–90s car variants cleanly within each lot
                 const carSeed = ((k + Math.floor(r(13 + k) * 6)) % 6) / 6 + r(23 + k) * 0.14
-                beside('car', bayX, slots[k] + jz, 1.92, 4.90, carSeed, '', 0, bayYaw)
+                beside('car', bayX, slots[k] + jz, 1.92, 4.9, carSeed, '', 0, bayYaw)
               }
             }
             // Courtyard life between sidewalk and parking lot: benches, swings, sandbox, climber, carpet rack!
@@ -304,12 +304,12 @@ export function obstacles(j: number, b: number) {
           put('fence', x + d * 6.8, z - 21.5, 0, 0.12, 12.0, d, 0, 'metal')
           // Parked residents' vintage 1980s–90s cars & courtyard benches visible right ahead of the depot
           if (d === -1) {
-            put('car', x - 14.5, z - 19.5, 0.42, 1.86, 4.72, -1, 0.04)  // Audi 80 B2
-            put('car', x - 14.8, z - 24.5, 0.48, 1.86, 4.72, -1, 0.36)  // Mercedes W124
+            put('car', x - 14.5, z - 19.5, 0.42, 1.86, 4.72, -1, 0.04) // Audi 80 B2
+            put('car', x - 14.8, z - 24.5, 0.48, 1.86, 4.72, -1, 0.36) // Mercedes W124
             put('bench', x - 10.6, z - 16.5, 0, 0.7, 2.0, -1, 0.3)
           } else {
-            put('car', x + 16.8, z - 20.0, -0.46, 1.86, 4.72, 1, 0.53)  // Lada 2106
-            put('car', x + 17.2, z - 25.0, -0.4, 1.86, 4.72, 1, 0.70)   // Lada Niva
+            put('car', x + 16.8, z - 20.0, -0.46, 1.86, 4.72, 1, 0.53) // Lada 2106
+            put('car', x + 17.2, z - 25.0, -0.4, 1.86, 4.72, 1, 0.7) // Lada Niva
             put('fence', x + 12.2, z - 16.2, 0, 0.9, 2.8, 1, 0.5, 'carpet')
           }
         }
@@ -344,7 +344,7 @@ export function obstacles(j: number, b: number) {
         a2 = heading(at2, b)
       const nearStop = sites.some((o) => Math.abs(o.s - at2) < 42)
       const nearCross = crossing(s) || crossing(s + 32)
-      if (!nearCross && Math.cos(a2) > 0.90 && hash(s, b, 19) < 0.62) {
+      if (!nearCross && Math.cos(a2) > 0.9 && hash(s, b, 19) < 0.62) {
         const side2 = nearStop ? -1 : hash(s, b, 20) > 0.5 ? -1 : 1
         const straddle2 = hash(s, b, 21) < 0.55
         const lat2 = straddle2 ? curb + 0.46 : curb + 1.12
@@ -367,27 +367,39 @@ export function obstacles(j: number, b: number) {
   cache.set(key, out)
   return out
 }
-export function near(s: number) {
-  const j = Math.floor(s / 64),
-    out: Box[] = []
+// Classic streets are immutable. Reuse the same three-section collision
+// neighbourhood during walking, vehicle prediction and server replay.
+const neighbourhoods = new Map<number, readonly Box[]>()
+export function near(s: number): readonly Box[] {
+  const j = Math.floor(s / 64)
+  const cached = neighbourhoods.get(j)
+  if (cached) return cached
+  const out: Box[] = []
   for (let i = j - 1; i <= j + 1; i++) {
     out.push(...obstacles(i, 0))
     if (i >= 10 && i < 20) out.push(...obstacles(i, 1))
   }
+  neighbourhoods.set(j, out)
   return out
 }
 const reach = 0.28
 // Poles and trunks are round, everything else is a rectangle.
-const round = (o: Box) => ['pole', 'tree', 'column'].includes(o.kind)
+const round = (o: Box) => o.kind === 'pole' || o.kind === 'tree' || o.kind === 'column'
 const inside = (o: Box, q: Point) =>
   round(o)
     ? Math.hypot(q.x, q.z) < o.w / 2 + reach
     : Math.abs(q.x) < o.w / 2 + reach && Math.abs(q.z) < o.d / 2 + reach
-export const blocked = (list: Box[], p: Point) => list.some((o) => inside(o, local(o, p)))
+// A conservative square avoids rotating the point for distant objects.
+function nearby(o: Box, p: Point) {
+  const limit = (o.w + o.d) * 0.5 + 2 * reach
+  return Math.abs(o.x - p.x) <= limit && Math.abs(o.z - p.z) <= limit
+}
+export const blocked = (list: readonly Box[], p: Point) =>
+  list.some((o) => nearby(o, p) && inside(o, local(o, p)))
 // Slide a step along the face it runs into, in the frame of the obstacle.
-export function slide(list: Box[], from: Point, to: Point) {
+export function slide(list: readonly Box[], from: Point, to: Point) {
   for (const o of list) {
-    if (Math.abs(o.x - to.x) + Math.abs(o.z - to.z) > o.w + o.d + 2) continue
+    if (!nearby(o, to)) continue
     const q = local(o, to)
     if (!inside(o, q)) continue
     const old = local(o, from)
@@ -403,7 +415,8 @@ export function slide(list: Box[], from: Point, to: Point) {
 }
 // Separating axes for two rotated rectangles.
 export function touches(a: Pick<Box, 'x' | 'z' | 'yaw' | 'w' | 'd'>, o: Box) {
-  if (dist(a, o) > (Math.hypot(a.w, a.d) + Math.hypot(o.w, o.d)) / 2) return false
+  const bound = (a.w + a.d + o.w + o.d) * 0.5
+  if (Math.abs(a.x - o.x) > bound || Math.abs(a.z - o.z) > bound) return false
   const c = Math.abs(Math.cos(a.yaw - o.yaw)),
     s = Math.abs(Math.sin(a.yaw - o.yaw))
   const p = local(a, o),

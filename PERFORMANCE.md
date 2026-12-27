@@ -1,5 +1,21 @@
 # Performance
 
+## 2026-12-27 · Winter crew and tickets
+
+Asset | Packed GLB | Triangles | Nodes | Materials
+---|---:|---:|---:|---:
+Four crew members and six shared limb and hand meshes | 459,356 bytes | 48,776 | 10 | 1
+Škoda 14Tr | 4,335,948 bytes | 123,889 | 25 | 25
+Ikarus 260 | 4,227,560 bytes | 124,076 | 32 | 29
+
+The vehicle counts exclude the moving punches, which the renderer adds at the rail positions. The crew count covers the whole file. For crowds, the renderer prepares seated and standing variants of three passengers, targets 3,400 triangles per pose using meshoptimizer, then draws instances. Crew and first-person gloves retain the original geometry. Scenery meshes with identity transforms reuse their original buffers.
+
+An isolated Node 26.15.0 benchmark made four passes of 12,000 point and vehicle collision queries along 2,140 m of Classic. All eight passes returned 833 hits each. Median time fell from 435.4 ms on `f162216` to 54.2 ms with cached neighbourhoods and a conservative bounds check before rotation. The benchmark measures collision queries alone. Baltupiai uses different collision data.
+
+With hardware ANGLE in Brave on the Intel HD 630, a first-person Ikarus drive covered 156.7 m in 20.03 s on Baltupiai. Fixed Low rendered 1,075 × 604 pixels at 56% of the 1,920 × 1,080 viewport. The 484 frames averaged 24.2 FPS with an 83.2 ms frame time at the 95th percentile. The overlay sampled 215 draws, 209,263 triangles and 112 textures. This is one run of `IKARUS=1 ONLY=0 DRIVE=1 sh tests/server-run.sh node tests/perf.mjs`. Frame times still vary on this GPU. Adaptive resolution is recommended.
+
+A four-client Ikarus run in Baltupiai with `OUTAGE=1` sampled 3,332 bytes per JSON snapshot, 5.3 kB/s on the host connection and a 0.28 ms server tick moving average. Each player carries a 20-character string of punch marks, the most recent ticket index and time, and an appearance number. Ticket artwork is drawn on the client.
+
 ## 2026-12-27 · Ikarus 260
 
 Vehicle | Packed GLB | Triangles | Nodes | Materials

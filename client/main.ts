@@ -76,6 +76,8 @@ async function boot() {
     }
     if (k === 'KeyV' && net.current?.players[net.id].inside) game.external = !game.external
     if (k === 'KeyI' || k === 'Tab') ui.show('inventory')
+    if (k === 'KeyZ') ui.show('wallet')
+    if (k === 'KeyX') ui.cmd('punch')
     if (k === 'KeyM') ui.show('map')
     if (k === 'KeyT' || k === 'Enter') ui.show('chat')
     if (k === 'KeyB') void voice.toggle()
@@ -101,6 +103,14 @@ async function boot() {
         e.preventDefault()
         return
       }
+    }
+    if (ui.panel === 'wallet' && ui.walletKey(k)) {
+      e.preventDefault()
+      return
+    }
+    if ((ui.panel === 'inventory' || ui.panel === 'store') && k === 'KeyZ') {
+      ui.show('wallet')
+      return
     }
     if (ui.panel === 'map' && k === 'Tab') {
       ui.show('inventory')
@@ -157,7 +167,8 @@ async function boot() {
     if (!focused() || e.button !== 0) return
     if (!audio.c || audio.c.state !== 'running') audio.begin()
     if (game.look) {
-      net.act(game.look)
+      if (game.look === 'punch') ui.show('wallet')
+      else net.act(game.look)
       return
     }
     drag = true

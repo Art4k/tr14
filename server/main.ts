@@ -154,6 +154,7 @@ function reset(r: Room) {
   for (const [i, p] of Object.values(old).entries()) {
     if (p.online) {
       const q = (r.g.players[p.id] = newPlayer(p.id, p.name, i))
+      q.look = p.look
       if (real) districtSpawn(r.g, q)
       q.ready = true
       r.input[p.id] = { ...idle(), yaw: q.yaw }
@@ -230,6 +231,8 @@ sockets.on('connection', (ws) => {
             if (!data.g?.players || !data.tokens || data.code !== c) return error('missing')
             // Saves from before a control was added lack its field.
             const previous = data.g
+            delete previous.ghost
+            delete previous.tension
             const legacy = !previous.post
             data.g = {
               ...fresh(),
@@ -266,7 +269,9 @@ sockets.on('connection', (ws) => {
       }
       if (!uid) {
         uid = id()
-        r.g.players[uid] = newPlayer(uid, name, Object.keys(r.g.players).length)
+        const used = Object.values(r.g.players).map((player) => player.look)
+        const slot = [0, 1, 2, 3].find((i) => !used.includes(i))!
+        r.g.players[uid] = newPlayer(uid, name, slot)
         r.tokens[uid] = randomBytes(24).toString('hex')
       }
       if (!r.clients.size) r.host = uid

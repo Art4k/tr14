@@ -21,7 +21,7 @@ function setup() {
   }
   return { g, p, h, tick, a, puzzle, b: g.bus }
 }
-test('inertia and manual pole reset, speed restriction, lamp counterplay and defeat', () => {
+test('inertia and manual pole reset, speed restriction, torch drain and defeat', () => {
   const { g, p, h, tick, b } = setup()
   b.v = 15
   b.z = -639
@@ -39,10 +39,10 @@ test('inertia and manual pole reset, speed restriction, lamp counterplay and def
   p.inside = false
   h.forward = 0
   tick(770)
-  assert.equal(g.ghost, null)
+  const charge = p.charge
   p.lamp = true
   tick(211)
-  assert.equal(g.ghost, null)
+  assert(p.charge < charge)
   p.lamp = false
   tick(12000)
   assert.equal(g.phase, 'lost')
@@ -120,7 +120,7 @@ for (const [model, branch] of [
     assert.deepEqual(g.relays, [!branch, !branch])
   })
 test('concurrent seat, moving aisle, distinct contact points and revival', () => {
-  const { p, g, b, tick, a } = setup()
+  const { g, b, tick, a } = setup()
   a()
   a()
   a()
@@ -158,7 +158,7 @@ test('walking diagonally into the left flank slides along a rotated body', () =>
   assert(q.x < -1.32)
 })
 test('unpowered line, overspeed and cold dynamics are authoritative', () => {
-  const { p, g, h, b, tick, a } = setup()
+  const { g, h, b, tick, a } = setup()
   a()
   a()
   a()

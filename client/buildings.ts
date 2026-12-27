@@ -18,7 +18,6 @@ export type Prop = (
 const random = rng(907)
 const white = 0xb9c2c7,
   iron = 0x323336
-type Cell = (g: CanvasRenderingContext2D, x: number, y: number, row: number) => void
 // A tinted wall of cols by rows windows with matched geometric normalMap + roughnessMap.
 // Some are lit, at places that shift from house to house.
 function facade(
@@ -66,9 +65,11 @@ function facade(
       }
     // Fine plaster/wood surface grain & dark water-runoff staining batched by fillStyle
     g.fillStyle = '#18171c26'
-    for (let i = 0; i < w * 6; i++) g.fillRect(random() * w, random() * h, 1 + random() * 3.5, random() * 36)
+    for (let i = 0; i < w * 6; i++)
+      g.fillRect(random() * w, random() * h, 1 + random() * 3.5, random() * 36)
     g.fillStyle = '#ffffff0c'
-    for (let i = 0; i < w * 3; i++) g.fillRect(random() * w, random() * h, 1 + random() * 3.5, random() * 36)
+    for (let i = 0; i < w * 3; i++)
+      g.fillRect(random() * w, random() * h, 1 + random() * 3.5, random() * 36)
   })
   const emissiveMap = canvas(w, h, (g) => {
     g.fillStyle = '#000'
@@ -78,8 +79,7 @@ function facade(
       const shade = g.createLinearGradient(0, y + py, 0, y + py + ph)
       shade.addColorStop(0, color)
       // Keep warm, TV-blue & hallway-green hues muted near sill instead of washing everything orange.
-      const bottom =
-        color === '#7aa8ff' ? '#243c6e' : color === '#b8e6c8' ? '#365844' : '#5e3d1d'
+      const bottom = color === '#7aa8ff' ? '#243c6e' : color === '#b8e6c8' ? '#365844' : '#5e3d1d'
       shade.addColorStop(1, bottom)
       g.fillStyle = shade
       g.fillRect(x + px, y + py, pw, ph)
@@ -337,7 +337,7 @@ export const block = new T.BoxGeometry()
   for (let i = 0; i < uv.count; i++) if (Math.abs(normal.getZ(i)) > 0.5) uv.setX(i, uv.getX(i) * 0.5)
 }
 // A hanging icicle of unit length.
-export const icicle = new T.ConeGeometry(0.5, 1, 5, 1, true).rotateX(Math.PI).translate(0, -0.5, 0)
+const icicle = new T.ConeGeometry(0.5, 1, 5, 1, true).rotateX(Math.PI).translate(0, -0.5, 0)
 const drum = new T.CylinderGeometry(0.5, 0.5, 1, 20)
 // A gabled roof of unit size, ridge along z, standing on y = 0.
 const gable = new T.BufferGeometry()

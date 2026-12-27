@@ -1,3 +1,5 @@
+import { punches } from './punch.ts'
+import { wheelRig } from './worker.ts'
 import { ikarusInstruments, ikarusMarkings } from './ikarus.ts'
 import type { Model } from '../shared/fleet.ts'
 import * as T from 'three'
@@ -91,6 +93,8 @@ export async function vehicle(model: Model = 'skoda', shadow = makeShadow()) {
       }
     }
   }
+  const validators = punches(model)
+  get('Saloon').add(validators.group)
   const distant = ['Saloon', 'Seats', 'Wear', 'Cab', 'Steering'].map(get)
   if (diesel) distant.push(get('GearLever'))
   get('Fascia').traverse((o) => {
@@ -185,7 +189,7 @@ export async function vehicle(model: Model = 'skoda', shadow = makeShadow()) {
     }
   })
   const steering = get('Steering'),
-    axis = (diesel ? new V(0, 0.826, 0.564) : new V(0, 0.7725, 0.635)).normalize()
+    axis = new V(0, Math.sin(wheelRig[model].tilt), Math.cos(wheelRig[model].tilt))
   function pose(
     doors: number,
     sweep: number,
@@ -249,6 +253,7 @@ export async function vehicle(model: Model = 'skoda', shadow = makeShadow()) {
   pose(0, 0, 0, 0, 0, {}, 100)
   return {
     root,
+    validators,
     pose,
     screen: windscreen(root, diesel),
     model,

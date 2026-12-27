@@ -67,7 +67,10 @@ async function run() {
   )
   assert(team.every((c) => c.g.bus.model === model))
   assert(team.every((c) => c.g.bus.district === !!process.env.DISTRICT))
+  assert.equal(new Set(Object.values(first.g.players).map((p) => p.look)).size, 4)
+  assert.equal(first.g.players[first.id].look, 0)
   team.forEach((c) => {
+    act(c, 'punch', 15)
     act(c, 'power')
     c.send({ type: 'input', forward: 'NaN', right: 8, yaw: {} })
     c.send({ type: 'state', bus: { v: 90, model: 'unknown' }, phase: 'won' })
@@ -97,6 +100,12 @@ async function run() {
     'tick EWMA',
     first.tickMs,
   )
+  assert(Object.values(first.g.players).every((p) => p.marks === '0'.repeat(20)))
+  act(first, 'punch', 15)
+  act(first, 'punch', 16)
+  await untilState(() => team.every((c) => c.g.players[first.id].marks[15] === '1'), 'shared punch')
+  assert(team.every((c) => c.g.players[first.id].marks[16] === '0'))
+  assert(team.slice(1).every((c) => c.g.players[c.id].marks === '0'.repeat(20)))
   const pack = first.g.players[first.id].inv
   act(first, 'use', 0)
   first.send({ type: 'act', key: 'use', n: 0, basis: 'food,food' })
@@ -118,6 +127,8 @@ async function run() {
   assert.deepEqual(re.g.players[first.id].inv, pack.slice(1))
   assert(re.g.players[first.id].online)
   assert.equal(re.g.bus.model, model)
+  assert.equal(re.g.players[first.id].look, 0)
+  assert.equal(re.g.players[first.id].marks[15], '1')
   console.log(
     'Capacity, private resume, validation, authority, shared kit, host succession and reconnect passed',
   )
@@ -141,6 +152,7 @@ async function run() {
     await once(late.ws, 'message')
     assert.equal(late.id, first.id)
     assert.deepEqual(late.g.players[first.id].inv, [])
+    assert.equal(late.g.players[first.id].marks[15], '1')
     assert.deepEqual(late.g.store, observer.g.store)
     console.log(
       'After 45 seconds offline supplies moved to the locker exactly once, including on late resume',

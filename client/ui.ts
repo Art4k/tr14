@@ -1,3 +1,5 @@
+import { nearestPunch, tickets as slips, punchDuration } from '../shared/tickets.ts'
+import { wallet, walletName, punchHint, unavailable, showPrint } from './wallet.ts'
 import { dieselDrive, fleet, modelOf } from '../shared/fleet.ts'
 import {
   delivered,
@@ -29,7 +31,6 @@ import {
   target,
   canStore,
   nearby,
-  goal,
 } from '../shared/game.ts'
 import { live } from '../shared/vehicle.ts'
 import { dist, sites } from '../shared/route.ts'
@@ -143,14 +144,14 @@ const slipText: Record<string, [string, string]> = {
   body: ['Bus condition', 'Transporto priemonės būklė'],
   safe: ['Nobody fell', 'Niekas nenukrito'],
 }
-const tickets = (n: number) => n + ' ' + tr('tickets', 'talonų')
+const earnings = (n: number) => n + ' ' + tr('depot credits', 'talonų')
 function standing(g: Game) {
   const c = g.career,
     r = rank(c.earned)
   return (
     row(tr('Night', 'Naktis'), '<b class="accent">' + c.night + '</b>') +
     row(tr('Rank', 'Rangas'), tr(rankNames[r][0], rankNames[r][1])) +
-    row(tr('Tickets', 'Talonai'), '<b class="accent">' + c.cash + '</b>')
+    row(tr('Depot credits', 'Talonai'), '<b class="accent">' + c.cash + '</b>')
   )
 }
 function depot(g: Game) {
@@ -162,8 +163,8 @@ function depot(g: Game) {
     '<p>' +
     (open
       ? tr(
-          'Tickets from every shift pay for upgrades. They stay with the crew.',
-          'Talonai už kiekvieną pamainą moka už patobulinimus. Jie lieka įgulai.',
+          'Spend depot credits on upgrades that stay with the crew.',
+          'Už talonus įsigykite patobulinimų. Jie lieka įgulai.',
         )
       : tr(
           'Upgrades are fitted at the depot before the kit is taken, or between shifts.',
@@ -189,7 +190,7 @@ function depot(g: Game) {
             '</small>',
           level >= maxLevel
             ? '<span class="dim">' + tr('Complete', 'Baigta') + '</span>'
-            : button('buy:' + k, tickets(cost), !open || c.cash < cost),
+            : button('buy:' + k, earnings(cost), !open || c.cash < cost),
         )
       })
       .join('') +
@@ -265,6 +266,7 @@ export class UI {
     if (!p) return
     const packOpen = this.panel === 'inventory' || this.panel === 'store'
     const sig = [
+      this.panel === 'wallet' ? [p.marks, unavailable(g, p, this.ticket)].join() : '',
       g.post.join(),
       g.rescued.join(),
       g.relays.join(),
@@ -314,6 +316,7 @@ export class UI {
     else if (
       [
         'inventory',
+        'wallet',
         'store',
         'chat',
         'map',
@@ -324,8 +327,18 @@ export class UI {
         'depot',
       ].includes(this.panel)
     ) {
-      if (['inventory', 'store', 'map', 'depot'].includes(this.panel)) this.show(this.panel)
+      if (['inventory', 'store', 'map', 'depot', 'wallet'].includes(this.panel)) this.show(this.panel)
     } else this.show('')
+  }
+  ticket = 0
+  walletKey(k: string) {
+    const step: Record<string, number> = { ArrowDown: 5, ArrowUp: -5, ArrowRight: 1, ArrowLeft: -1 }
+    if (k === 'KeyX' || k === 'Enter') this.cmd('punch')
+    else if (k === 'KeyZ' || k === 'Escape') this.show('')
+    else if (k === 'Tab' || k === 'KeyI') this.show('inventory')
+    else if (k in step) this.cmd('ticket:' + ((this.ticket + step[k] + slips.length) % slips.length))
+    else return false
+    return true
   }
   selected = 0
   packKey(key: string) {
@@ -405,6 +418,24 @@ export class UI {
       g = n.current
     const [op, v] = k.split(':')
     switch (op) {
+      case 'ticket':
+        if (this.panel === 'wallet' && Number.isInteger(+v) && slips[+v]) {
+          this.ticket = +v
+          this.show('wallet')
+        }
+        break
+      case 'punch': {
+        const p = g?.players[n.id]
+        if (!g || !p) break
+        const reason = unavailable(g, p, this.ticket)
+        if (reason) {
+          if (!this.panel) this.notify(reason + ' [Z] ' + walletName())
+          return
+        }
+        n.act('punch', this.ticket)
+        this.show('')
+        break
+      }
       case 'vehicle':
         if (this.panel !== 'home') return
         pref.model = modelOf(v)
@@ -753,6 +784,7 @@ export class UI {
             'K J V',
             tr('Driver: wipers · heat glass · camera', 'Vairuotojas: valytuvai · stiklas · kamera'),
           ],
+          ['Z X', tr('Tickets · punch by a door', 'Bilietai · žymėti prie durų')],
           ['F Tab M', tr('Torch · pack · map', 'Žibintas · kuprinė · žemėlapis')],
           ['T G B', tr('Chat · signal · voice', 'Žinutės · žyma · balsas')],
           ['Esc F3', tr('Menu · performance', 'Meniu · našumas')],
@@ -760,6 +792,7 @@ export class UI {
           .map((v) => row(keys(v[0]), v[1]))
           .join('') +
         actions(back())
+    if (k === 'wallet') h = wallet(g, p, this.ticket)
     if (k === 'map') h = g.bus.district ? baltAtlas(g, p) : atlas(g, p)
     if (k === 'inventory' || k === 'store') {
       const locker = k === 'store'
@@ -810,7 +843,7 @@ export class UI {
             g.career.last.map(([k, v]) => row(tr(...(slipText[k] ?? [k, k])), '+' + v)).join('') +
             row(
               '<b>' + tr('Total', 'Iš viso') + '</b>',
-              '<b class="accent">' + tickets(g.career.last.reduce((s, [, v]) => s + v, 0)) + '</b>',
+              '<b class="accent">' + earnings(g.career.last.reduce((s, [, v]) => s + v, 0)) + '</b>',
             ) +
             (g.career.unlocked
               ? '<p class="accent">' +
@@ -832,6 +865,7 @@ export class UI {
     const scroll = previous === k ? panel.querySelector('.sheet')?.scrollTop : 0
     panel.innerHTML =
       '<section class="layer secondary ' + k + '"><div class="sheet">' + h + '</div></section>'
+    if (k === 'wallet') showPrint(panel, p, this.ticket)
     if (k === 'map' && g.bus.district) drawBaltMap(g, p)
     if (scroll) panel.querySelector('.sheet')!.scrollTop = scroll
   }
@@ -841,7 +875,7 @@ export class UI {
       if (this.paid !== -100 && g.time - g.pay.time < 3)
         this.notify(
           '+' +
-            tickets(g.pay.amount) +
+            earnings(g.pay.amount) +
             (g.pay.mood > 0.6
               ? tr(' · warm ride, good tip', ' · šilta kelionė, arbatpinigiai')
               : g.pay.mood < 0.25
@@ -876,7 +910,7 @@ export class UI {
       tr('Riders ', 'Keleiviai ') +
       g.riders.length +
       ' · ' +
-      tickets(g.fares) +
+      earnings(g.fares) +
       ' · ' +
       tr('Saved ', 'Išgelbėta ') +
       g.rescued.filter(Boolean).length +
@@ -905,7 +939,7 @@ export class UI {
         .join('') +
       (this.voice.stream ? term(this.voice.status) : '')
     node.classList.toggle('driving', driver)
-    const prompt = look || k
+    const prompt = look === 'punch' ? '' : look || k
     // Name what is on top of the pile before it is taken.
     const found = !look && k === 'search' ? g.loot[nearby(g, p)]?.[0] : undefined
     const pack = p.inv.map(icon).join('')
@@ -932,6 +966,24 @@ export class UI {
                 ? ' &nbsp; ' + keys('Q') + tr('Exit', 'Išlipti')
                 : '')
           : ''
+    const atPunch = nearestPunch(g, p) >= 0
+    node.classList.toggle('at-punch', atPunch)
+    if (!this.panel && atPunch && this.until <= t) {
+      const prompt = by('prompt')
+      if (g.time - p.stamped < punchDuration)
+        prompt.innerHTML =
+          g.time - p.stamped > 0.96
+            ? '✓ ' + slips[p.stub].series + ' · ' + tr('Punched', 'Pažymėtas')
+            : ''
+      else {
+        const ready = p.marks[this.ticket] === '0'
+        prompt.innerHTML +=
+          (prompt.innerHTML ? ' &nbsp; ' : '') +
+          keys(look === 'punch' ? 'LMB Z' : 'Z') +
+          walletName() +
+          (ready ? ' &nbsp; ' + keys('X') + punchHint() + ' · ' + slips[this.ticket].series : '')
+      }
+    }
     const clock = driver
       ? '<span class="big">' +
         Math.round(b.v * 3.6) +
@@ -993,8 +1045,8 @@ export class UI {
               'P srovė · O durys · H šiluma · L žibintai · N salonas<br>K valytuvai · J stiklas · C signalas · V kamera',
             )
         : tr(
-            'F torch · Tab pack · M map · T chat · Esc help',
-            'F šviesa · Tab kuprinė · M planas · T žinutė · Esc pagalba',
+            'F torch · Tab pack · Z tickets · M map · T chat · Esc help',
+            'F šviesa · Tab kuprinė · Z bilietai · M planas · T žinutė · Esc pagalba',
           )) +
       '</div>'
     by('log').innerHTML =

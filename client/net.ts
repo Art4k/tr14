@@ -21,8 +21,8 @@ export class Link {
   private lastState = 0
   current?: Game
   onChange = () => {}
-  onError = (s: string) => {}
-  onSignal = (id: string, data: any) => {}
+  onError = (_s: string) => {}
+  onSignal = (_id: string, _data: any) => {}
   // Server timeline. Seconds to subtract from the local clock to get a game time.
   private buffer: Game[] = []
   private arrivals: number[] = []
@@ -285,8 +285,7 @@ export class Link {
         }
       }
     }
-    const ghost = a.ghost && b.ghost && g.ghost ? place(a.ghost, b.ghost, 3) : g.ghost
-    return { ...g, time, bus, players, ghost }
+    return { ...g, time, bus, players }
   }
   // The state to draw: own movement predicted, everything else interpolated between snapshots.
   sample(now: number): Game {

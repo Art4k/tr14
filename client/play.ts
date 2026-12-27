@@ -1,3 +1,4 @@
+import { nearestPunch } from '../shared/tickets.ts'
 import { fleet } from '../shared/fleet.ts'
 import * as T from 'three'
 import { ground, blockedAt } from '../shared/baltGeo.ts'
@@ -7,21 +8,12 @@ import { coord } from '../shared/expedition.ts'
 import { tilt } from './baltRoads.ts'
 import { makeScene } from './scene.ts'
 import { V, fade } from './art.ts'
-import { cloth, figure, worker } from './worker.ts'
+import { cloth, figure, hands, worker } from './worker.ts'
 import { depotKit } from './kit.ts'
 import { payphone } from './payphone.ts'
 import { attitude, contact, newBus } from '../shared/vehicle.ts'
-import {
-  atControls,
-  branch,
-  driving,
-  position,
-  seatsFor,
-  target,
-  type Game,
-  type Player,
-} from '../shared/game.ts'
-import { elevation, grade, clamp, dist, line, site, sites, world, type Point } from '../shared/route.ts'
+import { atControls, branch, driving, position, seatsFor, target, type Game } from '../shared/game.ts'
+import { elevation, grade, clamp, dist, line, world, type Point } from '../shared/route.ts'
 import { curb } from '../shared/obstacles.ts'
 import { by } from './ui.ts'
 import { mail, outpost, loaded } from '../shared/expedition.ts'
@@ -37,6 +29,7 @@ export class Playing {
   lastDistance = 0
   lastT = 0
   actors = new Map<string, ReturnType<typeof worker>>()
+  hands = hands()
   torch = new T.SpotLight(0xffefd7, 0, 30, 0.373, 0.61, 1.65)
   kit = depotKit()
   // Indoor lockers use courier cases outside the shop during the mission.
@@ -57,6 +50,7 @@ export class Playing {
   constructor(public view: Scene) {
     const { scene, bus, camera } = view
     scene.add(
+      this.hands.group,
       ...this.cases.map((item) => item.prop),
       this.torch,
       this.torch.target,
@@ -98,20 +92,20 @@ export class Playing {
       this.trails.push(m)
     }
   }
-  // Passengers in six coats, seated or standing, one instanced draw per kind in use.
+  // One instanced draw per visible pose and silhouette.
   crowd = new Map<string, T.InstancedMesh>()
   people(g: Game, route: number, at: Point) {
     const height = (p: Point) => (g.bus.district ? ground(p.x, p.z) : elevation(-p.z))
-    const coats = [0x3b4a5e, 0x6b2f2f, 0x4a4f3a, 0x2f2f36, 0x7a6a55, 0x5a3d5c]
     const used = new Map<string, number>(),
       m = new T.Matrix4(),
       q = new T.Quaternion(),
       up = new V(0, 1, 0)
     const place = (kind: number, sit: boolean, x: number, y: number, z: number, yaw: number) => {
-      const key = (kind % coats.length) + (sit ? 's' : '')
+      const look = 1 + (kind % 3)
+      const key = look + (sit ? 's' : '')
       let mesh = this.crowd.get(key)
       if (!mesh) {
-        mesh = new T.InstancedMesh(figure(coats[kind % coats.length], kind, sit), cloth, 24)
+        mesh = new T.InstancedMesh(figure(look, sit), cloth, 24)
         mesh.frustumCulled = false
         this.crowd.set(key, mesh)
         this.view.scene.add(mesh)
@@ -149,20 +143,18 @@ export class Playing {
       })
     for (const [key, mesh] of this.crowd) {
       mesh.count = used.get(key) ?? 0
-      mesh.instanceMatrix.needsUpdate = true
+      mesh.visible = !!mesh.count
+      if (mesh.visible) mesh.instanceMatrix.needsUpdate = true
     }
   }
-  actor(id: string, c: number) {
-    if (!this.actors.has(id)) {
-      // Crew members differ by cap, scarf and rucksack.
-      const a = worker(
-        c,
-        [...id].reduce((n, k) => n + k.charCodeAt(0), 0),
-      )
+  actor(id: string, look: number) {
+    let a = this.actors.get(id)
+    if (!a || a.look !== look) {
+      a?.group.removeFromParent()
+      a = worker(look)
       this.actors.set(id, a)
       this.view.scene.add(a.group)
     }
-    const a = this.actors.get(id)!
     a.group.visible = true
     return a
   }
@@ -175,9 +167,15 @@ export class Playing {
   }
   reset() {
     this.mirrors()
-    for (const a of this.actors.values()) a.group.visible = false
+    for (const a of this.actors.values()) a.group.removeFromParent()
+    this.actors.clear()
+    this.hands.group.visible = false
     this.trails.forEach((o) => (o.visible = false))
     const { bus, lights, city } = this.view
+    for (const slot of bus.active.validators.slots) {
+      slot.handle.rotation.x = 0
+      if (slot.paper) slot.paper.group.visible = false
+    }
     bus.lod(0)
     bus.root.position.set(0, 0, 0)
     bus.root.rotation.set(0, 0, 0)
@@ -214,6 +212,11 @@ export class Playing {
     if (mode !== this.lastMode || t < this.lastT) {
       this.yaw = mode === 'street' ? (t < 3 ? 2.41 + (b.district ? track(0, 0).yaw : 0) : p.yaw) : 0
       this.pitch = mode === 'cab' ? -0.26 : mode === 'street' ? -0.253 : -0.063
+      // A person stepping in at the front looks along the partition towards the red punch.
+      if (mode === 'walk' && p.z < -3.4 && this.lastMode !== 'cab') {
+        this.yaw = 1.24
+        this.pitch = -0.625
+      }
       this.external = false
       this.lastMode = mode
       this.lastDistance = p.walk
@@ -330,6 +333,10 @@ export class Playing {
         )
       }
     }
+    const usingPunch = bus.active.validators.update(g, p, camera, this.external)
+    this.hands.group.visible = !this.external && !p.down && !usingPunch
+    if (this.hands.group.visible)
+      this.hands.update(camera, bus.root, p.look, b.model, mode, b.steer, p.walk, t)
     camera.updateMatrixWorld()
     this.ray.setFromCamera(new T.Vector2(), camera)
     this.ray.far = 1.9
@@ -337,6 +344,13 @@ export class Playing {
       atControls(g, p) && !this.external
         ? this.ray.intersectObjects(bus.controls, false)[0]?.object.userData.action || ''
         : ''
+    if (
+      !usingPunch &&
+      !this.external &&
+      nearestPunch(g, p) >= 0 &&
+      this.ray.intersectObject(bus.active.validators.fixed, false).length
+    )
+      this.look = 'punch'
     this.torch.position.copy(camera.position)
     this.torch.position.y -= 0.151
     this.torch.target.position
@@ -377,7 +391,7 @@ export class Playing {
     }
     for (const q of Object.values(g.players)) {
       if (!q.online || (q.id === id && !this.external)) continue
-      const a = this.actor(q.id, 0x685041),
+      const a = this.actor(q.id, q.look),
         pt = position(g, q),
         sit = q.seat >= 0 || driving(g, q)
       const y = (q.inside ? 0.754 : 0) - (sit ? 0.35 : 0)
@@ -393,7 +407,7 @@ export class Playing {
     }
     this.people(g, route, loc)
     for (let i = 0; i < 2; i++) {
-      const a = this.actor('rescued' + i, i ? 0x383d44 : 0x844237),
+      const a = this.actor('rescued' + i, i ? 2 : 3),
         o = coord(i + 2, route, b.district),
         pt = g.rescued[i]
           ? world(b, i ? 0.46 : -0.46, 5.024)

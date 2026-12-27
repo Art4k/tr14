@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { letters, masonry, surface as mat } from './baltArchitectureAtlas.ts'
 
-export type House = {
+type House = {
   id: string
   ring: number[]
   holes?: number[][]

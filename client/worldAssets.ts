@@ -5,7 +5,7 @@ import { snowNormalMap, weatheredConcreteMat } from './nature.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 
-export type AssetPart = {
+type AssetPart = {
   suffix: string
   geo: T.BufferGeometry
   mat: T.Material
@@ -297,6 +297,7 @@ export function loadWorldAssets(): Promise<WorldAssets> {
     const matMap = new Map<T.Material, T.Material>()
     const sharedSnow = { mat: null as T.Material | null }
 
+    const identity = new T.Matrix4()
     for (const gltf of loaded) {
       gltf.scene.updateMatrixWorld(true)
       gltf.scene.traverse((obj) => {
@@ -313,10 +314,11 @@ export function loadWorldAssets(): Promise<WorldAssets> {
           matMap.set(rawMat, mat)
         }
 
-        const geo = obj.geometry.clone()
-        if (!obj.matrixWorld.equals(new T.Matrix4())) {
-          geo.applyMatrix4(obj.matrixWorld)
-        }
+        // Blender usually exports the scenery in world space. A local
+        // transform is the only reason to copy a shared vertex buffer.
+        const geo = obj.matrixWorld.equals(identity)
+          ? obj.geometry
+          : obj.geometry.clone().applyMatrix4(obj.matrixWorld)
         geo.computeBoundingSphere()
 
         const tintable =

@@ -99,7 +99,7 @@ footSnow.onBeforeCompile = (shader) => {
 
 // A feathered brine fringe, milky ice crystals and branching hairline fractures
 // surround a smoother centre. Instanced quads follow the local road grade.
-export function thawMaterial(frozen: boolean) {
+function thawMaterial(frozen: boolean) {
   const size = 384,
     r = rng(frozen ? 861 : 413),
     values = textureNoise(size, size, r)

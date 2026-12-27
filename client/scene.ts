@@ -1,3 +1,4 @@
+import { loadCrew } from './worker.ts'
 import * as T from 'three'
 import { finish } from './finish.ts'
 import { fleetView } from './vehicle.ts'
@@ -75,6 +76,7 @@ export async function makeScene() {
     fleetView(modelOf(pref.model)),
     loadWorldAssets(),
     readSurvey(),
+    loadCrew(),
   ])
   const city = new City(scene, worldAssets),
     balt = new BaltCity(city),

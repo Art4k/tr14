@@ -6,3 +6,6 @@ dist/
 blender_scripts/textures/
 
 __pycache__/
+
+# Local captures from a failed browser run
+/screenshots/error-test.jpg

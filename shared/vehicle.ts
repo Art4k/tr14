@@ -275,8 +275,10 @@ export function vehicleStep(
   )
   // Parked cars and street furniture stop the bus where it was before the step.
   const solid = b.district ? [] : near(-b.z)
-  const hit = (at: typeof from) =>
-    solid.some((o) => touches({ ...at, w: 2.5, d: fleet[b.model].length }, o))
+  const hit = ({ x, z, yaw }: typeof from) => {
+    const box = { x, z, yaw, w: 2.5, d: fleet[b.model].length }
+    return solid.some((o) => touches(box, o))
+  }
   if (hit(b) && !hit(from)) {
     if (Math.abs(prev) > 0.8) b.body = Math.max(0, b.body - Math.abs(prev) * 1.6 * (1 - 0.2 * up.body))
     Object.assign(b, from)

@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-27 · Winter crew and ticket punches
+
+Blender 5.3.1 produced [four crew members](screenshots/crew/crew.jpg). The [older driver](screenshots/crew/portrait.jpg) wears a peaked cap and a lined, double-breasted coat. The first player takes that appearance. Other players keep their own faces and clothing when the driver changes. The first-person arms use the player's coat and switch between [walking](screenshots/crew/walk.jpg), gripping the [Škoda wheel](screenshots/crew/skoda-wheel.jpg) or [Ikarus wheel](screenshots/crew/ikarus-wheel.jpg), and [holding a ticket](screenshots/crew/skoda-punch.jpg).
+
+Replaced the saloons' placeholder boxes with three working [red ticket punches](screenshots/crew/punch.jpg) per vehicle. The lever, moving paper and click follow the server's acceptance of a ticket. Players can use **Z** to choose any of the [20 tickets](screenshots/crew/wallet.jpg) and **X** to [punch it](screenshots/crew/validate.jpg) at a nearby machine. The front, middle and rear punches leave different [holes](screenshots/crew/collection.jpg). Each ticket works once per shift. The wallet is separate from supplies, passenger fares and depot credits.
+
+The cleanup removed the retired ghost and tension fields, unused exports, redundant model parts and a stale failed-test capture. The TypeScript build now checks unused locals and parameters. The client shares scenery geometry and crowd poses. The simulation reuses stop distances and collision neighbourhoods. See [measurements](PERFORMANCE.md).
+
+Rebuilt both vehicles and the crew. Recaptured 12 Škoda and 13 Ikarus inspection views, including daylight and night, and regenerated the local Škoda comparison and overlay. Verified all six original reference hashes. The production build and all 63 tests passed. Browser checks exercised every design, all six machines, driving and saved punch marks. Two independent clients tested Baltupiai with the Ikarus and Classic with the Škoda, including driver handover and rejoining. Four clients tested appearance assignment, rejection of a second stroke, reconnect and the 45-second supply transfer. Simulation tests also checked two players competing for the same lever. A separate process restart retained the driver's appearance and punched ticket. Loading a legacy save restored an unused wallet.
+
 ## 2026-12-27 · Ikarus 260 in Vilnius colours
 
 The Ikarus 260 joins the Škoda 14Tr as a second drivable vehicle. The host chooses before creating a room. Both vehicles work in Baltupiai and Classic. The server keeps the selection through restart, reconnect and solo saves. A save from before vehicle selection still loads with the Škoda. The [reference study](IKARUS_REFERENCE.md) records the seven supplied views, additional fleet photos, dimensions and uncertainties.

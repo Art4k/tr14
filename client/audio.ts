@@ -4,7 +4,7 @@ import { ground } from '../shared/baltGeo.ts'
 import { coord } from '../shared/expedition.ts'
 import { position, nearby, phone, phoneAt } from '../shared/game.ts'
 import { live } from '../shared/vehicle.ts'
-import { elevation, dist, site, clamp } from '../shared/route.ts'
+import { elevation, dist, clamp } from '../shared/route.ts'
 
 export class Sound {
   c?: AudioContext
@@ -395,6 +395,17 @@ export class Sound {
       point = position(g, p),
       before = this.last,
       old = before?.bus
+    if (p.inside && before && before.time <= g.time) {
+      for (const q of Object.values(g.players)) {
+        if (q.stamped <= 0 || g.time - q.stamped > 1.3 || !before.players[q.id]) continue
+        const strike = q.stamped + 0.89
+        if (before.time < strike && g.time >= strike) {
+          this.fx(1110, 0.17, 0.043, true, 0, true)
+          this.fx(347, 0.075, 0.09, false, 0, true)
+          this.fx(740, 0.12, 0.064, true, 0.125, true)
+        }
+      }
+    }
     const a = (key: string, f: number, v: number) => {
       const { g, o } = this.tracks[key]
       g.gain.setTargetAtTime(v, t, 0.22)

@@ -4,7 +4,7 @@ import { fresh, newPlayer, step, position, type Game } from '../shared/game.ts'
 import { idle, type Input } from '../shared/vehicle.ts'
 import { line } from '../shared/route.ts'
 import { Inbox, pack } from '../server/inbox.ts'
-export type Net = { oneWay: number; jitter: number; stallEvery?: number; stall?: number }
+type Net = { oneWay: number; jitter: number; stallEvery?: number; stall?: number }
 export type Frame = { t: number; view: Game; server: Game }
 export function wan(
   Link: any,

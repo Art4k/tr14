@@ -10,7 +10,7 @@ import {
   readyToLeave,
 } from '../shared/expedition.ts'
 import { sites } from '../shared/route.ts'
-import { type Game, type Player, context, goal, driving } from '../shared/game.ts'
+import { type Game, type Player, goal, driving } from '../shared/game.ts'
 export const pref = Object.assign(
   {
     lt: false,
@@ -117,11 +117,6 @@ export function objective(g: Game, p: Player) {
     return tr(
       'Freezing · use tea [Tab] or find warmth',
       'Šąlate · išgerkite arbatos [Tab] arba sušilkite',
-    )
-  if (g.tension > 0.42)
-    return tr(
-      'Stay together or turn on your torch [F]',
-      'Laikykitės kartu arba įjunkite žibintuvėlį [F]',
     )
   if (k === 'kit')
     return tr(

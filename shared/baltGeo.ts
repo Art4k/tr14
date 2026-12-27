@@ -39,7 +39,7 @@ export type Mark = [
   detail?: 'open' | 'backward' | 'tactile',
 ]
 export type Zone = [kind: string, p: number[], id: string, name: string, holes: number[][]]
-export type Linear = [kind: string, p: number[], id: number, h: number]
+type Linear = [kind: string, p: number[], id: number, h: number]
 export type Parked = [x: number, z: number, yaw: number, seed: number]
 export type Survey = {
   bounds: number[]
@@ -50,7 +50,7 @@ export type Survey = {
   linear: Linear[]
   cars: Parked[]
 }
-export type Terrain = { x: number; z: number; w: number; h: number; step: number; cm: number[] }
+type Terrain = { x: number; z: number; w: number; h: number; step: number; cm: number[] }
 export type Leg = {
   ax: number
   az: number
@@ -167,7 +167,7 @@ export function closest(x: number, z: number, filter: (w: Way) => boolean = arte
   }
   return best
 }
-export function ringDistance(x: number, z: number, r: number[], radius: number, closed = false) {
+function ringDistance(x: number, z: number, r: number[], radius: number, closed = false) {
   for (let i = closed ? 0 : 2, j = closed ? r.length - 2 : 0; i < r.length; j = i, i += 2) {
     const dx = r[i] - r[j],
       dz = r[i + 1] - r[j + 1],
@@ -357,7 +357,7 @@ export function nextRise(p: Point, previous: number, margin = 0) {
   if (previous > 0.32) return undefined
   return rise > 4.8 ? 0 : undefined
 }
-export const stopPads = new Map<number, Mark[]>()
+const stopPads = new Map<number, Mark[]>()
 export function clearedAt(x: number, z: number) {
   for (const [, u, v] of stopPads.get(keyAt(x, z)) ?? []) {
     if ((x - u) ** 2 + (z - v) ** 2 < 12.5 ** 2) return true

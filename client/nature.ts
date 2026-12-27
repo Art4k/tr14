@@ -60,7 +60,7 @@ function snowNoise(w: number, h: number, random: () => number) {
   const field = new Float32Array(w * h)
   for (const [nx, ny, weight] of [
     [8, 8, 0.44],
-    [20, 20, 0.30],
+    [20, 20, 0.3],
     [48, 48, 0.18],
     [112, 112, 0.08],
   ]) {
@@ -103,10 +103,12 @@ function clodNoise(outSize: number, gridRes: number, numCells: number, random: (
     for (let dy = -radCeil; dy <= radCeil; dy++) {
       const py = (((Math.floor(cy) + dy) % gridRes) + gridRes) % gridRes
       const row = py * gridRes
-      const ndy = (py - cy + (py - cy > gridRes * 0.5 ? -gridRes : py - cy < -gridRes * 0.5 ? gridRes : 0))
+      const ndy =
+        py - cy + (py - cy > gridRes * 0.5 ? -gridRes : py - cy < -gridRes * 0.5 ? gridRes : 0)
       for (let dx = -radCeil; dx <= radCeil; dx++) {
         const px = (((Math.floor(cx) + dx) % gridRes) + gridRes) % gridRes
-        const ndx = (px - cx + (px - cx > gridRes * 0.5 ? -gridRes : px - cx < -gridRes * 0.5 ? gridRes : 0))
+        const ndx =
+          px - cx + (px - cx > gridRes * 0.5 ? -gridRes : px - cx < -gridRes * 0.5 ? gridRes : 0)
         const d = Math.hypot(ndx, ndy) * invR
         if (d < 1) {
           const mound = 1 - d * d
@@ -173,7 +175,8 @@ const baseSnowGlint = new Float32Array(snowTexSize * snowTexSize)
         0.08,
         Math.min(0.98, 0.48 + (h0 - 0.5) * 0.34 + clodL * 0.22 + clodF * 0.11 + sastrugi + microGrain),
       )
-      baseSnowRough[idx] = glint > 0.5 ? 0.42 : Math.max(0.84, Math.min(0.96, 0.92 + (0.5 - h0) * 0.06 - clodF * 0.04))
+      baseSnowRough[idx] =
+        glint > 0.5 ? 0.42 : Math.max(0.84, Math.min(0.96, 0.92 + (0.5 - h0) * 0.06 - clodF * 0.04))
     }
   }
 }
@@ -202,7 +205,9 @@ function renderSnowAlbedo(
         const xm6 = depthField ? Math.max(0, x - 6) : (x - 6 + size) % size
         const xp6 = depthField ? Math.min(size - 1, x + 6) : (x + 6) % size
         const h = heightField[idx]
-        const slope = (heightField[yp + xp] - heightField[ym + xm]) * 0.65 + (heightField[yp6 + xp6] - heightField[ym6 + xm6]) * 0.35
+        const slope =
+          (heightField[yp + xp] - heightField[ym + xm]) * 0.65 +
+          (heightField[yp6 + xp6] - heightField[ym6 + xm6]) * 0.35
         const dep = depthField ? depthField[idx] : 0
         const glint = baseSnowGlint[idx] > 0.5 && dep < 0.22 ? 26 : 0
         const grain = (r() - 0.5) * 11
@@ -279,7 +284,6 @@ snowfield.onBeforeCompile = (shader) => {
 }
 
 // Unified normal-mapped sculpted snow material for courtyard snow hills & roadside verges
-export const vergeSnowNormal = snowNormalMap
 export const snowVergeMat = new T.MeshStandardMaterial({
   map: baseSnowMap,
   normalMap: snowNormalMap,
@@ -323,7 +327,7 @@ const sidewalkSnowMap = (() => {
       }
       // Subtle dirty brown-grey salt-slush fringe along the road-facing flank (u < 0.25)
       if (u < 0.25) {
-        const edge = (1 - u / 0.25)
+        const edge = 1 - u / 0.25
         const nVal = baseDriftNoise[idx]
         if (nVal > 0.38) {
           swSnowGrit[idx] = Math.max(swSnowGrit[idx], edge * edge * (nVal - 0.34) * 0.85)
@@ -349,7 +353,7 @@ const sidewalkSnowMap = (() => {
       sa = Math.sin(-ang)
     const rxMax = Math.ceil(Math.max(wHalf, lHalf) * 1.65)
     for (let dy = -rxMax; dy <= rxMax; dy++) {
-      const py = (((Math.round(cy + dy) % n) + n) % n)
+      const py = ((Math.round(cy + dy) % n) + n) % n
       const row = py * n
       for (let dx = -rxMax; dx <= rxMax; dx++) {
         const px = Math.round(cx + dx)
@@ -364,7 +368,7 @@ const sidewalkSnowMap = (() => {
         // Heel pad, slightly curved forefoot/toe sole, and narrow instep arch
         const dHeel = Math.hypot(lx / 0.74, (ly + 0.58) / 0.34) - 1.0
         const toeShift = ly > 0.32 ? -footSide * (ly - 0.32) * 0.13 : 0
-        const toeNarrow = ly > 0.50 ? Math.max(0.45, 1.0 - (ly - 0.50) * 0.52) : 1.0
+        const toeNarrow = ly > 0.5 ? Math.max(0.45, 1.0 - (ly - 0.5) * 0.52) : 1.0
         const dFore = Math.hypot((lx - toeShift) / (0.94 * toeNarrow), (ly - 0.32) / 0.56) - 1.0
         const archShift = footSide * 0.14
         const dArch = Math.hypot((lx - archShift) / 0.48, (ly + 0.15) / 0.32) - 1.0
@@ -396,12 +400,13 @@ const sidewalkSnowMap = (() => {
 
   // Scattered dark brown winter grit/sand & salt grains along the walking lane (Photo 1)
   for (let i = 0; i < 6500; i++) {
-    const gx = Math.floor((uPos(0.28 + r() * 0.44)) * n)
+    const gx = Math.floor(uPos(0.28 + r() * 0.44) * n)
     const gy = Math.floor(r() * n)
     if (gx >= 0 && gx < n) {
       const idx = gy * n + gx
       swSnowGrit[idx] = Math.max(swSnowGrit[idx], 0.35 + r() * 0.52)
-      if (gx + 1 < n && r() < 0.45) swSnowGrit[idx + 1] = Math.max(swSnowGrit[idx + 1], 0.28 + r() * 0.4)
+      if (gx + 1 < n && r() < 0.45)
+        swSnowGrit[idx + 1] = Math.max(swSnowGrit[idx + 1], 0.28 + r() * 0.4)
     }
   }
 
@@ -431,7 +436,7 @@ const sidewalkSnowMap = (() => {
     const t = (i + 0.22) / stepsC
     const y = (t + (r() - 0.5) * 0.03) * n
     const side = i % 2 === 0 ? -1 : 1
-    const cx = uPos(0.412 + 0.020 * Math.sin(t * Math.PI * 2 + 1.1)) * n + side * 14 + (r() - 0.5) * 8
+    const cx = uPos(0.412 + 0.02 * Math.sin(t * Math.PI * 2 + 1.1)) * n + side * 14 + (r() - 0.5) * 8
     stampBoot(cx, y, 1, side, (r() - 0.5) * 0.14, 0.54 + r() * 0.12, 0.92 + r() * 0.06)
   }
 
@@ -488,7 +493,7 @@ const trGrit = new Float32Array(snowTexSize * snowTexSize)
       ca = Math.cos(-ang),
       sa = Math.sin(-ang)
     for (let dy = -34; dy <= 34; dy++) {
-      const py = (((Math.floor(cy + dy)) % n) + n) % n
+      const py = ((Math.floor(cy + dy) % n) + n) % n
       for (let dx = -22; dx <= 22; dx++) {
         const px = Math.floor(cx + dx)
         if (px < 0 || px >= n) continue
@@ -565,7 +570,7 @@ export const trinkelesMap = canvas(swSize, swSize, (g) => {
 
       // Fill tile height & dry/damp base roughness (dry cracked slabs stay 0.80–0.93)
       const tileH = 0.68 + (r() - 0.5) * 0.14
-      const tileR = dampTile < 0 ? 0.56 + r() * 0.16 : 0.80 + r() * 0.13
+      const tileR = dampTile < 0 ? 0.56 + r() * 0.16 : 0.8 + r() * 0.13
       const x0 = Math.max(0, Math.floor(x + 3)),
         x1 = Math.min(swSize, Math.floor(x + tw - 3))
       const y0 = Math.max(0, Math.floor(y + 3)),
@@ -578,7 +583,7 @@ export const trinkelesMap = canvas(swSize, swSize, (g) => {
           swHeight[idx] = tileH - bevDrop + (swGritNoise[idx] - 0.5) * 0.22
           // Procedural dew / shallow puddle patches drop roughness to 0.16–0.26 so sodium lamps reflect.
           const p = T.MathUtils.smoothstep(swPuddleNoise[idx], 0.57, 0.77)
-          swRough[idx] = T.MathUtils.lerp(tileR, 0.16 + 0.10 * (1 - p), p)
+          swRough[idx] = T.MathUtils.lerp(tileR, 0.16 + 0.1 * (1 - p), p)
         }
       }
       // Subtle packed snow crystals & mossy dirt nestled inside horizontal/vertical mortar seams
@@ -768,8 +773,8 @@ const parkMap = canvas(parkSize, parkSize, (g) => {
         ny = cy + (r() - 0.2) * 58
       g.lineTo(nx, ny)
       for (let st = 0; st <= 20; st++) {
-        const px = (((Math.floor(cx + (nx - cx) * (st / 20))) % parkSize) + parkSize) % parkSize
-        const py = (((Math.floor(cy + (ny - cy) * (st / 20))) % parkSize) + parkSize) % parkSize
+        const px = ((Math.floor(cx + (nx - cx) * (st / 20)) % parkSize) + parkSize) % parkSize
+        const py = ((Math.floor(cy + (ny - cy) * (st / 20)) % parkSize) + parkSize) % parkSize
         parkHeight[py * parkSize + px] = Math.min(parkHeight[py * parkSize + px], 0.12)
       }
       cx = nx

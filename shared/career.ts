@@ -54,8 +54,8 @@ export const newCareer = () => ({
   unlocked: false,
 })
 export type Career = ReturnType<typeof newCareer>
-export const lastNight = 12
-export const ranks = [0, 300, 900, 2000, 4000, 8000]
+const lastNight = 12
+const ranks = [0, 300, 900, 2000, 4000, 8000]
 export const rank = (earned: number) => ranks.filter((r) => earned >= r).length - 1
 
 // Harder nights: more mail, deeper cold, longer and more frequent storms, fewer spare supplies.
@@ -140,20 +140,27 @@ export const kitBonus = [
 export type Rider = { seat: number; from: number; to: number; mood: number }
 // Passengers board one at a time through open doors at a stop and pay where they leave.
 // taken lists the seats that crew members occupy.
+// Survey routes persist until a different map is loaded. Reuse their distances on every tick.
+const distances = new WeakMap<ReturnType<typeof haltsAt>, number[]>()
+function districtDistances(branch: number) {
+  const stops = haltsAt(branch)
+  let result = distances.get(stops)
+  if (!result) {
+    result = stops.slice(1).map((h) => h.s)
+    distances.set(stops, result)
+  }
+  return result
+}
 export function traffic(g: Game, dt: number, taken: number[], seatCount: number) {
   const b = g.bus,
     s = b.district ? b.s : -b.z
-  const stops = b.district
-    ? haltsAt(b.branch)
-        .slice(1)
-        .map((h) => h.s)
-    : halts
+  const stops = b.district ? districtDistances(b.branch) : halts
   for (const r of g.riders)
     r.mood = clamp(r.mood + dt * (b.warm > 12 ? 0.004 : b.warm < 3 ? -0.006 : 0), 0, 1)
   // More people come out to the stops ahead as the night goes on.
   if (g.time >= g.crowd) {
     g.crowd = g.time + 50
-    const ahead = stops.map((h, i) => i).filter((i) => stops[i] > s + 120 && i < stops.length - 1)
+    const ahead = stops.map((_, i) => i).filter((i) => stops[i] > s + 120 && i < stops.length - 1)
     if (ahead.length) {
       const i = ahead[Math.floor(Math.random() * ahead.length)]
       g.waiting[i] = Math.min(5, g.waiting[i] + 1)

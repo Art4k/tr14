@@ -18,6 +18,10 @@ await doc.transform(
 )
 for (const mesh of doc.getRoot().listMeshes()) {
   for (const p of mesh.listPrimitives()) {
+    if (filename.endsWith('/crew.glb')) {
+      if (!p.getAttribute('COLOR_0')) throw Error('Missing tints on ' + mesh.getName())
+      continue
+    }
     const material = p.getMaterial()
     if (!p.getAttribute('TEXCOORD_0')) throw Error('Missing paint UVs on ' + mesh.getName())
     if (

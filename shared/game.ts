@@ -1,9 +1,10 @@
+import { newWallet, stamp } from './tickets.ts'
 import { fleet, type Model } from './fleet.ts'
-import { world, site, sites, local, dist, end, clamp, hut, track, line, type Point } from './route.ts'
+import { world, site, sites, local, dist, end, clamp, hut, track, line } from './route.ts'
 import { blockedAt, nextRise } from './baltGeo.ts'
 import { forkDistance, terminus, track as course } from './baltRoute.ts'
 import { aboard, blocked, near, slide } from './obstacles.ts'
-import { newBus, wired, vehicleStep, idle, live, type Input } from './vehicle.ts'
+import { newBus, wired, vehicleStep, idle, type Input } from './vehicle.ts'
 import {
   mail,
   capacity,
@@ -12,7 +13,6 @@ import {
   readyToLeave,
   embark,
   coord,
-  metresTo,
   destination,
   loaded,
   streetBox,
@@ -22,22 +22,13 @@ import {
 } from './expedition.ts'
 import { crossing, river } from './obstacles.ts'
 import { calm, chill, gustLength, kitBonus, newCareer, traffic, type Rider } from './career.ts'
-export const stock = [
-  'cell',
-  'tea',
-  'med',
-  'food',
-  'fuse',
-  'coat',
-  'parts',
-  'tools',
-  'key',
-  'radio',
-] as const
+const stock = ['cell', 'tea', 'med', 'food', 'fuse', 'coat', 'parts', 'tools', 'key', 'radio'] as const
 export type Item = (typeof stock)[number]
 export const newPlayer = (id: string, name: string, n: number) => ({
   id,
   name,
+  look: n,
+  ...newWallet(),
   x: 3.62 + n * 0.85,
   z: -5.934 - n * 0.46,
   yaw: 2.41,
@@ -102,8 +93,6 @@ export const fresh = () => ({
   next: 36,
   event: '',
   until: 0,
-  tension: 0,
-  ghost: null as Point | null,
   round: 0,
   reason: '',
   ping: null as null | { x: number; z: number; name: string; until: number },
@@ -143,7 +132,6 @@ export const nearby = (g: Game, p: Player) =>
   g.bus.district
     ? sites.findIndex((_, i) => dist(position(g, p), coord(i, branch(g), true)) < 2.6)
     : hut(position(g, p), branch(g))
-export const atStop = (g: Game) => sites.findIndex((_, i) => Math.abs(metresTo(g, i)) < 29)
 export function goal(g: Game) {
   const b = g.bus
   if (!g.picked) return 'kit'
@@ -213,6 +201,7 @@ export function action(g: Game, p: Player, a: string, n = 0) {
     stopped = Math.abs(b.v) < 0.08,
     i = nearby(g, p)
   if (g.phase !== 'play' || p.down || !p.online) return
+  if (a === 'punch') return stamp(g, p, n)
   if (a === 'cancel') {
     p.puzzle = ''
     return
@@ -541,7 +530,7 @@ export function step(
     team.map((p) => p.seat),
     seatsFor(b.model).length,
   )
-  director(g, team, dt)
+  director(g, dt)
   for (const p of team) {
     for (const h of moves ? (moves[p.id] ?? []) : [inputs[p.id] ?? idle()]) walk(g, p, h, dt)
     const room = nearby(g, p)
@@ -596,7 +585,7 @@ export function step(
     g.reason = b.body <= 0 ? 'crash' : g.time >= departure ? 'dawn' : 'cold'
   }
 }
-function director(g: Game, team: Player[], dt: number) {
+function director(g: Game, dt: number) {
   const t = g.time
   if (t >= g.next) {
     // A warning always precedes a squall. Between fronts the radio or a
@@ -612,6 +601,4 @@ function director(g: Game, team: Player[], dt: number) {
   }
   if (t >= g.until) g.event = ''
   g.storm += ((g.event === 'gust' ? 1 : 0.147 + 0.11 * Math.sin(t * 0.068)) - g.storm) * dt * 0.21
-  g.tension = 0
-  g.ghost = null
 }

@@ -6,6 +6,10 @@ The [district database and notice](public/baltupiai/NOTICE.txt) ship alongside t
 
 The [survey](geodata/README.md) records the data transformations. The [reference links](geodata/FIELDWORK.md) are for manual comparison. No third-party street photos, commercial map imagery or orthophoto tiles were imported into the scene. The district captures are game renders. Façade textures, street and shop lettering, road effects, the parcel locker, recycling containers and rack are original procedural work. Brand names identify local landmarks. Their owners retain their rights.
 
+## Crew, validators and paper tickets
+
+The crew and glove geometry, vertex colours, clothing texture, punch mechanism, enamel atlas, ticket layouts and mechanical sound effects were authored for this project. Four supplied photographs guided the shape and wear of the punch. The fifth guided the 20 individual ticket designs, including their serial numbers. The game redraws the lettering and ornaments and uses no pixels from those photographs. Printed names and marks identify the historic tickets and remain with their respective owners.
+
 ## Vehicle and common assets
 
 The Ikarus 260 body, saloon, cab, rig, canvas decals and synthesized engine audio were authored for this project. The [reference record](IKARUS_REFERENCE.md) lists the supplied views, vehicle photographs and factory specification used for study. No source photographs, brochure pages, extracted meshes or third-party engine recordings are included. Ikarus and Vilniaus autobusai markings identify the subject. Their marks remain with their respective owners.

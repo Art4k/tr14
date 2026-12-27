@@ -1,3 +1,4 @@
+import { loadCrew, worker } from './worker.ts'
 import { fleet, modelOf } from '../shared/fleet.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -14,7 +15,17 @@ export async function inspect() {
   const controls = new OrbitControls(camera, renderer.domElement)
   const params = new URLSearchParams(location.search)
   const model = modelOf(params.get('model'))
-  const bus = await vehicle(model)
+  const [bus] = await Promise.all([vehicle(model), loadCrew()])
+  const crew = new T.Group()
+  for (let i = 0; i < 4; i++) {
+    const a = worker(i)
+    a.group.position.set((i - 1.5) * 0.8, 0, 0)
+    a.group.rotation.y = Math.PI
+    a.pose(0, false)
+    a.group.traverse((o) => (o.castShadow = true))
+    crew.add(a.group)
+  }
+  scene.add(crew)
   document.title = fleet[model].name + ' · ' + fleet[model].number
   document.body.dataset.vehicle = model
   const lights = vehicleLights(bus.root)
@@ -47,6 +58,8 @@ export async function inspect() {
     roof: [0, 20, 0.5, 0, 0, 0.49, 48],
     saloon: [0, 2.29, 4.35, 0, 1.967, -4, 77],
     cab: [-0.65, 2.132, -4.413, -0.49, 1.481, -5.383, 77],
+    crew: [0, 1.28, 5, 0, 0.98, 0, 25],
+    portrait: [-0.88, 1.64, 0.85, -1.2, 1.551, 0, 34],
     night: [-7, 1.7, -13, 0, 2, -1.73, 29],
   }
   if (model === 'ikarus') {
@@ -58,6 +71,16 @@ export async function inspect() {
     views.open = [7.51, 1.6, -10.211, 0, 1.52, -2.16, 31]
     views.aft = [7.46, 1.62, 13.153, 0, 1.611, 1.374, 22]
   }
+  const station = bus.validators.slots[0].anchor.position
+  views.punch = [
+    station.x + 0.43,
+    station.y + 0.17,
+    station.z + 0.238,
+    station.x + 0.086,
+    station.y,
+    station.z,
+    47,
+  ]
   const bar = document.createElement('nav')
   bar.className = 'inspection'
   bar.setAttribute('aria-label', tr('Inspection views', 'Apžiūros vaizdai'))
@@ -73,12 +96,17 @@ export async function inspect() {
     roof: tr('Roof', 'Stogas'),
     saloon: tr('Saloon', 'Salonas'),
     cab: tr('Cab', 'Kabina'),
+    punch: tr('Ticket punch', 'Komposteris'),
+    crew: tr('Crew', 'Įgula'),
+    portrait: tr('Driver', 'Vairuotojas'),
     night: tr('Night', 'Naktis'),
   }
   let view = 'reference'
   document.body.append(bar)
   function show(name: string) {
     view = Object.hasOwn(views, name) ? name : 'reference'
+    crew.visible = view === 'crew' || view === 'portrait'
+    bus.root.visible = bus.shadow.visible = !crew.visible
     const [x, y, z, a, b, c] = views[view]
     for (const button of bar.querySelectorAll('button'))
       button.setAttribute('aria-pressed', String(button.dataset.view === view))

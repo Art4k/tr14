@@ -32,9 +32,25 @@ Select **Ikarus 260** or **Škoda 14Tr** in the bottom right before **New game**
 
 In the Ikarus, **P** starts or stops the diesel and the six forward gears shift for you. The lower display shows gear and engine speed. Use **R + W** from rest to reverse. The game limits both vehicles to 50 km/h. Only the Škoda on Classic needs the overhead line.
 
+## Winter crew and ticket punches
+
+The first player is an older driver with a peaked cap, grey moustache and lined winter coat. The other three crew members have their own faces, clothing and builds. Anyone can take the wheel. The gloves follow the wheel in first person.
+
+![The winter crew](screenshots/crew/crew.jpg)
+
+Every player starts each shift with the **20 paper tickets** from the reference sheet. These are personal keepsakes. Depot credits still pay for upgrades.
+
+1. Take the case and board with **E** twice. Stay on your feet. If seated, press **E** to stand once the vehicle stops.
+2. Stand beside a red punch on the left rail by any door. Press **Z** or choose **Tickets** in the inventory. Select a ticket with the arrow keys or mouse.
+3. Press **X** or click **Punch ticket**. Press **Z** again to inspect the holes. The front, middle and rear punches leave different patterns. You can also press **X** directly while standing nearby.
+
+Punched tickets stay in your wallet through reconnects and saved games. Starting a new shift replenishes the set. This activity is optional on both maps.
+
+[Driver portrait](screenshots/crew/portrait.jpg) · [Škoda cockpit](screenshots/crew/skoda-wheel.jpg) · [Ikarus cockpit](screenshots/crew/ikarus-wheel.jpg) · [Ticket collection](screenshots/crew/wallet.jpg) · [Red punch](screenshots/crew/punch.jpg) · [Punching a ticket](screenshots/crew/validate.jpg) · [Punched ticket](screenshots/crew/collection.jpg)
+
 ## First departure in Baltupiai
 
-Before collecting the case, press **Esc → Depot** to spend career tickets on upgrades. The payphone is beside the departure stop. Walk up and press **E** to use it. At intermediate stops, hold the doors open while passengers get off and board. Their fares depend on the distance along your chosen route and the warmth of the ride. Winning a shift unlocks the next career night, up to night 12.
+Before collecting the case, press **Esc → Depot** to spend depot credits on upgrades. The payphone is beside the departure stop. Walk up and press **E** to use it. At intermediate stops, hold the doors open while passengers get off and board. Their fares depend on the distance along your chosen route and the warmth of the ride. Winning a shift unlocks the next career night, up to night 12.
 
 1. Press **E** three times to take the yellow case, board and sit at the wheel. Start the engine or switch on power with **P**, then turn on heat **H**, lights **L**, wipers **K** and the windscreen heater **J**.
 2. Open **M**. Drag to pan, scroll to zoom and select a shared stop. MRU is selected initially. You can change to Kalvarijos while stopped, before the fork at about 2.24 km. Close the map with **M**.
@@ -65,6 +81,7 @@ W A S D, left Shift | Walk, run
 E | Context action, board, take or leave a seat, loot, revive or start a puzzle
 Q | Leave by the nearest door while standing next to it. Open first if closed
 Tab or I | Open or close inventory. Arrow keys or number keys select an item. Enter uses it or takes it from the locker
+Z, X | Open the ticket wallet, punch the selected ticket at a red machine
 F, M | Flashlight, route map and shared waypoints
 1–4 | Enter the fictional symbol sequence
 P, O, H, L, K | Ignition or line switch, doors, heating, headlights, wipers
@@ -103,6 +120,8 @@ Voice is optional. It requests microphone access only after **B** or the menu vo
 npm test
 npm run build
 npx playwright install chromium --only-shell
+sh tests/server-run.sh node tests/tickets.mjs
+IKARUS=1 sh tests/server-run.sh node tests/tickets.mjs
 OUTAGE=1 sh tests/server-run.sh node tests/network.mjs
 DISTRICT=1 sh tests/server-run.sh node tests/browser.mjs
 IKARUS=1 DISTRICT=1 sh tests/server-run.sh node tests/browser.mjs
@@ -118,7 +137,9 @@ sh tests/server-run.sh node tests/perf.mjs
 
 The test wrapper starts a private production instance with disposable saves on 1616. Override PORT for a different free port. It needs curl. Browser tests select the local Brave executable on this Arch machine or use Playwright Chromium. Set SOFTWARE=1 for the fallback. The full solo trip takes several minutes in real time. VOICE=1 uses a synthetic audio source, without a physical microphone.
 
-Open [the inspection scene](http://127.0.0.1:1615/?inspect) to orbit 1615, or jump to [the cab](http://127.0.0.1:1615/?inspect=cab) and [the aisle](http://127.0.0.1:1615/?inspect=saloon). Run `BLENDER=/path/to/blender sh assets/build.sh` to regenerate both vehicles. Append `1615` or `ikarus` to rebuild only one. The current assets were built with Blender 5.3.1. The contact shadow bake takes several minutes on the test desktop. With the local game running, `node tests/inspect.mjs reference front rear left right roof saloon cab night` captures the views. Run `sh tests/comparison.sh` with FFmpeg to assemble the local-only Škoda photo comparisons.
+Open [the inspection scene](http://127.0.0.1:1615/?inspect) to orbit 1615, or jump to [the cab](http://127.0.0.1:1615/?inspect=cab) and [the aisle](http://127.0.0.1:1615/?inspect=saloon). Run `BLENDER=/path/to/blender sh assets/build.sh` to regenerate both vehicles and the winter crew. Append `1615`, `ikarus` or `crew` to rebuild just one asset. The current assets were built with Blender 5.3.1. The contact shadow bake takes several minutes on the test desktop. With the local game running, `node tests/inspect.mjs reference front rear left right roof saloon cab night` captures the views. Run `sh tests/comparison.sh` with FFmpeg to assemble the local-only Škoda photo comparisons.
+
+In either inspector, choose [Crew](http://127.0.0.1:1615/?inspect=crew), [Driver](http://127.0.0.1:1615/?inspect=portrait) or [Ticket punch](http://127.0.0.1:1615/?inspect=punch) to inspect the new models. The Blender source for the articulated characters and gloves is `assets/crew.py`. The client mounts the moving punches on the rail positions in `shared/tickets.ts`.
 
 The Ikarus has its own [inspection scene](http://127.0.0.1:1615/?inspect&model=ikarus) with extra views of the driver’s seat, folding doors and rear quarter. To capture it from a production build, run the following command.
 

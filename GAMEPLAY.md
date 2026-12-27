@@ -6,6 +6,18 @@ Prieš pradėdami naują žaidimą ar kurdami kambarį, apačioje dešinėje pas
 
 „Ikarus“ važiuoja abiem maršrutais. Sėdėdami prie vairo spauskite **P**, kad užvestumėte arba išjungtumėte dyzelinį variklį. Šešios pavaros perjungiamos automatiškai. Apačioje matysite pavarą ir variklio sūkius. Norėdami važiuoti atbulomis, sustoję laikykite **R** ir **W**. Abiejų transporto priemonių greitis ribojamas iki 50 km/h. Kontaktinio tinklo reikia tik troleibusui klasikiniame maršrute.
 
+## Įgula ir popieriniai bilietai
+
+Pirmasis žaidėjas yra vyresnis vairuotojas su uniformine kepure ir šiltu paltu. Visi keturi įgulos nariai skiriasi išvaizda. Vairuoti gali kiekvienas. Žaidžiant pirmuoju asmeniu matyti pirštinės ir rankovės.
+
+Kiekvienos pamainos pradžioje gaunate 20 skirtingų popierinių bilietų. Juos rasite bilietų dėkle. Už patobulinimus depe ir toliau atsiskaitote uždirbtais talonais.
+
+1. Du kartus spauskite **E**. Paimsite dėžę ir įlipsite. Jei jau sėdite prie vairo, sustokite ir spauskite **E**, kad atsistotumėte.
+2. Prie bet kurių durų ant kairiojo turėklo rasite raudoną komposterį. Atsistokite šalia. Spauskite **Z** arba kuprinėje pasirinkite **Bilietai**. Pele ar rodyklėmis pasirinkite bilietą.
+3. Spauskite **X** arba **Pažymėti bilietą**. Vėl atverkite dėklą su **Z** ir apžiūrėkite skylutes. Kiekvienas iš trijų komposterių palieka kitokį raštą.
+
+Bilietą galima pažymėti vieną kartą. Žymos išlieka tęsiant išsaugotą žaidimą ar prisijungus iš naujo. Abiejuose žemėlapiuose bilietų žymėjimas neprivalomas.
+
 ## Baltupiai
 
 Pamaina prasideda 23:17 Jono Kazlausko stotelėje. Iki 23:41 reikia atvykti į Mykolo Romerio universiteto arba Kalvarijų stotelę. Pirmąją naktį surinkite bent tris pašto krepšius ir išgelbėkite bent vieną žmogų. Šioje išgalvotoje pamainoje 1615 važiuoja su nuleistais ūsais, naudodamas pagalbinę pavarą.
@@ -58,6 +70,7 @@ Reisas baigiasi nesėkme, jei visi parkrito, bent vienas neatgaivintas per 90 s,
 | Pelė arba rodyklės | Dairytis |
 | E | Veiksmas: įlipti, sėsti, atsistoti, paimti, taisyti, gaivinti |
 | Q | Išlipti pro artimiausias duris |
+| Z / X | Atidaryti bilietų dėklą / pažymėti pasirinktą bilietą prie komposterio |
 | F / M | Žibintuvėlis / žemėlapis |
 | Tab arba I | Atidaryti arba uždaryti kuprinę. Rodyklės ir skaičiai pasirenka daiktą, Enter jį panaudoja arba paima iš spintelės |
 | 1–4 | Galvosūkio skaičiai |

@@ -1,3 +1,4 @@
+import { walletName, unused } from './wallet.ts'
 import { fleet } from '../shared/fleet.ts'
 import { canStore, type Game, type Player, type Item } from '../shared/game.ts'
 import { mail, capacity, lockerCapacity, stocked, recipient } from '../shared/expedition.ts'
@@ -142,6 +143,7 @@ export function pack(g: Game, p: Player, locker: boolean, selected: number) {
     (canStore(g, p)
       ? command('store', term('store') + ' ' + g.store.length + '/' + lockerCapacity)
       : '') +
+    command('wallet', '[Z] ' + walletName() + ' ' + unused(p)) +
     (!locker ? command('sort', tr('Sort', 'Rikiuoti')) : '') +
     '</div>' +
     '<div class="slots ' +

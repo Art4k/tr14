@@ -1,0 +1,176 @@
+.layer.secondary.wallet {
+  display: grid;
+  place-items: center;
+  padding: 2vh 3vw;
+  background: radial-gradient(ellipse at 68% 42%, #283331e8, #080f19f7 76%);
+}
+.wallet .sheet {
+  width: min(94vw, 1150px, 146vh);
+  max-height: 96vh;
+}
+.folio-title,
+.folio-keys,
+.sample-title,
+.serial,
+.slips span {
+  font: 500 clamp(10px, 1.42vh, 15px)/1.4 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+.folio-title {
+  display: flex;
+  align-items: center;
+  gap: 2em;
+  padding: 0 0 1.65vh;
+  border-bottom: 1px solid #d6c6af47;
+}
+.folio-title h2 {
+  margin: 0;
+  color: var(--milk);
+  font: 700 clamp(23px, 3.8vh, 46px)/1.25 Oswald;
+}
+.folio-title span,
+.sample-title {
+  color: var(--gold);
+}
+.folio-title button {
+  margin-left: auto;
+}
+.folio {
+  display: grid;
+  grid-template-columns: 1.75fr 1fr;
+  gap: 3vw;
+  padding: 2.6vh 0;
+}
+.slips {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1vh 0.5vw;
+}
+.slips button {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+  align-items: center;
+  height: 16.5vh;
+  min-height: 74px;
+  padding: 0.7vh 0;
+  border: 1px solid #d5f4fb17;
+  background: linear-gradient(174deg, #adbac417, #484f5219);
+}
+.slips button:hover,
+.slips button:focus-visible {
+  border-color: #ffba64ad;
+}
+.slips button[aria-pressed='true'] {
+  border-color: var(--gold);
+  background: #d39a451b;
+  color: var(--gold);
+}
+.slips canvas,
+.sample canvas {
+  position: static;
+  z-index: auto;
+  width: auto;
+  height: auto;
+  display: block;
+  filter: drop-shadow(1px 3px 4px #0008);
+}
+.slips canvas {
+  max-height: 11.9vh;
+  max-width: 90%;
+  transform: rotate(-1.6deg);
+}
+.slips button:nth-child(3n) canvas {
+  transform: rotate(1.7deg);
+}
+.slips button.used:before {
+  content: '✓';
+  position: absolute;
+  top: 3%;
+  right: 5%;
+  color: #96ceae;
+}
+.slips button.used canvas {
+  opacity: 0.68;
+}
+.sample {
+  text-align: center;
+  align-self: center;
+}
+.proof {
+  display: grid;
+  place-items: center;
+  height: 45vh;
+  margin: 1.6vh 0;
+}
+.sample canvas {
+  max-height: 44vh;
+  max-width: 100%;
+  filter: drop-shadow(6px 9px 9px #0008);
+  transform: rotate(1.4deg);
+}
+.sample strong {
+  font: 700 clamp(17px, 3vh, 33px)/1.4 Oswald;
+}
+.sample .serial {
+  margin: 0.8vh auto;
+  color: #c1c6c6;
+}
+.sample p,
+.validate {
+  margin: 1vh 0 0;
+  text-align: center;
+  padding: 0.65em;
+  font-size: clamp(14px, 2.4vh, 24px);
+}
+.validate {
+  background: var(--gold);
+  color: #161916;
+  width: 100%;
+}
+.validate:hover,
+.validate:focus-visible {
+  background: #ffe5b6;
+  color: #111;
+}
+.folio-keys {
+  border-top: 1px solid #d6c6af47;
+  color: #b1bbbf;
+  padding: 1.6vh 0 0.4vh;
+}
+@media (max-aspect-ratio: 1/1) {
+  .folio {
+    grid-template-columns: 1fr;
+  }
+  .slips button {
+    height: 10vh;
+  }
+  .slips canvas {
+    max-height: 6vh;
+  }
+  .sample {
+    grid-row: 1;
+  }
+  .proof {
+    height: 22vh;
+  }
+  .sample canvas {
+    max-height: 22vh;
+  }
+  .folio-title {
+    gap: 1em;
+  }
+}
+
+#hud.at-punch #prompt {
+  top: 77%;
+  max-width: 94vw;
+  text-align: center;
+  white-space: normal;
+  width: max-content;
+}
+#hud:has(+ #panel .wallet) {
+  visibility: hidden;
+}
