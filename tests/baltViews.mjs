@@ -37,7 +37,10 @@ try {
       const [a, b, u, v] = new URL(sources[source].url).searchParams.get('bbox').split(',').map(Number)
       camera = [(a + u) / 2 - 582000, 6067000 - (b + v) / 2, 0, (u - a) / 2, -90, 90].join(',')
     }
-    if (!i) await p.goto(process.env.BASE + '/?' + (process.env.PRINT ? 'style=print&' : '') + day + 'balt=' + camera)
+    if (!i)
+      await p.goto(
+        process.env.BASE + '/?' + (process.env.PRINT ? 'style=print&' : '') + day + 'balt=' + camera,
+      )
     else await p.evaluate((k) => (location.hash = k), camera)
     await p.waitForFunction((k) => document.body.dataset.camera === k, camera, { timeout: 85000 })
     const data = await p.evaluate(

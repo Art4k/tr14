@@ -60,7 +60,7 @@ export class Winter {
       uniforms: {
         t: { value: 0 },
         ink: screenPrint,
-        windTime: { value: 0 },
+        drift: { value: this.drift },
         ground: { value: 0 },
         bus: { value: new T.Matrix4() },
         hut: { value: new T.Vector3() },
@@ -74,7 +74,8 @@ export class Winter {
       vertexShader: `
         attribute vec3 aPos;
         attribute vec4 aSeed;
-        uniform float t, ground, light, wind, windTime;
+        uniform float t, ground, light, wind;
+        uniform vec2 drift;
         uniform bool ink;
         uniform mat4 bus;
         uniform vec3 hut;
@@ -113,10 +114,10 @@ export class Winter {
           float freqZ = 0.78;
           float ampZ = 0.56 + wind * 0.36;
 
-          float driftX = t * 0.47 + windTime * 5.3
+          float driftX = drift.x
             + sin(phase + t * freqA) * ampA
             + sin(t * freqB + aPos.y * 5.2 + layer * 9.0) * ampB;
-          float driftZ = t * 0.16 + windTime * 1.48
+          float driftZ = drift.y
             + cos(phase * 1.19 + t * freqZ) * ampZ;
           float fallY = -t * fallSpeed;
 
@@ -133,9 +134,12 @@ export class Winter {
           vec3 v = p + camFocus;
           vec3 rel = v - cameraPosition;
 
-          // Exclude snow underground, inside the trolleybus cabin, or inside shelter huts
+          // Skip the per-lamp work outside the view. Leave a margin for
+          // streaks and defocused flakes overlapping the screen edges.
+          vec4 clip0 = projectionMatrix * viewMatrix * vec4(v, 1.0);
           vec3 b = (bus * vec4(v, 1.0)).xyz;
-          if (v.y < ground - 0.8
+          if (clip0.w <= 0.15 || any(greaterThan(abs(clip0.xy), vec2(clip0.w * 1.15)))
+            || v.y < ground - 0.8
             || (abs(b.x) < 1.26 && abs(b.z) < 5.56 && b.y < 3.22)
             || (abs(v.x - hut.x) < 3.15 && abs(v.z - hut.z) < 4.1 && v.y < hut.y + 3.59)) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -181,9 +185,8 @@ export class Winter {
           // Project position and velocity-shifted endpoint to compute true screen-space motion streak
           vec3 relVel = vel - uMoveVel;
           float shutter = mix(0.011, 0.029, wind);
-          vec4 clip0 = projectionMatrix * viewMatrix * vec4(v, 1.0);
           vec4 clip1 = projectionMatrix * viewMatrix * vec4(v + relVel * shutter, 1.0);
-          if (clip0.w <= 0.15 || clip1.w <= 0.15) {
+          if (clip1.w <= 0.15) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             vAlpha = 0.0;
             return;
@@ -254,7 +257,6 @@ export class Winter {
     this.snow.frustumCulled = false
     this.snow.renderOrder = 10
     scene.add(this.snow)
-
   }
 
   update(
@@ -272,17 +274,17 @@ export class Winter {
   ) {
     const ink = screenPrint.value
     const { snow, wind, density, flakes } = squall(storm, pref.weather, ink)
-    const baseFog = focus ? Math.max(.008, (.0134 - quality * .0018) / pref.range) : .0168
+    const baseFog = focus ? Math.max(0.008, (0.0134 - quality * 0.0018) / pref.range) : 0.0168
     this.fog.density = baseFog + density
     this.fog.color.setHex(ink ? 0x213f4a : 0x1c283b)
-    if (!ink) this.fog.color.lerp(this.squallColor, snow * (.124 + .69 * storm))
+    if (!ink) this.fog.color.lerp(this.squallColor, snow * (0.124 + 0.69 * storm))
     // Integrate speed. Multiplying current wind by the entire shift duration
     // caused flakes to teleport each time a late-game gust began.
     const delta = t - this.lastTime
     this.windTime += delta > 0 && delta < 1 ? delta * wind : 0
 
     this.amount = snow
-    this.drift.set(.47*t + 5.3*this.windTime, .16*t + 1.48*this.windTime)
+    this.drift.set(0.47 * t + 5.3 * this.windTime, 0.16 * t + 1.48 * this.windTime)
     root.updateMatrixWorld()
 
     // Smoothed clamped bus motion velocity for true screen-space snow motion blur while driving
@@ -316,7 +318,6 @@ export class Winter {
     const u = this.snow.material.uniforms
     u.bus.value.copy(root.matrixWorld).invert()
     u.wind.value = wind
-    u.windTime.value = this.windTime
     u.t.value = t
     u.light.value = +lights
     const i = sites.findIndex((o) => Math.abs(o.s - s) < 32),
@@ -347,6 +348,5 @@ export class Winter {
     const count = Math.min(this.total, Math.floor(baseCount * flakes))
     this.snow.visible = count > 0
     this.snow.geometry.instanceCount = count
-
   }
 }

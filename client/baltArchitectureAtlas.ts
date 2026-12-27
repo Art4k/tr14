@@ -380,31 +380,43 @@ function paint() {
   material.name = 'Baltupiai • precast, brick and glazing'
   material.onBeforeCompile = (shader) => {
     shader.uniforms.ink = screenPrint
-    shader.fragmentShader = 'uniform bool ink;\n' + shader.fragmentShader
-      .replace(
-        '#include <roughnessmap_fragment>',
-        'float roughnessFactor = texture2D(normalMap,vNormalMapUv).a;',
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        `
+    shader.fragmentShader =
+      'uniform bool ink;\n' +
+      shader.fragmentShader
+        .replace(
+          '#include <roughnessmap_fragment>',
+          'float roughnessFactor = texture2D(normalMap,vNormalMapUv).a;',
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `
         // Ambient bounce on walls, shaded rooms behind the glass and dark window frames.
         float lit = smoothstep(.14,.41,diffuseColor.a);
         vec3 bulb = mix(vec3(1.),vec3(1.42,.97,.56),lit);
         totalEmissiveRadiance += diffuseColor.rgb * (vec3(.032,.039,.051) + 2.3 * bulb * diffuseColor.a);
         if (ink) {
-          // Limit the poster's coloured end panels to brick and render.
-          float tile = floor(vMapUv.x*8.) + 8.*floor((1.-vMapUv.y)*8.);
+          vec2 cell = vec2(vMapUv.x,1.-vMapUv.y)*8.;
+          float tile = floor(cell.x) + 8.*floor(cell.y);
           if (tile<=2. && diffuseColor.r>1.38*diffuseColor.g) {
             diffuseColor.rgb = vec3(.68,.054,.014);
           }
+          if (tile==4.) diffuseColor.rgb = vec3(.52,.044,.014);
           if (tile>=8. && tile<40.) {
-            diffuseColor.rgb *= .32;
-            totalEmissiveRadiance = vec3(1.,.49,.018)*lit;
+            // Give the loggias a continuous ivory frame. A pixel footprint
+            // softens the fine divisions as the bus leaves the building.
+            vec2 uv = fract(cell);
+            float panes = tile < 16. ? 2. : 4.;
+            float dist = abs(fract(uv.x*panes+.5)-.5)/panes;
+            float w = min(.085,fwidth(cell.x));
+            float frame = 1.-smoothstep(.009,.02+w,dist);
+            frame = max(frame,1.-smoothstep(.018,.056,min(uv.y,1.-uv.y)));
+            vec3 glass = mix(vec3(.002,.006,.009),vec3(.93,.43,.015),lit);
+            diffuseColor.rgb *= .06;
+            totalEmissiveRadiance = mix(glass,vec3(.24,.205,.15),frame);
           }
         }
       `,
-      )
+        )
   }
   material.customProgramCacheKey = () => 'baltupiai-masonry-v1'
   return material

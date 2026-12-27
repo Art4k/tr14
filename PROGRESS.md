@@ -1,5 +1,25 @@
 # Development log
 
+## 2026-12-27 · Winter squall and Screen print
+
+The default [Winter squall](screenshots/winter/squall.jpg) combines the night lighting of concept 1 with the heavier crosswind and [whiteout](screenshots/winter/whiteout.jpg) of concept 4. Flakes pick up lamp and headlight colours, gusts drive loose snow along the ground and the wet wheel paths break through a lighter layer of slush. A limit on bloom from bright reflections keeps the vehicle visible from [across the crossing](screenshots/winter/crossing.jpg).
+
+The [Screen print playtest](screenshots/winter/screen-print.jpg) recreates concept 9 with a navy and teal sky, ivory snow, vermilion paint, amber windows and a rotated halftone screen. The style selector changes the live preview, vehicle and world materials, HUD contrast and output shader. It also picks a separate local resume slot and host career. Original saves continue in Winter squall. No changes to the fleet meshes, maps, server or simulation were needed.
+
+The two street views use the same parked vehicle and camera. To repeat them, run the following after a production build. The last four numbers specify vehicle X and Z in metres, compass heading in degrees and storm strength. Falling snow continues to move between captures.
+
+```sh
+camera='-326.4,389.5,26,1.67,9,80,-325.8,377.6,164,.42'
+WIDTH=1344 HEIGHT=756 OUT=.tools/winter sh tests/server-run.sh node tests/baltViews.mjs "$camera"
+PRINT=1 WIDTH=1344 HEIGHT=756 OUT=.tools/print sh tests/server-run.sh node tests/baltViews.mjs "$camera"
+```
+
+Independent browser clients completed a Classic delivery at Klinikos, shared a meal, swapped drivers and resumed after a simulated disconnect. An initial run exceeded the 35-second reload limit. A repeat with the same limit passed, including inventory recovery and synchronized restart. Two clients also drove the Ikarus in Screen print on Baltupiai, selected both routes and checked crew markers, passenger reconnect and restart. These runs preceded the last adjustment to reflection bloom and flake culling.
+
+All 67 tests and the production build passed. On that build, `QUALITY=2 sh tests/server-run.sh node tests/styles.mjs` drove the Škoda in [Winter squall](screenshots/winter/winter-drive.jpg) and [Screen print](screenshots/winter/print-drive.jpg) at 1280 × 720, checked distinct career and resume keys, reloaded and returned to each original room with driving progress intact. The Lithuanian menu at 390 × 844 kept the language, style, vehicle and footer controls apart. Browser checks reported no script or WebGL errors.
+
+The final mixed-style run used a Winter squall host and a Screen print passenger in the same Škoda. Both clients shared their route and marker, drove together and retained their chosen style through passenger reconnect and synchronized restart. The [driving measurements](PERFORMANCE.md) cover both styles on Low and an additional adaptive run in Winter squall.
+
 ## 2026-12-27 · First-person gloves and ticket clearance
 
 The [walking view](screenshots/crew/walk.jpg) now uses a dedicated curled right glove and its mirrored left counterpart. The thumbs face each other and the glove backs face the player. A separate [pinch pose](screenshots/crew/skoda-punch.jpg) holds the top corner between finger and thumb. The camera shows the side of the slot while the ticket aligns overhead, descends behind the steel lever and lifts clear before turning away. Shortening the lever tip and shifting its pivot gives both [ticket orientations](screenshots/crew/validate.jpg) room through the stroke.

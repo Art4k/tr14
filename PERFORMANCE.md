@@ -1,5 +1,25 @@
 # Performance
 
+## 2026-12-27 · Winter squall and Screen print
+
+The following samples used the production build in headless Brave with hardware ANGLE on Mesa Intel HD Graphics 630. Each run started in the Škoda driver's seat in Baltupiai with the default Snowfall setting, lights, heat, wipers and defrost. The viewport was 1920 × 1080. The game drove about 141 m in 20 seconds per run. These are individual samples on a desktop with other applications open.
+
+Style and setting | Final render size | Frames | Mean FPS | Frame time p95 | Draws | Triangles
+---|---:|---:|---:|---:|---:|---:
+Winter squall · Low, fixed 56% | 1075 × 604 | 299 | 14.9 | 99.9 ms | 228 | 265,749
+Screen print · Low, fixed 56% | 1075 × 604 | 310 | 15.5 | 99.9 ms | 258 | 261,104
+Winter squall · Low, adaptive | 537 × 302 | 473 | 23.6 | 83.3 ms | 232 | 271,871
+
+**Use Low with Adaptive scale on this GPU.** The third run finished at 28% scale. That helped frame rate but softened signs and distant details. The HUD stays at native resolution. Draws and triangles are single overlay readings. The High street comparison and driving captures in the README use fixed full resolution for visual review.
+
+Winter squall uses a single instanced flake batch. At default snowfall in a lull it submits 17,500 flakes on Low and 49,750 on High. The cap is 62,000. The vertex shader skips per-lamp shading for flakes outside the camera view. Low omits bloom and the drifting powder samples. Screen print uses one output pass with four neighbouring samples for outlines, and bypasses bloom and FXAA.
+
+```sh
+ONLY=0 DRIVE=1 sh tests/server-run.sh node tests/perf.mjs
+PRINT=1 ONLY=0 DRIVE=1 sh tests/server-run.sh node tests/perf.mjs
+DYNAMIC=1 ONLY=0 DRIVE=1 sh tests/server-run.sh node tests/perf.mjs
+```
+
 ## 2026-12-27 · First-person hand poses
 
 The updated `crew.glb` is 551,652 bytes with 58,238 triangles across 12 nodes. The two new poses add 92,296 bytes. Walking draws two instances of the 5,252-triangle right glove, with the left mirrored. During a punch the pair is hidden and the 4,210-triangle pinch pose holds the paper. Both poses share a generated 256 × 256 leather texture. The third-person models, crowd geometry and steering gloves retain their original meshes.

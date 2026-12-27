@@ -16,7 +16,8 @@ async function boot() {
     await (await import('./inspect.ts')).inspect()
     return
   }
-  if (new URLSearchParams(location.search).get('style') === 'print') selectEdition(true)
+  const params = new URLSearchParams(location.search)
+  if (params.get('style') === 'print' && !(params.has('day') && params.has('balt'))) selectEdition(true)
   const net = new Link(),
     audio = new Sound(),
     voice = new Voice(net)

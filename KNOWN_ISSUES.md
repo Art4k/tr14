@@ -1,5 +1,13 @@
 # Known limitations
 
+## Winter squall and Screen print
+
+- The Baltupio Street comparisons use a parked Škoda, the same camera and a chosen storm strength in the live renderer. The playable shift starts at Jono Kazlausko. The district keeps its surveyed road layout and stowed collectors. Vehicles, crossings, pedestrians and lamps can occupy different positions from the concept art.
+- Drifting powder and headlight beams end at the first opaque surface visible to the main camera. Glass does not block them. Snow crust on the vehicle and slush between wheel tracks are material details. Passing vehicles do not carve new ruts or change the depth of the banks.
+- Low reduces flake counts and omits bloom and drifting powder. Screen print deliberately groups small details into blocks of colour. Its dots and fine edges can shimmer in motion at low render scales. Raise the scale for finer detail when the GPU allows.
+- On the Intel HD 630, even Low with adaptive resolution had [occasional long frames](PERFORMANCE.md). The measured 23.6 FPS in Winter squall came with reduced visibility of distant text. The map and interface remain at native resolution.
+- The two styles have independent Continue slots and host careers. Joining an existing lobby uses its host's shift. Both styles use the same local graphics settings and the same weather simulation.
+
 ## Crew and ticket details
 
 - The older driver and three colleagues are original game models. Faces have fixed expressions. Crowds reuse simplified seated and standing variants. Gloves follow the wheel through a limited wrist rotation. The gloves use fixed finger poses for walking, steering, holding paper and standing in third person. The wrists move as a unit.

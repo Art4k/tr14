@@ -3,7 +3,9 @@
 
 **Night mail** is a winter survival game for one to four players. Your shift starts at Jono Kazlausko st. at 23:17. Take the Škoda 14Tr or the Ikarus 260 up Kalvarijų, turn onto Didlaukio and find the stranded neighbours and missing mail. Reach Mykolo Romerio universitetas or Kalvarijos by 23:41.
 
-![Baltupio and its apartment blocks on the winter night shift](screenshots/baltupiai/baltupio.jpg)
+| Winter squall | Screen print |
+|---|---|
+| [![Škoda 1615 in a squall on Baltupio Street](screenshots/winter/squall.jpg)](screenshots/winter/squall.jpg) | [![The same view in Screen print](screenshots/winter/screen-print.jpg)](screenshots/winter/screen-print.jpg) |
 
 [District map](screenshots/baltupiai/map.jpg) · [Co-op departure](screenshots/baltupiai/driving.jpg) · [Didlaukio crossing](screenshots/baltupiai/signals.jpg) · [IKI](screenshots/baltupiai/iki.jpg) · [School](screenshots/baltupiai/school.jpg) · [Kalvarijų](screenshots/baltupiai/kalvariju.jpg) · [Ateities underpass](screenshots/baltupiai/viaduct.jpg)
 
@@ -21,6 +23,19 @@ npm run dev
 Open [the game](http://127.0.0.1:1615) in a WebGL 2 desktop browser. Choose **New Game** to play alone. **Continue** resumes the most recent session from this browser. The room code and private resume token are stored locally. A private window has its own identity. **Create Lobby** gives a five-character invitation. Crew members open the same server address and choose **Join Lobby**. Everyone clicks Ready and the host clicks Start. A disconnected player has 45 seconds of active play to return with their gear. After that, supplies go to the central locker and any mail they were carrying returns to its kiosk. The host can remove lobby occupants or restart a run.
 
 On Intel HD 630, choose **Low** with **Adaptive scale**. Adjust **View distance** and **Snowfall** in Settings. Press **F3** to check frame time. See the [benchmark results](PERFORMANCE.md).
+
+## Choose a visual style
+
+Pick a style in the top right of the main menu before starting or continuing a shift. You can also use the links below after starting the local server.
+
+| Launch locally | In the cab | Driving |
+|---|---|---|
+| [Winter squall](http://127.0.0.1:1615/) · default | [Cab](screenshots/winter/winter-cab.jpg) | [Chase camera](screenshots/winter/winter-drive.jpg) |
+| [Screen print](http://127.0.0.1:1615/?style=print) · playtest | [Cab](screenshots/winter/print-cab.jpg) | [Chase camera](screenshots/winter/print-drive.jpg) |
+
+**Winter squall** keeps existing saves. Snow blows across the road from the start of the shift. Gusts shorten the view to a [near whiteout](screenshots/winter/whiteout.jpg). Medium and higher add lamp bloom and low drifting powder.
+
+**Screen print** has a separate Continue slot and depot career for solo games and rooms you host. Switch back at the main menu to return to your original shift. Both styles support both vehicles, Baltupiai and [Classic](http://127.0.0.1:1615/?classic&style=print). Crew members can use different styles in the same room. Graphics settings are shared between styles on this browser. Snowfall changes visibility only.
 
 ## Choose a vehicle
 
@@ -120,6 +135,9 @@ Voice is optional. It requests microphone access only after **B** or the menu vo
 npm test
 npm run build
 npx playwright install chromium --only-shell
+QUALITY=2 sh tests/server-run.sh node tests/styles.mjs
+PRINT=1 IKARUS=1 DISTRICT=1 sh tests/server-run.sh node tests/browser.mjs
+MIXED=1 DISTRICT=1 sh tests/server-run.sh node tests/browser.mjs
 sh tests/server-run.sh node tests/tickets.mjs
 IKARUS=1 sh tests/server-run.sh node tests/tickets.mjs
 OUTAGE=1 sh tests/server-run.sh node tests/network.mjs
@@ -136,6 +154,8 @@ sh tests/server-run.sh node tests/perf.mjs
 ```
 
 The test wrapper starts a private production instance with disposable saves on 1616. Override PORT for a different free port. It needs curl. Browser tests select the local Brave executable on this Arch machine or use Playwright Chromium. Set SOFTWARE=1 for the fallback. The full solo trip takes several minutes in real time. VOICE=1 uses a synthetic audio source, without a physical microphone.
+
+`tests/styles.mjs` drives and resumes each style in the same browser and stores its captures in `.tools/styles/`. For district co-op checks, `PRINT=1` starts in Screen print and `MIXED=1` switches the second player to the other style before joining. Set `SHOTS=.tools/coop` to keep these captures separate from the published screenshots.
 
 Open [the inspection scene](http://127.0.0.1:1615/?inspect) to orbit 1615, or jump to [the cab](http://127.0.0.1:1615/?inspect=cab) and [the aisle](http://127.0.0.1:1615/?inspect=saloon). Run `BLENDER=/path/to/blender sh assets/build.sh` to regenerate both vehicles and the winter crew. Append `1615`, `ikarus` or `crew` to rebuild just one asset. The current assets were built with Blender 5.3.1. The contact shadow bake takes several minutes on the test desktop. With the local game running, `node tests/inspect.mjs reference front rear left right roof saloon cab night` captures the views. Run `sh tests/comparison.sh` with FFmpeg to assemble the local-only Škoda photo comparisons.
 

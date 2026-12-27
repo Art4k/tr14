@@ -96,17 +96,25 @@ const winterShader = `
   }`
 
 function output(name: string, uniforms: T.ShaderMaterialParameters['uniforms'], shader: string) {
-  return new ShaderPass(new T.RawShaderMaterial({
-    name,
-    uniforms: { tDiffuse: { value: null }, ...uniforms },
-    vertexShader: OutputShader.vertexShader,
-    fragmentShader: shader,
-    depthTest: false,
-    depthWrite: false,
-  }))
+  return new ShaderPass(
+    new T.RawShaderMaterial({
+      name,
+      uniforms: { tDiffuse: { value: null }, ...uniforms },
+      vertexShader: OutputShader.vertexShader,
+      fragmentShader: shader,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  )
 }
 
-export function finish(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera, winter: Winter, root: T.Object3D) {
+export function finish(
+  renderer: T.WebGLRenderer,
+  scene: T.Scene,
+  camera: T.Camera,
+  winter: Winter,
+  root: T.Object3D,
+) {
   const target = new T.WebGLRenderTarget(2, 2, {
     type: T.HalfFloatType,
     depthTexture: new T.DepthTexture(2, 2),
@@ -114,22 +122,36 @@ export function finish(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Came
   const composer = new EffectComposer(renderer, target)
   composer.setPixelRatio(1)
   const bloom = new UnrealBloomPass(new T.Vector2(2, 2), 0.39, 0.54, 0.79)
-  const film = output('Snow squall', {
-    day: { value: false },
-    toneMappingExposure: { value: renderer.toneMappingExposure },
-    depth: { value: null },
-    invProject: { value: camera.projectionMatrixInverse },
-    toBus: { value: new T.Matrix4() },
-    toWorld: { value: camera.matrixWorld },
-    field: { value: turbulence },
-    drift: { value: winter.drift },
-    amount: { value: 0 },
-    ground: winter.snow.material.uniforms.ground,
-    layers: { value: 0 },
-    eye: { value: new T.Vector3() },
-    beam: { value: 0 },
-    spacing: { value: .712 },
-  }, winterShader)
+  // Wet asphalt at grazing angles can reflect a headlight into a single
+  // extremely bright pixel. Limit its contribution to the blur, keeping
+  // the source HDR value and the colour of the reflection intact.
+  const highPass = bloom.materialHighPassFilter
+  highPass.fragmentShader = highPass.fragmentShader.replace(
+    'gl_FragColor = mix( outputColor, texel, alpha );',
+    `float excess = max(v - 1.5, 0.);
+     texel.rgb *= (1.5 + excess / (1. + excess * .5)) / max(1.5, v);
+     gl_FragColor = mix(outputColor, texel, alpha);`,
+  )
+  const film = output(
+    'Snow squall',
+    {
+      day: { value: false },
+      toneMappingExposure: { value: renderer.toneMappingExposure },
+      depth: { value: null },
+      invProject: { value: camera.projectionMatrixInverse },
+      toBus: { value: new T.Matrix4() },
+      toWorld: { value: camera.matrixWorld },
+      field: { value: turbulence },
+      drift: { value: winter.drift },
+      amount: { value: 0 },
+      ground: winter.snow.material.uniforms.ground,
+      layers: { value: 0 },
+      eye: { value: new T.Vector3() },
+      beam: { value: 0 },
+      spacing: { value: 0.712 },
+    },
+    winterShader,
+  )
   const poster = output('Baltic screen print', { texel: { value: new T.Vector2() } }, printShader)
   const fxaa = new FXAAPass()
   composer.addPass(new RenderPass(scene, camera))
@@ -150,23 +172,23 @@ export function finish(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Came
     if (w !== size.x || h !== size.y) {
       size.set(w, h)
       composer.setSize(w, h)
-      poster.uniforms.texel.value.set(1/w,1/h)
+      poster.uniforms.texel.value.set(1 / w, 1 / h)
     }
     const u = film.uniforms
     u.day.value = daylight
     u.depth.value = composer.readBuffer.depthTexture
     u.toneMappingExposure.value = renderer.toneMappingExposure
-    u.layers.value = [0,2,3,4][pref.quality]
+    u.layers.value = [0, 2, 3, 4][pref.quality]
     u.amount.value = winter.amount
-    u.beam.value = !ink && root.visible && winter.snow.material.uniforms.light.value
-      ? winter.amount * .66 : 0
+    u.beam.value =
+      !ink && root.visible && winter.snow.material.uniforms.light.value ? winter.amount * 0.66 : 0
     if (u.beam.value) {
       camera.updateMatrixWorld()
-      u.spacing.value = root.userData.model === 'ikarus' ? .975 : .712
+      u.spacing.value = root.userData.model === 'ikarus' ? 0.975 : 0.712
       const inverse = winter.snow.material.uniforms.bus.value
       u.eye.value.copy(camera.position).applyMatrix4(inverse)
       u.toBus.value.multiplyMatrices(inverse, camera.matrixWorld)
-      if (u.eye.value.z > -5.7) u.beam.value *= .18
+      if (u.eye.value.z > -5.7) u.beam.value *= 0.18
     }
     renderer.info.autoReset = false
     renderer.info.reset()

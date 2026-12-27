@@ -189,23 +189,23 @@ export async function makeScene() {
     const ink = screenPrint.value && !daylight
     ambient.color.setHex(daylight ? 0xd4e1f3 : ink ? 0xc3cfce : 0xacbad1)
     ambient.groundColor.setHex(daylight ? 0xa9a5a1 : ink ? 0x9baeb0 : 0x777586)
-    ambient.intensity = daylight ? 1.82 : ink ? 1.31 : on ? .91 : .79
+    ambient.intensity = daylight ? 1.82 : ink ? 1.31 : on ? 0.91 : 0.79
     moon.color.setHex(daylight ? 0xffefdd : ink ? 0xffedcd : 0xb6c4df)
-    moon.intensity = daylight ? 1.5 : ink ? 1.1 : .47
+    moon.intensity = daylight ? 1.5 : ink ? 1.1 : 0.47
   }
   // Visiting multiple viewpoints in one inspector session exercises the
   // same scenery unload and reload path as turning back during a trip.
   const viewpoint = () => (location.hash.slice(1) || camParam || '').split(',').map(Number)
   let fixedCam = camParam ? viewpoint() : null
   if (camParam) window.addEventListener('hashchange', () => (fixedCam = viewpoint()))
-  function park(p: {x:number;z:number;yaw:number}) {
+  function park(p: { x: number; z: number; yaw: number }) {
     const { base: y, pitch, roll } = attitude({ ...newBus(bus.active.model), ...p, district: true })
-      bus.root.position.set(p.x, y, p.z)
-      bus.root.rotation.set(pitch, p.yaw, roll, 'YXZ')
-      bus.shadow.position.set(p.x, y + 0.019, p.z)
-      bus.shadow.quaternion.copy(bus.root.quaternion)
-      bus.shadow.rotateX(-Math.PI / 2)
-      bus.poles.forEach((f, i) => f(new V(i ? 0.388 : -0.388, 3.54, 6.631)))
+    bus.root.position.set(p.x, y, p.z)
+    bus.root.rotation.set(pitch, p.yaw, roll, 'YXZ')
+    bus.shadow.position.set(p.x, y + 0.019, p.z)
+    bus.shadow.quaternion.copy(bus.root.quaternion)
+    bus.shadow.rotateX(-Math.PI / 2)
+    bus.poles.forEach((f, i) => f(new V(i ? 0.388 : -0.388, 3.54, 6.631)))
     return y
   }
   function menu(t: number) {
@@ -213,11 +213,11 @@ export async function makeScene() {
     if (fixedCam && fixedCam.length >= 6 && fixedCam.every(Number.isFinite)) {
       if (survey) {
         // Optional vehicle pose and storm strength for repeatable art reviews.
-        const [x, z, bearing, eye, pitch, hfov, busX, busZ, heading, gust = .32] = fixedCam
-        const storm = T.MathUtils.clamp(gust,0,1)
+        const [x, z, bearing, eye, pitch, hfov, busX, busZ, heading, gust = 0.32] = fixedCam
+        const storm = T.MathUtils.clamp(gust, 0, 1)
         const showBus = fixedCam.length >= 9 && !daylight
         bus.root.visible = bus.shadow.visible = showBus
-        if (showBus) park({x:busX,z:busZ,yaw:-heading*Math.PI/180})
+        if (showBus) park({ x: busX, z: busZ, yaw: (-heading * Math.PI) / 180 })
         const f = { x, z },
           rad = Math.PI / 180
         camera.position.set(x, ground(x, z) + eye, z)
@@ -402,7 +402,7 @@ export function vehicleLights(root: T.Object3D) {
         else lamp.position.set(0.975 * side, 0.851, i % 4 === 0 ? -5.712 : -5.586)
       })
     }
-    head.intensity = on ? 720 : 0
+    head.intensity = on ? 610 : 0
     inside.intensity = cabin ? 10.5 : standby ? 1.2 : 0
     inside.color.setHex(cabin ? 0xffd69f : 0xff2b10)
     bulbs.forEach((o) => (o.visible = on))

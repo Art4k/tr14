@@ -88,6 +88,8 @@ export function surfaces(mats: Record<string, T.MeshStandardMaterial>, diesel = 
     glass = grit('glass')
   const night = { value: 1 }
   const probe = skyline()
+  const bodyInk = diesel ? new T.Vector3(0.69, 0.32, 0.022) : new T.Vector3(0.32, 0.29, 0.23)
+  const trimInk = diesel ? new T.Vector3(0.031, 0.051, 0.097) : new T.Vector3(0.51, 0.037, 0.019)
   for (const name of ['Skirt', 'Ivory', 'Scarlet']) {
     const m = mats[name]
     Object.assign(m, paint)
@@ -95,17 +97,19 @@ export function surfaces(mats: Record<string, T.MeshStandardMaterial>, diesel = 
     m.onBeforeCompile = (shader) => {
       shader.uniforms.night = night
       shader.uniforms.ink = screenPrint
-      const ivory = name === 'Ivory'
-      shader.uniforms.enamel = { value: new T.Vector3().fromArray(diesel
-        ? ivory ? [.69,.32,.022] : [.031,.051,.097]
-        : ivory ? [.32,.29,.23] : [.51,.037,.019]) }
-      shader.vertexShader = 'varying vec2 exposed;\n' + shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\n exposed=vec2(position.y, normal.y);',
-      )
-      shader.fragmentShader = 'varying vec2 exposed; uniform float night; uniform vec3 enamel; uniform bool ink;\n' + shader.fragmentShader.replace(
-        '#include <map_fragment>',
-        `
+      shader.uniforms.enamel = { value: name === 'Ivory' ? bodyInk : trimInk }
+      shader.vertexShader =
+        'varying vec2 exposed;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\n exposed=vec2(position.y, normal.y);',
+        )
+      shader.fragmentShader =
+        'varying vec2 exposed; uniform float night; uniform vec3 enamel; uniform bool ink;\n' +
+        shader.fragmentShader
+          .replace(
+            '#include <map_fragment>',
+            `
         vec3 pigment = texture2D(map,vMapUv).rgb;
         // The authoring UVs are planar projections at two metres per tile.
         float y = exposed.x;
@@ -121,16 +125,17 @@ export function surfaces(mats: Record<string, T.MeshStandardMaterial>, diesel = 
         rime = max(rime,roof*smoothstep(.03,.29,soil));
         diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.77,.8,.83)*pigment,night*rime);
       `,
-      ).replace(
-        '#include <opaque_fragment>',
-        `
+          )
+          .replace(
+            '#include <opaque_fragment>',
+            `
         if (ink) {
           vec3 plate = mix(enamel,vec3(.62,.67,.72),rime);
           outgoingLight = mix(plate,outgoingLight,.13);
         }
         #include <opaque_fragment>
       `,
-      )
+          )
     }
   }
   for (const name of [

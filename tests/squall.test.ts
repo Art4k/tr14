@@ -6,7 +6,7 @@ import { screenPrint, slot } from '../client/edition.ts'
 test('night shift starts snowy and the server gust builds to a whiteout', () => {
   const quiet = squall(0, 1, false)
   const gust = squall(1, 1, false)
-  assert(quiet.flakes > 1 && quiet.snow > .5)
+  assert(quiet.flakes > 1 && quiet.snow > 0.5)
   assert(gust.density > quiet.density * 2)
   assert(gust.wind > quiet.wind && gust.flakes > quiet.flakes)
   assert.equal(gust.snow, 1)
@@ -14,21 +14,24 @@ test('night shift starts snowy and the server gust builds to a whiteout', () => 
 })
 
 test('snowfall slider clears both looks and the print sky leaves room for silhouettes', () => {
-  for (const print of [true,false]) {
-    const off = squall(1,0,print)
-    assert.equal(off.flakes,0)
-    assert.equal(off.snow,0)
-    assert.equal(off.density,0)
-    assert(squall(.4,1.5,print).flakes > squall(.4,1,print).flakes)
+  for (const print of [true, false]) {
+    const off = squall(1, 0, print)
+    assert.equal(off.flakes, 0)
+    assert.equal(off.snow, 0)
+    assert.equal(off.density, 0)
+    assert(squall(0.4, 1.5, print).flakes > squall(0.4, 1, print).flakes)
   }
-  assert(squall(1,1,true).flakes < squall(0,1,false).flakes)
+  assert(squall(1, 1, true).flakes < squall(0, 1, false).flakes)
 })
 
 test('the print playtest keeps its own resume and career without renaming existing slots', () => {
-  for (const k of ['rejoin','lastRoom','career'] as const) {
-    assert.equal(slot(k),k)
+  for (const k of ['rejoin', 'lastRoom', 'career'] as const) {
+    assert.equal(slot(k), k)
     screenPrint.value = true
-    try { assert.equal(slot(k),'print.'+k) }
-    finally { screenPrint.value=false }
+    try {
+      assert.equal(slot(k), 'print.' + k)
+    } finally {
+      screenPrint.value = false
+    }
   }
 })

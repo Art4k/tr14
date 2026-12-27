@@ -1094,8 +1094,8 @@ export function sky() {
         // Use the cloud silhouette as the second ink plate. The print
         // pass turns the transition into a screen of teal dots.
         if (uInk) {
-          float coverage = smoothstep(.5,.8,cloudField+.04*highCloud);
-          gl_FragColor = vec4(mix(vec3(.002,.006,.009),vec3(.014,.049,.054),coverage),1.);
+          float coverage = smoothstep(.52,.79,cloudField+.04*highCloud);
+          gl_FragColor = vec4(mix(vec3(.002,.006,.009),vec3(.01,.038,.045),coverage),1.);
           return;
         }
 

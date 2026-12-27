@@ -1,4 +1,5 @@
 import { mail } from '../shared/expedition.ts'
+import { screenPrint } from './edition.ts'
 import { collection } from './post.ts'
 import * as T from 'three'
 import { V, canvas, plane, sign, rng, fade } from './art.ts'
@@ -50,17 +51,21 @@ export function glow(
       fog: true,
     }),
   )
-  // Additive billboards need extinction, not the additive fog colour.
+  // Fade additive halos with distance. On paper only keep a small lamp core.
   s.material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <fog_fragment>',
-      `
+    shader.uniforms.ink = screenPrint
+    shader.fragmentShader =
+      'uniform bool ink;\n' +
+      shader.fragmentShader.replace(
+        '#include <fog_fragment>',
+        `
+      if (ink) gl_FragColor.a *= smoothstep(.47,.97,texture2D(map,vMapUv).a)*.68;
       #ifdef FOG_EXP2
         float opticalDepth = fogDensity * vFogDepth;
         gl_FragColor.a *= exp(-.48*opticalDepth*opticalDepth);
       #endif
       `,
-    )
+      )
   }
   s.userData.halo = intensity
   s.position.set(x, y, z)

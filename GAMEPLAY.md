@@ -1,5 +1,11 @@
 # Paskutinis reisas · Naktinis paštas
 
+## Vaizdo stilius
+
+Pagrindinio meniu viršuje dešinėje pasirinkite **Pūga** arba **Šilkografija**. „Pūga“ išsaugo ankstesnę pamainą ir karjerą. Vėjas neša sniegą per kelią, o sustiprėjus pūgai tolimesni pastatai dingsta iš akių. Snaigių kiekį galite keisti nustatymuose pasirinkę **Snygis**. Tai neturi įtakos kelio slidumui ar šalčiui.
+
+[Šilkografijos režimu](http://127.0.0.1:1615/?style=print) galite išbandyti abu maršrutus ir abi transporto priemones. Kiekvienas stilius turi atskirą tęsiamą žaidimą ir karjerą. Jei norite tęsti ankstesnę pamainą, grįžkite į pagrindinį meniu, pasirinkite jos stilių ir spauskite **Tęsti**. Toje pačioje įguloje kiekvienas gali rinktis savo vaizdo stilių.
+
 ## Transporto priemonės pasirinkimas
 
 Prieš pradėdami naują žaidimą ar kurdami kambarį, apačioje dešinėje pasirinkite **Ikarus 260** (617) arba **Škoda 14Tr** (1615). Kambario šeimininkas parenka transporto priemonę visai įgulai. Tęsiant žaidimą ar pradedant pamainą iš naujo pasirinkimas išlieka. Senesniuose išsaugotuose žaidimuose liks „Škoda“.

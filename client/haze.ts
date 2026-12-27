@@ -23,7 +23,12 @@ export const air = new T.ShaderMaterial({
   blending: T.AdditiveBlending,
   side: T.DoubleSide,
   forceSinglePass: true,
-  uniforms: { ink: screenPrint, turbulence: { value: turbulence }, time: { value: 0 }, wind: { value: 0 } },
+  uniforms: {
+    ink: screenPrint,
+    turbulence: { value: turbulence },
+    time: { value: 0 },
+    wind: { value: 0 },
+  },
   vertexShader: `
     varying vec2 local;
     varying vec3 tint;
@@ -59,7 +64,15 @@ export const air = new T.ShaderMaterial({
         float lobe=exp(-2.8*x*x/(width*width));
         float dust=texture2D(turbulence,vec2(x*.27+time*.08+phase,y*.43+time*.1)).r;
         alpha=lobe*smoothstep(.0,.032,depth)*pow(y,.99)*(.20+.14*wind)*(.56+.88*dust);
-        if(ink) alpha=(1.-smoothstep(.88,1.,abs(x)/width))*smoothstep(.0,.08,depth)*y*y*.66;
+        if(ink) {
+          // A tapered screen of dots keeps the wall and windows visible
+          // through the cone, even when the lamp is close to the camera.
+          vec2 px=gl_FragCoord.xy;
+          vec2 cell=fract(vec2(px.x+px.y,px.x-px.y)/6.)-.5;
+          float dots=1.-smoothstep(.48*y,.48*y+.13,length(cell));
+          float cone=1.-smoothstep(.63,.76,abs(x)/width);
+          alpha=cone*dots*smoothstep(.04,.11,depth)*smoothstep(.28,.92,y)*.52;
+        }
         alpha*=smoothstep(1.,6.,distanceXZ)*(1.-smoothstep(19.,76.,distanceXZ));
       }else{
         float a=texture2D(turbulence, vec2(x*.39+phase, y*.38-time*.11)).r;

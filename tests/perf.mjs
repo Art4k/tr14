@@ -20,7 +20,9 @@ try {
       (localStorage.settings = JSON.stringify({ quality: 0, scale: 0.56, dynamic, model, perf: true })),
     { dynamic: !!process.env.DYNAMIC, model: process.env.IKARUS ? 'ikarus' : 'skoda' },
   )
-  await p.goto(process.env.BASE || 'http://127.0.0.1:1615')
+  const url = new URL(process.env.BASE || 'http://127.0.0.1:1615')
+  if (process.env.PRINT) url.searchParams.set('style', 'print')
+  await p.goto(url.href)
   await p.waitForSelector('body[data-ready]', { state: 'attached', timeout: 45000 })
   console.log(
     await p.evaluate(() => {

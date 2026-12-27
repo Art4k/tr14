@@ -7,7 +7,10 @@ const b = await launch(),
   errors = []
 const real = !!process.env.DISTRICT
 const diesel = !!process.env.IKARUS
-const url = (process.env.BASE || 'http://127.0.0.1:1615') + (real ? '/' : '/?classic')
+const address = new URL(process.env.BASE || 'http://127.0.0.1:1615')
+if (!real) address.searchParams.set('classic', '')
+if (process.env.PRINT) address.searchParams.set('style', 'print')
+const url = address.href
 const wait = async (f, label, t = 7000) => {
   const end = Date.now() + t
   while (!f()) {
@@ -239,10 +242,13 @@ let a, d
 try {
   if (real) {
     a = await client(1280, 720)
+    const mixed = !!process.env.MIXED
     const checkFleet = async (...clients) => {
       const expected = diesel ? 'ikarus' : 'skoda'
       for (const c of clients) {
         assert.equal(c.g.bus.model, expected)
+        const print = mixed && c === d ? !process.env.PRINT : !!process.env.PRINT
+        assert.equal(await c.p.locator('body.screen-print').count(), Number(print))
         await c.p.waitForSelector('body[data-vehicle="' + expected + '"]', {
           state: 'attached',
           timeout: 45000,
@@ -261,6 +267,7 @@ try {
     await a.cmd('connect')
     await wait(() => a.code, 'created')
     d = await client(880, 550)
+    if (mixed) await d.cmd(process.env.PRINT ? 'edition:winter' : 'edition:print')
     await d.cmd('join')
     await d.p.fill('#code', a.code)
     await d.p.fill('#name', 'Matas')
