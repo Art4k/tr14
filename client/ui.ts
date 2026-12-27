@@ -1,3 +1,4 @@
+import { dieselDrive, fleet, modelOf } from '../shared/fleet.ts'
 import {
   delivered,
   capacity,
@@ -31,7 +32,7 @@ import {
   goal,
 } from '../shared/game.ts'
 import { live } from '../shared/vehicle.ts'
-import { dist, sites, doors } from '../shared/route.ts'
+import { dist, sites } from '../shared/route.ts'
 export const by = (id: string) => document.getElementById(id)!
 const button = (k: string, label: string, off = false, c = '') =>
   '<button data-cmd="' +
@@ -139,7 +140,7 @@ const slipText: Record<string, [string, string]> = {
   fares: ['Passenger fares', 'Keleivių bilietai'],
   finish: ['Shift completed', 'Pamaina įvykdyta'],
   time: ['Time to spare', 'Sutaupytas laikas'],
-  body: ['Bus condition', 'Troleibuso būklė'],
+  body: ['Bus condition', 'Transporto priemonės būklė'],
   safe: ['Nobody fell', 'Niekas nenukrito'],
 }
 const tickets = (n: number) => n + ' ' + tr('tickets', 'talonų')
@@ -170,6 +171,7 @@ function depot(g: Game) {
         )) +
     '</p>' +
     upgradeKeys
+      .filter((k) => g.bus.model !== 'ikarus' || k !== 'poles')
       .map((k) => {
         const level = c.up[k],
           cost = price(k, level),
@@ -177,7 +179,9 @@ function depot(g: Game) {
         const dots = '●'.repeat(level) + '○'.repeat(maxLevel - level)
         return row(
           '<b>' +
-            tr(en, lt) +
+            (k === 'motor' && g.bus.model === 'ikarus'
+              ? tr('Diesel engine', 'Dyzelinis variklis')
+              : tr(en, lt)) +
             '</b> <span class="accent">' +
             dots +
             '</span><br><small class="dim">' +
@@ -379,11 +383,14 @@ export class UI {
         ? dist(g.bus, coord(nearby(g, p), g.bus.branch, true))
         : Math.abs(g.bus.z + sites[nearby(g, p)].s)) >= 70
     )
-      this.notify(tr('Bring 1615 closer', 'Privažiuokite arčiau'))
+      this.notify(tr('Bring the vehicle closer', 'Privažiuokite arčiau'))
     if (k === 'evacuate')
       this.notify(
         readyToLeave(g)
-          ? tr('Stop and gather the crew near 1615', 'Sustokite ir surinkite įgulą prie 1615')
+          ? tr(
+              'Stop and gather the crew near the vehicle',
+              'Sustokite ir surinkite įgulą prie transporto priemonės',
+            )
           : tr(
               'Bring ' + mailQuota(g) + ' mailbags and one survivor',
               'Atvežkite ' + mailQuota(g) + ' pašto krepšius ir vieną žmogų',
@@ -398,6 +405,12 @@ export class UI {
       g = n.current
     const [op, v] = k.split(':')
     switch (op) {
+      case 'vehicle':
+        if (this.panel !== 'home') return
+        pref.model = modelOf(v)
+        save()
+        this.show('home')
+        break
       case 'lt':
       case 'en':
         pref.lt = op === 'lt'
@@ -424,6 +437,7 @@ export class UI {
                 type: mode === 'join' ? 'join' : 'create',
                 solo: op === 'solo',
                 district: districtMode(),
+                model: mode === 'join' ? undefined : modelOf(pref.model),
                 career: mode === 'join' ? undefined : careerKey(),
                 name: pref.name || 'Vairuotojas',
                 code,
@@ -470,7 +484,7 @@ export class UI {
         )
         break
       case 'inspect':
-        location.href = '/?inspect'
+        location.href = '/?inspect&model=' + modelOf(pref.model)
         break
       case 'voice':
         this.voice.toggle().then(() => {
@@ -525,7 +539,23 @@ export class UI {
       by('chat').focus()
       return
     }
+    const chosen = modelOf(pref.model)
+    const vehicle = fleet[chosen]
     if (k === 'home') {
+      const selector = (['skoda', 'ikarus'] as const)
+        .map(
+          (m) =>
+            '<button class="fleet-option" data-cmd="vehicle:' +
+            m +
+            '" aria-pressed="' +
+            (m === chosen) +
+            '"><i class="' +
+            m +
+            '"></i>' +
+            fleet[m].name +
+            '</button>',
+        )
+        .join('')
       hud.className = ''
       const resume = !!(sessionStorage.rejoin || localStorage.lastRoom)
       panel.innerHTML =
@@ -536,7 +566,9 @@ export class UI {
         '<span></span>' +
         button('lt', 'LT', false, pref.lt ? 'active' : '') +
         '</div><h1>PASKUTINIS<br><em>REISAS</em></h1><div class="sub micro">' +
-        tr('The last trolleybus', 'Paskutinis troleibusas') +
+        (chosen === 'ikarus'
+          ? tr('The last bus', 'Paskutinis autobusas')
+          : tr('The last trolleybus', 'Paskutinis troleibusas')) +
         '</div><nav class="mainNav">' +
         button('continue', tr('Continue', 'Tęsti'), !resume, resume ? 'active' : '') +
         button('solo', tr('New game', 'Naujas žaidimas'), false, resume ? '' : 'active') +
@@ -546,6 +578,13 @@ export class UI {
         button('credits', tr('Credits', 'Kūrėjai')) +
         '</nav>' +
         (this.error ? '<div class="error">' + esc(this.error) + '</div>' : '') +
+        '<div class="fleet-picker" role="group" aria-label="' +
+        tr('Vehicle for new games', 'Transporto priemonė naujam žaidimui') +
+        '"><div class="micro">' +
+        tr('Vehicle · new games', 'Transportas · nauji žaidimai') +
+        '</div><div>' +
+        selector +
+        '</div></div>' +
         '<div class="footer"><span class="dim">' +
         (districtMode()
           ? 'BALTUPIAI <i></i> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>'
@@ -555,7 +594,11 @@ export class UI {
           'inspect',
           '<span class="hide">' +
             tr('Inspect vehicle', 'Apžiūrėti') +
-            '</span> &nbsp; ŠKODA 14Tr &nbsp; / &nbsp; <b class="accent">1615 ↗</b>',
+            '</span> &nbsp; ' +
+            vehicle.name.toUpperCase() +
+            ' &nbsp; / &nbsp; <b class="accent">' +
+            vehicle.number +
+            ' ↗</b>',
         ) +
         '</span></div></main>'
       return
@@ -574,7 +617,11 @@ export class UI {
               tr('Room code', 'Kodas'),
               '<input type="text" id="code" maxlength="5" autocomplete="off" placeholder="ABCDE">',
             )
-          : '<p>' +
+          : '<p><b>' +
+            vehicle.name +
+            ' · ' +
+            vehicle.number +
+            '</b><br>' +
             tr(
               '1–4 crew. Give your five-character code to friends.',
               '1–4 žmonės. Pasidalykite penkių ženklų kodu su draugais.',
@@ -588,7 +635,11 @@ export class UI {
       const users = Object.values(g.players)
       h =
         title(tr('Room ', 'Kambarys ') + n.code) +
-        '<p>' +
+        '<p><b>' +
+        fleet[g.bus.model].name +
+        ' · ' +
+        fleet[g.bus.model].number +
+        '</b><br>' +
         tr('Everyone must be ready before departure.', 'Visi turi pasiruošti prieš išvykstant.') +
         '</p>' +
         users
@@ -661,7 +712,7 @@ export class UI {
     if (k === 'credits')
       h =
         title(tr('Credits', 'Kūrėjai')) +
-        '<h3>Škoda 14Tr13/6 · BNA 615</h3><p>' +
+        '<h3>Škoda 14Tr13/6 · 1615 &nbsp; / &nbsp; Ikarus 260 · 617</h3><p>' +
         tr(
           'Baltupiai uses mapped streets and terrain. The shift, auxiliary drive, survivors and mail assignments are fiction. Turn off Baltupiai in Settings to play the original composite route.',
           'Baltupių gatvės ir reljefas atkurti pagal žemėlapius. Pamaina, papildoma pavara, žmonės ir pašto užduotys išgalvoti. Išjungę Baltupius nustatymuose žaisite pradiniu maršrutu.',
@@ -669,10 +720,10 @@ export class UI {
         '</p><p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · ODbL</a> / Geofabrik<br>© SSVA, Lithuania · NŽT GDR50LT · ' +
         tr('modified', 'pakeista') +
         ' · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></p><p>Three.js · Blender · Web Audio · ws<br>Oswald · Barlow Condensed · IBM Plex Mono</p>' +
-        actions(button('inspect', tr('Inspect 1615', 'Apžiūrėti 1615')) + back())
+        actions(button('inspect', tr('Inspect ', 'Apžiūrėti ') + vehicle.name) + back())
     if (k === 'pause')
       h =
-        title(n.solo ? '1615' : tr('Room ', 'Kambarys ') + n.code) +
+        title(n.solo ? fleet[g.bus.model].name : tr('Room ', 'Kambarys ') + n.code) +
         '<p>' +
         tr('The shift continues while this menu is open.', 'Pamaina tęsiasi ir atvėrus meniu.') +
         '</p>' +
@@ -693,7 +744,7 @@ export class UI {
           ['E Q', tr('Use / stand · leave at a door', 'Veiksmas / atsistoti · išlipti')],
           ['W S A D', tr('Accelerate · brake · steer', 'Greitis · stabdis · vairas')],
           ['R+W Space', tr('Reverse · emergency brake', 'Atbulinė eiga · stabdys')],
-          ['P O H', tr('Driver: power · doors · heat', 'Vairuotojas: tinklas · durys · šildymas')],
+          ['P O H', tr('Driver · power · doors · heat', 'Vairuotojas · maitinimas · durys · šildymas')],
           [
             'L N C',
             tr('Driver: headlights · cabin light · horn', 'Vairuotojas: žibintai · salonas · signalas'),
@@ -745,13 +796,13 @@ export class UI {
       h =
         title(k === 'won' ? tr('Evacuated', 'Evakuota') : tr('End of the line', 'Reiso pabaiga')) +
         '<p>' +
-        (k === 'won' ? tr('The convoy waited.', 'Kolona palaukė.') : term(g.reason)) +
+        (k === 'won' ? tr('The convoy waited.', 'Kolona palaukė.') : term(g.reason, g.bus.model)) +
         '</p>' +
         row(tr('Night', 'Naktis'), String(g.night)) +
         row(tr('Mailbags', 'Pašto krepšiai'), delivered(g) + ' / ' + mailQuota(g)) +
         row(tr('Rescued', 'Išgelbėta'), String(g.rescued.filter(Boolean).length) + ' / 2') +
         row(tr('Passengers', 'Keleiviai'), String(g.carried)) +
-        row('1615', Math.floor(g.bus.travel) + ' m') +
+        row(fleet[g.bus.model].name, Math.floor(g.bus.travel) + ' m') +
         (g.settled
           ? '<h3>' +
             tr('Pay slip', 'Atlyginimo lapelis') +
@@ -870,14 +921,14 @@ export class UI {
           ? !look && prompt === 'closed'
             ? term('closed')
             : keys(look ? 'LMB' : 'E') +
-              (found ? tr('Take: ', 'Paimti: ') + named(found) : term(prompt)) +
+              (found ? tr('Take: ', 'Paimti: ') + named(found) : term(prompt, b.model)) +
               (p.inside &&
               !driver &&
               !look &&
               p.seat < 0 &&
               b.doors &&
               Math.abs(b.v) < 0.08 &&
-              doors.some((z) => Math.abs(p.z - z) < 1.55)
+              fleet[b.model].doors.some((z) => Math.abs(p.z - z) < 1.55)
                 ? ' &nbsp; ' + keys('Q') + tr('Exit', 'Išlipti')
                 : '')
           : ''
@@ -889,6 +940,7 @@ export class UI {
         ' m &nbsp; '
       : ''
     const line = live(b, g.grid) ? '●' : '○'
+    const drive = dieselDrive(b.v)
     const sys = p.inside
       ? ' &nbsp; ' +
         line +
@@ -898,7 +950,20 @@ export class UI {
         Math.round(b.warm) +
         '°C' +
         (b.heat ? ' ↑' : '') +
-        (driver ? ' &nbsp; ⚙ ' + Math.ceil(b.body) + '% &nbsp; ϟ ' + Math.ceil(b.electric) + '%' : '')
+        (driver
+          ? ' &nbsp; ⚙ ' +
+            Math.ceil(b.body) +
+            '%' +
+            (b.model === 'ikarus'
+              ? ' &nbsp; ' +
+                (b.power
+                  ? (drive.gear < 0 ? 'R' : 'D' + drive.gear) +
+                    ' · ' +
+                    Math.round(drive.rpm / 10) * 10 +
+                    ' RPM'
+                  : tr('DIESEL', 'DYZELIS'))
+              : ' &nbsp; ϟ ' + Math.ceil(b.electric) + '%')
+          : '')
       : ' &nbsp; −28°C'
     by('bottom').innerHTML =
       '<div>' +
@@ -918,10 +983,15 @@ export class UI {
       sys +
       '</span></div><div class="stat">' +
       (atControls(g, p)
-        ? tr(
-            'P line · O doors · H heat · L lamps · N cabin<br>K wipers · J glass · C horn · V view',
-            'P srovė · O durys · H šiluma · L žibintai · N salonas<br>K valytuvai · J stiklas · C signalas · V kamera',
-          )
+        ? b.model === 'ikarus'
+          ? tr(
+              'P engine · O doors · H heat · L lamps · N cabin<br>K wipers · J glass · C horn · V view',
+              'P variklis · O durys · H šiluma · L žibintai · N salonas<br>K valytuvai · J stiklas · C signalas · V kamera',
+            )
+          : tr(
+              'P line · O doors · H heat · L lamps · N cabin<br>K wipers · J glass · C horn · V view',
+              'P srovė · O durys · H šiluma · L žibintai · N salonas<br>K valytuvai · J stiklas · C signalas · V kamera',
+            )
         : tr(
             'F torch · Tab pack · M map · T chat · Esc help',
             'F šviesa · Tab kuprinė · M planas · T žinutė · Esc pagalba',
@@ -946,7 +1016,7 @@ export class UI {
       (p.signal > g.time ? tr('Radio · ', 'Radijas · ') + objective(g, p) + ' · ' + d + ' m<br>' : '') +
       (g.event
         ? '<div class="accent">' +
-          term(g.event === 'radio' ? 'radioEvent' : g.event) +
+          term(g.event === 'radio' ? 'radioEvent' : g.event, b.model) +
           (g.event === 'warning' ? ' · ' + Math.ceil(g.until - g.time) + ' s' : '') +
           '</div>'
         : '') +

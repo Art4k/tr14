@@ -1,3 +1,4 @@
+import { fleet } from '../shared/fleet.ts'
 // North-up field map. Survey coordinates are already in metres, with positive
 // z pointing down on the page. All route and objective edits still go to the server.
 import { branch, position, type Game, type Player } from '../shared/game.ts'
@@ -424,7 +425,8 @@ function render(
     return true
   }
   ctx.font = 'bold 12px Arial,sans-serif'
-  place(bus.x, bus.y - 25, '1615', ink) || place(bus.x, bus.y + 25, '1615', ink)
+  place(bus.x, bus.y - 25, fleet[g.bus.model].number, ink) ||
+    place(bus.x, bus.y + 25, fleet[g.bus.model].number, ink)
   for (const q of crew) {
     const a = screen(q),
       isMe = q.id === p.id

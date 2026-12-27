@@ -1,3 +1,4 @@
+import type { Model } from './fleet.ts'
 import { mail } from './expedition.ts'
 import { clamp, dist, heading, line, local, site, sites, world, type Point } from './route.ts'
 // Everything solid beside the road. The city draws these same boxes, so what is seen is what is hit.
@@ -421,10 +422,17 @@ const rooms = [
   [0.37, 0.88, -4.8, -3.35],
   [-0.12, 0.88, -4.8, -4.12],
 ]
-export function aboard(p: Point) {
+// Clearance between the single and double seat banks and the three stairwells.
+const ikarusRooms = [
+  [-0.458, 0.082, -3.63, 4.87],
+  [0.04, 0.81, -0.74, 0.26],
+  [0.04, 0.81, 3.8, 4.82],
+  [0.04, 0.817, -3.625, -3.48],
+]
+export function aboard(p: Point, model: Model = 'skoda') {
   let best = p,
     far = Infinity
-  for (const [l, r, f, b] of rooms) {
+  for (const [l, r, f, b] of model === 'ikarus' ? ikarusRooms : rooms) {
     const q = { x: clamp(p.x, l, r), z: clamp(p.z, f, b) }
     const d = dist(p, q)
     if (d < far) {

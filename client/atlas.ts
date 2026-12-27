@@ -1,3 +1,4 @@
+import { fleet } from '../shared/fleet.ts'
 import { position, type Game, type Player, branch } from '../shared/game.ts'
 import { line, sites, elevation } from '../shared/route.ts'
 import { obstacles, crossing, river } from '../shared/obstacles.ts'
@@ -193,7 +194,9 @@ export function atlas(g: Game, p: Player) {
     pins +
     '<g transform="translate(' +
     point(g.bus.x, g.bus.z) +
-    ')"><rect x="-16" y="-7" width="32" height="14" rx="3" fill="#efb44b" stroke="#101c27" stroke-width="2"/><text y="-15" text-anchor="middle">1615</text></g>' +
+    ')"><rect x="-16" y="-7" width="32" height="14" rx="3" fill="#efb44b" stroke="#101c27" stroke-width="2"/><text y="-15" text-anchor="middle">' +
+    fleet[g.bus.model].number +
+    '</text></g>' +
     actors +
     '<text x="34" y="29">N →</text><text x="655" y="45" transform="rotate(84 655 45)">NERIS</text><text x="34" y="357">' +
     tr('ELEVATION', 'AUKŠTIS') +
@@ -226,10 +229,12 @@ export function atlas(g: Game, p: Player) {
     g.rescued.filter(Boolean).length +
     '/2</span></div>' +
     '<div class="pack-tip">' +
-    tr(
-      'Choose a line while stopped before 580 m. At 640 and 1280 m keep below 40 km/h.',
-      'Liniją rinkitės sustoję iki 580 m. Ties 640 ir 1280 m važiuokite lėčiau nei 40 km/h.',
-    ) +
+    (g.bus.model === 'ikarus'
+      ? tr('Choose a line while stopped before 580 m.', 'Liniją rinkitės sustoję iki 580 m.')
+      : tr(
+          'Choose a line while stopped before 580 m. At 640 and 1280 m keep below 40 km/h.',
+          'Liniją rinkitės sustoję iki 580 m. Ties 640 ir 1280 m važiuokite lėčiau nei 40 km/h.',
+        )) +
     '</div>' +
     latest +
     '</div><div class="waypoints">' +

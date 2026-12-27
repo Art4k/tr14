@@ -1,3 +1,4 @@
+import { dieselDrive } from '../shared/fleet.ts'
 import type { Game } from '../shared/game.ts'
 import { ground } from '../shared/baltGeo.ts'
 import { coord } from '../shared/expedition.ts'
@@ -129,6 +130,7 @@ export class Sound {
     for (const name of [
       'traction',
       'overtones',
+      'diesel',
       'wind',
       'frost',
       'tires',
@@ -159,7 +161,21 @@ export class Sound {
         n.start()
       } else {
         o = c.createOscillator()
-        o.type = name === 'overtones' ? 'triangle' : 'sine'
+        if (name === 'diesel') {
+          // A slightly uneven four-stroke cycle. Six firing pulses per two
+          // revolutions, with strong second and third combustion harmonics.
+          const real = new Float32Array(61),
+            imag = new Float32Array(61)
+          for (let k = 1; k < imag.length; k++) {
+            for (let j = 0; j < 6; j++) {
+              const phase = k * ((j * Math.PI) / 3 + 0.008 * Math.sin(j * 3.1))
+              const weight = (1 + 0.09 * Math.sin(j * 2.7)) / (1 + (k / 13) ** 1.85)
+              real[k] += weight * Math.cos(phase)
+              imag[k] += weight * Math.sin(phase)
+            }
+          }
+          o.setPeriodicWave(c.createPeriodicWave(real, imag))
+        } else o.type = name === 'overtones' ? 'triangle' : 'sine'
         o.start()
       }
       o.connect(g)
@@ -402,8 +418,20 @@ export class Sound {
     const breeze = 0.55 + 0.45 * Math.sin(g.time * 0.21) * Math.cos(g.time * 0.09)
     const gust = 0.5 + 0.5 * Math.sin(g.time * 0.37 + 1.4)
 
-    a('traction', 59 + speed * 21, gain)
-    a('overtones', 112 + speed * 35, gain * 0.34)
+    const diesel = b.model === 'ikarus'
+    const rpm = diesel ? dieselDrive(b.v).rpm : 0
+    const wobble = 1 + 0.008 * Math.sin(t * 21) + 0.006 * Math.sin(t * 7)
+    a('diesel', (rpm * wobble) / 120, diesel && on ? 0.062 + gain * 2.4 + speed * 0.001 : 0)
+    a(
+      'traction',
+      diesel ? (rpm * wobble) / 20 : 59 + speed * 21,
+      diesel && on ? 0.021 + gain * 0.6 : gain,
+    )
+    a('overtones', diesel ? rpm / 10 : 112 + speed * 35, gain * 0.34)
+    if (diesel && old && !old.power && b.power) {
+      this.fx(314, 0.128, 0.39, true)
+      this.fx(67, 0.102, 0.41)
+    }
     // Hushed low winter air + delicate distant snowfall whisper in the trees
     a('wind', 165 + breeze * 80 + g.storm * 120, (0.014 + g.storm * 0.048) * (0.72 + 0.28 * breeze))
     a('frost', 780 + gust * 260, (0.004 + g.storm * 0.015) * gust)

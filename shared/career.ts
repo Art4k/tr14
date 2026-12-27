@@ -121,6 +121,7 @@ export const shopOpen = (g: Game) =>
   g.phase !== 'play' || (!g.picked && (g.bus.district ? g.bus.s : -g.bus.z) < 25)
 export function buy(c: Career, g: Game, k: string) {
   if (!(upgradeKeys as readonly string[]).includes(k) || !shopOpen(g)) return false
+  if (k === 'poles' && g.bus.model === 'ikarus') return false
   const key = k as UpgradeKey,
     cost = price(key, c.up[key])
   if (c.up[key] >= maxLevel || c.cash < cost) return false

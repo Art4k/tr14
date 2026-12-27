@@ -566,3 +566,42 @@ body {
   }
 }
 .footer a, .credits a {color:inherit;text-underline-offset: .22em;}
+
+.fleet-picker {
+  position:absolute;
+  right:5.2vw;
+  bottom:calc(5vh + 2.45em);
+  text-align:right;
+}
+.fleet-picker .micro {
+  text-shadow:0 1px 5px #040b12;
+  margin-bottom:.72em;
+  font-size:clamp(10px,.72vw,14px);
+}
+.fleet-picker > div:last-child {display:flex;gap:4px}
+.fleet-option {
+  display:flex;
+  align-items:center;
+  gap:.58em;
+  font:500 clamp(15px,1.22vw,22px) 'Barlow Condensed',sans-serif;
+  padding:.55em .77em;
+  background:#06111be6;
+  color:#e4e6e5;
+  border:1px solid #83949f77;
+}
+.fleet-option[aria-pressed=true] {
+  border-color:var(--gold);
+  color:var(--gold);
+  background:#1b2228ef;
+}
+.fleet-option i {display:block;width:1.55em;height:.85em;border-radius:2px}
+.fleet-option i.skoda {background:linear-gradient(#e4d7b6 42%,#9f3029 42%)}
+.fleet-option i.ikarus {background:linear-gradient(#367fc5 21%,#e8a325 21% 76%,#235ba4 76%)}
+.loading-vehicle .fleet-option[aria-pressed=true] {opacity:.55}
+@media (max-height:520px) { .fleet-picker {bottom:6vh} }
+@media (max-width:530px) {
+  .fleet-picker {bottom:calc(5vh + 2em);left:5vw;text-align:left}
+  .fleet-picker .micro {display:none}
+  .fleet-option {padding:.37em .61em}
+  .footer .dim {font-size:9px}
+}

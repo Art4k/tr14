@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 const b = await launch(),
   errors = []
 const real = !!process.env.DISTRICT
+const diesel = !!process.env.IKARUS
 const url = (process.env.BASE || 'http://127.0.0.1:1615') + (real ? '/' : '/?classic')
 const wait = async (f, label, t = 7000) => {
   const end = Date.now() + t
@@ -238,6 +239,21 @@ let a, d
 try {
   if (real) {
     a = await client(1280, 720)
+    const checkFleet = async (...clients) => {
+      const expected = diesel ? 'ikarus' : 'skoda'
+      for (const c of clients) {
+        assert.equal(c.g.bus.model, expected)
+        await c.p.waitForSelector('body[data-vehicle="' + expected + '"]', {
+          state: 'attached',
+          timeout: 45000,
+        })
+      }
+    }
+    if (diesel) {
+      await a.cmd('vehicle:ikarus')
+      await a.p.waitForSelector('body[data-vehicle="ikarus"]', { state: 'attached', timeout: 45000 })
+      await delay(500)
+    }
     await a.snap('balt-menu')
     await a.cmd('lt')
     await a.cmd('create')
@@ -250,11 +266,13 @@ try {
     await d.p.fill('#name', 'Matas')
     await d.cmd('connect')
     await wait(() => d.me, 'joined')
+    await checkFleet(a, d)
     await Promise.all([a.cmd('ready'), d.cmd('ready')])
     await a.cmd('start')
     await wait(() => d.g.phase === 'play', 'start')
     await delay(1200)
     assert(a.g.bus.district && d.g.bus.district)
+    await checkFleet(a, d)
     assert(Math.abs(a.me.x - 702) < 1)
     await a.snap('balt-start')
     await a.key('e')
@@ -284,7 +302,13 @@ try {
     await a.snap('balt-cab')
     await a.p.keyboard.down('w')
     await wait(() => d.g.bus.s > 19, 'progress', 15000)
+    if (diesel) await a.snap('balt-moving-cab')
     await a.key('v')
+    if (diesel) {
+      assert(!d.g.bus.poles.some(Boolean) && d.g.bus.power)
+      assert.match(await a.p.locator('#bottom').innerText(), /RPM/)
+      await delay(340)
+    }
     await a.snap('balt-driving')
     await a.p.keyboard.up('w')
     await a.p.keyboard.down('Space')
@@ -298,12 +322,15 @@ try {
     await d.p.waitForSelector('body[data-ready]', { state: 'attached', timeout: 65000 })
     await d.cmd('continue')
     await wait(() => a.g.players[prev].online && d.id === prev && d.me.inside, 'resume')
+    await checkFleet(a, d)
     await a.key('Escape')
     await a.cmd('restart')
     await a.cmd('again')
     await wait(() => !d.g.picked && d.g.bus.district && d.g.bus.s === 0, 'restart')
+    await checkFleet(a, d)
     assert.deepEqual(errors, [])
     console.log(
+      a.g.bus.model,
       'Baltupiai independent players, marker, both routes, boarding, driving, reconnect and restart passed',
     )
   } else if (process.env.TRIP) {

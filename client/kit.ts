@@ -1,3 +1,4 @@
+import { fleet, type Model } from '../shared/fleet.ts'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -52,9 +53,14 @@ export function depotKit() {
       new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.49 }),
     ),
   )
-  const label = sign('1615', '#232425', '#ffe5ad', 3.3)
-  plane(group, label, 0, 0.215, -0.225, 0.279, 0.09, Math.PI, 0.5)
-  plane(group, label, 0.363, 0.21, 0, 0.262, 0.08, Math.PI / 2, 0.36)
+  const tags = (['skoda', 'ikarus'] as const).map((model) => {
+    const label = sign(fleet[model].number, '#232425', '#ffe5ad', 3.3)
+    const tags = new T.Group()
+    plane(tags, label, 0, 0.215, -0.225, 0.279, 0.09, Math.PI, 0.5)
+    plane(tags, label, 0.363, 0.21, 0, 0.262, 0.08, Math.PI / 2, 0.36)
+    group.add(tags)
+    return tags
+  })
   const footprint = canvas(128, 96, (g) => {
     g.filter = 'blur(8px)'
     g.fillRect(19, 18, 90, 60)
@@ -69,5 +75,10 @@ export function depotKit() {
   glow(group, 0, 0.57, 0, 1.26, 0xffbc53, 0.16)
   group.rotation.y = -0.21
   group.position.set(2.86, 0, -4.41)
-  return group
+  return Object.assign(group, {
+    identify(model: Model) {
+      tags[0].visible = model === 'skoda'
+      tags[1].visible = model === 'ikarus'
+    },
+  })
 }

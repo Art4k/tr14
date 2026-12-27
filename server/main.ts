@@ -1,3 +1,4 @@
+import { modelOf } from '../shared/fleet.ts'
 import { useDistrict } from '../shared/baltGeo.ts'
 import { districtSpawn } from '../shared/game.ts'
 import { gridBasis } from '../shared/expedition.ts'
@@ -140,8 +141,9 @@ function room(solo: boolean, c: string) {
 }
 function reset(r: Room) {
   const old = r.g.players,
-    real = r.g.bus.district
+    { district: real, model } = r.g.bus
   r.g = fresh()
+  r.g.bus.model = model
   if (real) districtSpawn(r.g)
   r.g.career = r.career
   r.g.night = r.career.night
@@ -211,6 +213,7 @@ sockets.on('connection', (ws) => {
         while (rooms.has(key) || existsSync(file(key))) key = code()
         r = room(!!m.solo, key)
         r.g.bus.district = m.district === true
+        r.g.bus.model = modelOf(m.model)
         // Only a hash of the secret names the file, and the secret itself is never sent out.
         if (typeof m.career === 'string' && /^[0-9a-f]{48}$/.test(m.career)) {
           r.careerFile = createHash('sha256').update(m.career).digest('hex').slice(0, 32)
@@ -228,7 +231,11 @@ sockets.on('connection', (ws) => {
             // Saves from before a control was added lack its field.
             const previous = data.g
             const legacy = !previous.post
-            data.g = { ...fresh(), ...previous, bus: { ...newBus(), ...previous.bus } }
+            data.g = {
+              ...fresh(),
+              ...previous,
+              bus: { ...newBus(), ...previous.bus, model: modelOf(previous.bus.model) },
+            }
             if (legacy) {
               data.g.relays = previous.grid
               data.g.grid = [true, true]

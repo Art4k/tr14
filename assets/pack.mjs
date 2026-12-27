@@ -6,7 +6,8 @@ await MeshoptEncoder.ready
 const io = new NodeIO()
   .registerExtensions([EXTMeshoptCompression])
   .registerDependencies({ 'meshopt.encoder': MeshoptEncoder })
-const doc = await io.read('public/1615.glb')
+const filename = process.argv[2] || 'public/1615.glb'
+const doc = await io.read(filename)
 // Paint maps are assigned by the browser. Preserve their UV set even though
 // only the separate contact atlas is referenced by the exported materials.
 await doc.transform(
@@ -30,4 +31,4 @@ doc
   .createExtension(EXTMeshoptCompression)
   .setRequired(true)
   .setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER })
-await io.write('public/1615.glb', doc)
+await io.write(filename, doc)

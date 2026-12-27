@@ -1,10 +1,12 @@
+import { fleet, dieselDrive, type Model } from './fleet.ts'
 import { elevation, grade, clamp, line, heading, sites, world, wireY } from './route.ts'
 import { ground, roadOpen, nextRise } from './baltGeo.ts'
 import { track, chainage, terminus } from './baltRoute.ts'
 import { dist, local } from './route.ts'
 import { near, touches } from './obstacles.ts'
 import { noUpgrades, type Upgrades } from './career.ts'
-export const newBus = () => ({
+export const newBus = (model: Model = 'skoda') => ({
+  model,
   district: false,
   rise: 0,
   s: 0,
@@ -51,27 +53,30 @@ export const idle = () => ({
   reverse: false,
 })
 export type Input = ReturnType<typeof idle>
+export const wired = (b: Bus) => !b.district && b.model === 'skoda'
 export const live = (b: Bus, grid: boolean[]) =>
   b.power &&
-  (b.district || b.poles.every(Boolean)) &&
+  (!wired(b) || b.poles.every(Boolean)) &&
   !b.fault &&
   b.trip <= 0 &&
   b.body > 0 &&
-  (b.district || grid.every((on, i) => on || -b.z < sites[i ? 4 : 1].s + 2))
+  (!wired(b) || grid.every((on, i) => on || -b.z < sites[i ? 4 : 1].s + 2))
 function levelAt(b: Bus, x: number, z: number) {
   const pt = world(b, x, z)
   return ground(pt.x, pt.z) + (b.rise > 0 ? (nextRise(pt, b.rise) ?? b.rise) : 0)
 }
 function roadGrade(b: Bus) {
-  return (levelAt(b, 0, -2.71) - levelAt(b, 0, 2.71)) / 5.42
+  const span = fleet[b.model].wheelbase
+  return (levelAt(b, 0, -span / 2) - levelAt(b, 0, span / 2)) / span
 }
 export function attitude(b: Bus) {
+  const half = fleet[b.model].wheelbase / 2
   if (b.district)
     return {
       pitch: Math.atan(roadGrade(b)) - clamp(b.acc, -5, 5) * 0.003,
       roll: Math.atan((levelAt(b, 1, 0) - levelAt(b, -1, 0)) / 2) + b.steer * Math.abs(b.v) * 0.009,
       base:
-        (levelAt(b, 0, -2.71) + levelAt(b, 0, 2.71)) * 0.5 +
+        (levelAt(b, 0, -half) + levelAt(b, 0, half)) * 0.5 +
         0.024 +
         (Math.abs(b.v) > 0.08 ? 0.006 * Math.sin(b.travel * 1.6) : 0),
     }
@@ -143,7 +148,7 @@ function districtMotion(b: Bus, h: Input, dt: number, grip: number, body: number
     next = { ...world(t, offset, 0), yaw: t.yaw + wrap(b.yaw - p.yaw) * (1 - f) }
     if (s === 0 || s === end) b.v = 0
   } else {
-    const yaw = b.yaw - (b.v * Math.tan(b.steer) * dt * grip) / 5.42
+    const yaw = b.yaw - (b.v * Math.tan(b.steer) * dt * grip) / fleet[b.model].wheelbase
     next = { ...world({ ...b, yaw }, 0, -b.v * dt), yaw }
     s = chainage(next, route)
   }
@@ -190,8 +195,15 @@ export function vehicleStep(
   const prev = b.v,
     from = { x: b.x, z: b.z, yaw: b.yaw }
   const motor = 1 + 0.12 * up.motor
-  const traction =
-    throttle * Math.min(0.85 * motor, (6 * motor) / Math.max(1, Math.abs(b.v))) * (reverse ? -1 : 1)
+  let push = Math.min(0.85, 6 / Math.max(1, Math.abs(b.v)))
+  if (b.model === 'ikarus') {
+    // Torque peaks near 1300 rpm and tails off on approach to each shift.
+    const { rpm, gear } = dieselDrive(b.v)
+    const torque = 1 - 0.19 * ((rpm - 1300) / 800) ** 2
+    push = Math.min(1.055, 9.7 / Math.max(1, Math.abs(b.v))) * torque
+    if (gear > 0 && rpm > 1990) push *= 0.68
+  }
+  const traction = throttle * motor * push * (reverse ? -1 : 1)
   const friction = stop ? (h.brake ? 5.25 : 3.71) * grip : throttle ? 0.089 : active ? 0.57 : 0.21
   // Gradient resistance while moving. The automatic hold prevents rolling at rest.
   const incline =
@@ -202,7 +214,7 @@ export function vehicleStep(
   if (b.district) {
     districtMotion(b, h, dt, grip, up.body)
   } else {
-    b.yaw -= ((b.v * Math.tan(b.steer)) / 5.42) * dt * grip
+    b.yaw -= ((b.v * Math.tan(b.steer)) / fleet[b.model].wheelbase) * dt * grip
     b.yaw = clamp(b.yaw, -1.05, 1.05)
     b.x -= Math.sin(b.yaw) * b.v * dt
     b.z -= Math.cos(b.yaw) * b.v * dt
@@ -216,6 +228,7 @@ export function vehicleStep(
       b.yaw = heading(ns, route)
     }
     if (
+      wired(b) &&
       b.grace <= 0 &&
       Math.abs(lat) > 2.57 + 0.35 * up.poles &&
       b.poles.every(Boolean) &&
@@ -223,14 +236,14 @@ export function vehicleStep(
     )
       b.poles[lat > 0 ? 0 : 1] = false
     for (const gate of [640, 1280]) {
-      if (s < gate && ns >= gate && b.v > 11.1 + 0.9 * up.poles) {
+      if (wired(b) && s < gate && ns >= gate && b.v > 11.1 + 0.9 * up.poles) {
         b.poles[1] = false
         b.trip = 3
         b.electric = Math.max(0, b.electric - 13)
       }
     }
     for (let i = 0; i < 2; i++)
-      if (!grid[i] && ns >= sites[i ? 4 : 1].s + 3) {
+      if (wired(b) && !grid[i] && ns >= sites[i ? 4 : 1].s + 3) {
         b.z = -sites[i ? 4 : 1].s - 3
         b.v = 0
         b.yaw = heading(-b.z, route)
@@ -262,7 +275,8 @@ export function vehicleStep(
   )
   // Parked cars and street furniture stop the bus where it was before the step.
   const solid = b.district ? [] : near(-b.z)
-  const hit = (at: typeof from) => solid.some((o) => touches({ ...at, w: 2.5, d: 11.3 }, o))
+  const hit = (at: typeof from) =>
+    solid.some((o) => touches({ ...at, w: 2.5, d: fleet[b.model].length }, o))
   if (hit(b) && !hit(from)) {
     if (Math.abs(prev) > 0.8) b.body = Math.max(0, b.body - Math.abs(prev) * 1.6 * (1 - 0.2 * up.body))
     Object.assign(b, from)

@@ -16,9 +16,9 @@ try {
     if (m.type() === 'error') console.error(m.text().slice(0, 600))
   })
   await p.addInitScript(
-    (dynamic) =>
-      (localStorage.settings = JSON.stringify({ quality: 0, scale: 0.56, dynamic, perf: true })),
-    !!process.env.DYNAMIC,
+    ({ dynamic, model }) =>
+      (localStorage.settings = JSON.stringify({ quality: 0, scale: 0.56, dynamic, model, perf: true })),
+    { dynamic: !!process.env.DYNAMIC, model: process.env.IKARUS ? 'ikarus' : 'skoda' },
   )
   await p.goto(process.env.BASE || 'http://127.0.0.1:1615')
   await p.waitForSelector('body[data-ready]', { state: 'attached', timeout: 45000 })
@@ -30,6 +30,8 @@ try {
   )
   await p.locator('[data-cmd=solo]').click()
   await p.waitForSelector('#hud.play')
+  if (bus?.model !== (process.env.IKARUS ? 'ikarus' : 'skoda')) throw Error('Wrong vehicle')
+  console.log(bus.model)
   if (drive) {
     for (const key of ['e', 'e', 'e', 'p', 'h', 'l', 'k', 'j', 'o']) {
       await p.keyboard.press(key)

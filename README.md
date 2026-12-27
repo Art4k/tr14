@@ -1,7 +1,7 @@
 # PASKUTINIS REISAS
 ### The Last Trolleybus
 
-**Night mail** is a winter survival game for one to four players. Your shift starts at Jono Kazlausko st. at 23:17. Take 1615 up Kalvarijų, turn onto Didlaukio and find the stranded neighbours and missing mail. Reach Mykolo Romerio universitetas or Kalvarijos by 23:41.
+**Night mail** is a winter survival game for one to four players. Your shift starts at Jono Kazlausko st. at 23:17. Take the Škoda 14Tr or the Ikarus 260 up Kalvarijų, turn onto Didlaukio and find the stranded neighbours and missing mail. Reach Mykolo Romerio universitetas or Kalvarijos by 23:41.
 
 ![Baltupio and its apartment blocks on the winter night shift](screenshots/baltupiai/baltupio.jpg)
 
@@ -22,24 +22,34 @@ Open [the game](http://127.0.0.1:1615) in a WebGL 2 desktop browser. Choose **Ne
 
 On Intel HD 630, choose **Low** with **Adaptive scale**. Adjust **View distance** and **Snowfall** in Settings. Press **F3** to check frame time. See the [benchmark results](PERFORMANCE.md).
 
+## Choose a vehicle
+
+Select **Ikarus 260** or **Škoda 14Tr** in the bottom right before **New game** or **Create lobby**. Both work in Baltupiai and Classic. Everyone in a room rides the host’s vehicle. **Continue** and **Restart** keep the vehicle and map of the saved shift. Earlier saves use the Škoda.
+
+![Vilnius Ikarus 260 with its yellow and blue livery](screenshots/ikarus/reference.jpg)
+
+[Vehicle selection](screenshots/ikarus/menu.jpg) · [Cab](screenshots/ikarus/cab.jpg) · [Saloon](screenshots/ikarus/saloon.jpg) · [Folding doors](screenshots/ikarus/open.jpg) · [Driver’s view](screenshots/ikarus/onboard.jpg) · [Driving through Baltupiai](screenshots/ikarus/driving.jpg) · [Ikarus reference notes](IKARUS_REFERENCE.md)
+
+In the Ikarus, **P** starts or stops the diesel and the six forward gears shift for you. The lower display shows gear and engine speed. Use **R + W** from rest to reverse. The game limits both vehicles to 50 km/h. Only the Škoda on Classic needs the overhead line.
+
 ## First departure in Baltupiai
 
 Before collecting the case, press **Esc → Depot** to spend career tickets on upgrades. The payphone is beside the departure stop. Walk up and press **E** to use it. At intermediate stops, hold the doors open while passengers get off and board. Their fares depend on the distance along your chosen route and the warmth of the ride. Winning a shift unlocks the next career night, up to night 12.
 
-1. Press **E** three times to take the yellow case, board and sit at the wheel. Turn on power **P**, heat **H**, lights **L**, wipers **K** and the windscreen heater **J**.
+1. Press **E** three times to take the yellow case, board and sit at the wheel. Start the engine or switch on power with **P**, then turn on heat **H**, lights **L**, wipers **K** and the windscreen heater **J**.
 2. Open **M**. Drag to pan, scroll to zoom and select a shared stop. MRU is selected initially. You can change to Kalvarijos while stopped, before the fork at about 2.24 km. Close the map with **M**.
 3. Close the doors with **O**. Hold **W** to drive with lane assistance. Use **S** to brake. The first collection is near Kalvarijų 206, roughly 170 m along the route. Stop with room at the right doors.
 4. Open the doors with **O** while driving is still selected, then stand with **E** and leave with **Q**. Go to the marked parcel locker or yellow courier case, press **E** to collect and reboard to stow it. Luggage is limited to one bag per person per walk. Equip the coat from the first collection in **Tab** and take tea on long walks.
-5. The first night requires three bags and at least one rescue. Stop at Baltupiai for Ona or Didlaukio st. for Jonas. Leave 1615 to interact at the platform. Get the whole crew to the final shelter and press **E** there. The 24-minute clock runs during menus.
+5. The first night requires three bags and at least one rescue. Stop at Baltupiai for Ona or Didlaukio st. for Jonas. Step outside to interact at the platform. Get the whole crew to the final shelter and press **E** there. The 24-minute clock runs during menus.
 
 You can walk away from the service route or steer manually on the mapped roads. **F** gives you a torch. Use the map to find your way back. [Lietuviška instrukcija](GAMEPLAY.md) · [How the district was built](geodata/README.md)
 
 ## Classic departure from Antakalnis
 
-1. Press **E** at the yellow case. Press **E** again at the open front door. **P** turns on the line switch, **L** the lamps and **H** the heater. These switches also work from the front partition.
-2. Open **M** to see the streets, terrain and crew. Click a numbered stop to share a destination. Both poles start connected once the case is collected. Switch between the direct line and western loop while stopped before 580 m.
-3. Press **E** at the front to drive. **O** closes the doors and **W** accelerates. Steer with assistance or take over manually. Slow below 40 km/h at 640 and 1280 m. **S** brakes, **K** sweeps the snow and **J** clears frost.
-4. Stop at a side street, starting with Klinikos at 96 m. Stand with **E**, open with **O** and leave with **Q**. Follow the yellow envelope signs. Press **E** by the box, then board 1615 with **E** to deposit the bag. Bring any three of six mailbags and rescue Ona at the pharmacy or Jonas at the shop.
+1. Press **E** at the yellow case. Press **E** again at the open front door. Press **E** a third time to take the wheel. Use **P** for ignition or line power, **L** for lamps and **H** for the heater.
+2. Open **M** to see the streets, terrain and crew. Click a numbered stop to share a destination. The Škoda starts with both poles connected once the case is collected. Switch between the direct line and western loop while stopped before 580 m.
+3. **O** closes the doors and **W** accelerates. Steer with assistance or take over manually. In the Škoda, slow below 40 km/h at 640 and 1280 m. **S** brakes, **K** sweeps the snow and **J** clears frost.
+4. Stop at a side street, starting with Klinikos at 96 m. Open with **O**, stand with **E** and leave with **Q**. Follow the yellow envelope signs. Press **E** by the box, then board again with **E** to deposit the bag. Bring any three of six mailbags and rescue Ona at the pharmacy or Jonas at the shop.
 5. Press **Tab** for your pack. Use supplies, hand an item to a friend or combine tea and bread in a warm cabin for a crew meal. Gather everyone near the stopped bus in Saulėtekis and enter the shelter. The clock keeps running while menus are open. See [the route and survival rules](GAME_DESIGN.md) and [instructions in Lithuanian](GAMEPLAY.md).
 
 [Route map](screenshots/map.jpg) · [Inventory](screenshots/inventory.jpg) · [Locker](screenshots/locker.jpg) · [Klinikos](screenshots/press.jpg) · [Downhill](screenshots/descent.jpg)
@@ -57,7 +67,7 @@ Q | Leave by the nearest door while standing next to it. Open first if closed
 Tab or I | Open or close inventory. Arrow keys or number keys select an item. Enter uses it or takes it from the locker
 F, M | Flashlight, route map and shared waypoints
 1–4 | Enter the fictional symbol sequence
-P, O, H, L, K | Line switch, doors, heating, headlights, wipers
+P, O, H, L, K | Ignition or line switch, doors, heating, headlights, wipers
 N, J, C | Cabin light, windscreen heater, horn
 W, S, A / D, Space | Accelerate, brake, steer, emergency brake
 R + W from rest | Reverse
@@ -95,6 +105,8 @@ npm run build
 npx playwright install chromium --only-shell
 OUTAGE=1 sh tests/server-run.sh node tests/network.mjs
 DISTRICT=1 sh tests/server-run.sh node tests/browser.mjs
+IKARUS=1 DISTRICT=1 sh tests/server-run.sh node tests/browser.mjs
+IKARUS=1 DISTRICT=1 sh tests/server-run.sh node tests/network.mjs
 DISTRICT=1 OUTAGE=1 sh tests/server-run.sh node tests/network.mjs
 OUT=.tools/night sh tests/server-run.sh node tests/baltViews.mjs
 VOICE=1 sh tests/server-run.sh node tests/browser.mjs
@@ -106,7 +118,13 @@ sh tests/server-run.sh node tests/perf.mjs
 
 The test wrapper starts a private production instance with disposable saves on 1616. Override PORT for a different free port. It needs curl. Browser tests select the local Brave executable on this Arch machine or use Playwright Chromium. Set SOFTWARE=1 for the fallback. The full solo trip takes several minutes in real time. VOICE=1 uses a synthetic audio source, without a physical microphone.
 
-Open [the inspection scene](http://127.0.0.1:1615/?inspect) to orbit 1615, or jump to [the cab](http://127.0.0.1:1615/?inspect=cab) and [the aisle](http://127.0.0.1:1615/?inspect=saloon). Run `BLENDER=/path/to/blender sh assets/build.sh` to regenerate the model. The current assets were built with Blender 5.3.1. The contact shadow bake takes several minutes on the test desktop. With the local game running, `node tests/inspect.mjs reference front rear left right roof saloon cab night` captures the views. Run `sh tests/comparison.sh` with FFmpeg to assemble the local-only photo comparisons.
+Open [the inspection scene](http://127.0.0.1:1615/?inspect) to orbit 1615, or jump to [the cab](http://127.0.0.1:1615/?inspect=cab) and [the aisle](http://127.0.0.1:1615/?inspect=saloon). Run `BLENDER=/path/to/blender sh assets/build.sh` to regenerate both vehicles. Append `1615` or `ikarus` to rebuild only one. The current assets were built with Blender 5.3.1. The contact shadow bake takes several minutes on the test desktop. With the local game running, `node tests/inspect.mjs reference front rear left right roof saloon cab night` captures the views. Run `sh tests/comparison.sh` with FFmpeg to assemble the local-only Škoda photo comparisons.
+
+The Ikarus has its own [inspection scene](http://127.0.0.1:1615/?inspect&model=ikarus) with extra views of the driver’s seat, folding doors and rear quarter. To capture it from a production build, run the following command.
+
+```sh
+IKARUS=1 SHOTS=.tools/ikarus sh tests/server-run.sh node tests/inspect.mjs reference front rear left right roof saloon cab driver open aft night
+```
 
 The classic street inspection script visits nineteen fixed cameras in the running game. Pass individual names such as `zirmunai vaistine neris` to capture a subset. Run `blender -b --python-exit-code 1 -P blender_scripts/build_stop.py` to rebuild the transit shelter alone. It is also included in `blender_scripts/build_world.sh`.
 

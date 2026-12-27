@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { finish } from './finish.ts'
-import { vehicle } from './vehicle.ts'
+import { fleetView } from './vehicle.ts'
+import { modelOf } from '../shared/fleet.ts'
 import { loadWorldAssets } from './worldAssets.ts'
 import { Winter } from './winter.ts'
 import { City, glow } from './city.ts'
@@ -70,7 +71,11 @@ export async function makeScene() {
   scene.environmentIntensity = 0.42
   document.body.prepend(renderer.domElement)
   const draw = finish(renderer, scene, camera)
-  const [bus, worldAssets] = await Promise.all([vehicle(), loadWorldAssets(), readSurvey()])
+  const [bus, worldAssets] = await Promise.all([
+    fleetView(modelOf(pref.model)),
+    loadWorldAssets(),
+    readSurvey(),
+  ])
   const city = new City(scene, worldAssets),
     balt = new BaltCity(city),
     winter = new Winter(scene)
@@ -98,16 +103,18 @@ export async function makeScene() {
   // both mirrors and the wet pavement. Invalidate once per movement, before
   // any camera renders. A small dead band ignores the suspension vibration.
   const lastBus = new V(Infinity, 0, 0)
-  const busCasters: T.Object3D[] = []
-  bus.root.traverse((m) => {
-    if (m.castShadow) busCasters.push(m)
-  })
+  let lastModel = bus.active
   let simple = false
   let lastYaw = Infinity,
     lastDoor = Infinity,
     lastQuality = -1
-  const door = bus.root.getObjectByName('Door0_1')!
+  let door = bus.active.root.getObjectByName('Door0_1')!
   const updateShadows = (s: number, b: number, focus?: { x: number; z: number }) => {
+    const replacement = lastModel !== bus.active
+    if (replacement) {
+      lastModel = bus.active
+      door = bus.active.root.getObjectByName('Door0_1')!
+    }
     const pos = bus.root.position
     const moving =
       pos.distanceToSquared(lastBus) > 0.0025 ||
@@ -127,10 +134,10 @@ export async function makeScene() {
     // A static depth pass on Low keeps the skyline and tree shadows.
     // The existing tyre and underbody contact map follows the moving bus.
     const low = !!focus && pref.quality === 0
-    const swapped = simple !== low
+    const swapped = simple !== low || replacement
     if (swapped) {
       simple = low
-      for (const m of busCasters) m.castShadow = !low
+      for (const m of bus.casters) m.castShadow = !low
       city.lamps.forEach((lamp, i) => {
         lamp.visible = !low || i < 3
         lamp.castShadow = !low && i < 2
@@ -187,6 +194,7 @@ export async function makeScene() {
   let fixedCam = camParam ? viewpoint() : null
   if (camParam) window.addEventListener('hashchange', () => (fixedCam = viewpoint()))
   function menu(t: number) {
+    lights(true)
     if (fixedCam && fixedCam.length >= 6 && fixedCam.every(Number.isFinite)) {
       if (survey) {
         bus.root.visible = bus.shadow.visible = false
@@ -267,10 +275,18 @@ export async function makeScene() {
     }
     if (districtMode()) {
       const p = track(0, 0),
-        { base: y, pitch, roll } = attitude({ ...newBus(), ...p, district: true })
-      const eye = world(p, -6.64 + 0.41 * Math.sin(t * 0.095), -12.4),
-        at = world(p, 2.56, -2.73)
+        { base: y, pitch, roll } = attitude({ ...newBus(bus.active.model), ...p, district: true })
+      const passengerSide = bus.active.model === 'ikarus'
+      const eye = world(p, (passengerSide ? 6.75 : -6.64) + 0.41 * Math.sin(t * 0.095), -12.4),
+        at = passengerSide ? world(p, 2.09, -1.24) : world(p, 2.56, -2.73)
       districtLight(true)
+      if (passengerSide) {
+        // The kerbside view is backlit by the stop. Lift the shaded paint
+        // with cool snow bounce for the preview, including on Low.
+        ambient.color.setHex(0xa6b8d3)
+        ambient.groundColor.setHex(0x646781)
+        ambient.intensity = 0.94
+      }
       bus.root.position.set(p.x, y, p.z)
       bus.root.rotation.set(pitch, p.yaw, roll, 'YXZ')
       bus.shadow.position.set(p.x, y + 0.019, p.z)
@@ -279,7 +295,7 @@ export async function makeScene() {
       bus.poles.forEach((f, i) => f(new V(i ? 0.388 : -0.388, 3.54, 6.631)))
       camera.position.set(eye.x, ground(eye.x, eye.z) + 1.27, eye.z)
       camera.lookAt(at.x, y + 1.985, at.z)
-      camera.fov = Math.min(87, Math.max(36, 61 / camera.aspect))
+      camera.fov = Math.min(87, Math.max(passengerSide ? 37 : 36, 61 / camera.aspect))
       camera.updateProjectionMatrix()
       balt.update(p, t, 0.38)
       winter.update(
@@ -359,7 +375,20 @@ export function vehicleLights(root: T.Object3D) {
     glow(root, d * 0.983, 3.051, -5.64, 0.52, 0xffaa51, 0.72),
     glow(root, d * 0.833, 0.754, 5.697, 1.52, 0xff3814, 0.46),
   ])
+  const lampPositions = bulbs.map((o) => o.position.clone())
+  let diesel = false
   function lights(on: boolean, cabin = on, standby = true) {
+    if (diesel !== (root.userData.model === 'ikarus')) {
+      diesel = !diesel
+      bulbs.forEach((lamp, i) => {
+        const side = i < 4 ? -1 : 1
+        lamp.material.opacity = diesel && i % 4 === 0 ? 0.265 : lamp.userData.halo
+        if (!diesel) lamp.position.copy(lampPositions[i])
+        else if (i % 4 === 3) lamp.position.set(0.96 * side, 0.828, 5.57)
+        else if (i % 4 === 2) lamp.position.set(0.984 * side, 1.197, -5.535)
+        else lamp.position.set(0.975 * side, 0.851, i % 4 === 0 ? -5.712 : -5.586)
+      })
+    }
     head.intensity = on ? 590 : 0
     inside.intensity = cabin ? 7.5 : standby ? 1.2 : 0
     inside.color.setHex(cabin ? 0xfff1de : 0xff2b10)

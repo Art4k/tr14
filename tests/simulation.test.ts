@@ -1,3 +1,4 @@
+import { fleet } from '../shared/fleet.ts'
 import { mail, outpost, capacity } from '../shared/expedition.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -46,9 +47,15 @@ test('inertia and manual pole reset, speed restriction, lamp counterplay and def
   tick(12000)
   assert.equal(g.phase, 'lost')
 })
-for (const branch of [0, 1])
-  test('full solo trip with steering assist on branch ' + branch, () => {
+for (const [model, branch] of [
+  ['skoda', 0],
+  ['skoda', 1],
+  ['ikarus', 0],
+  ['ikarus', 1],
+] as const)
+  test(model + ' full solo trip with steering assist on branch ' + branch, () => {
     const { g, p, h, tick, a, puzzle, b } = setup()
+    b.model = model
     a()
     assert(g.picked)
     a()
@@ -61,14 +68,14 @@ for (const branch of [0, 1])
     a()
     a('exit')
     const back = () => {
-      Object.assign(p, world(b, 2.4, -4.57))
+      Object.assign(p, world(b, 2.4, fleet[model].doors[0]))
       a()
       a()
       assert.equal(b.driver, 'p')
       a('doors')
       tick(30)
     }
-    assert(b.poles.every(Boolean))
+    assert(b.poles.every((up) => up === (model === 'skoda')))
     back()
     const drive = (to: number) => {
       h.forward = 1

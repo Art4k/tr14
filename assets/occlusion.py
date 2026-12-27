@@ -8,7 +8,7 @@ import numpy as np
 from mathutils.bvhtree import BVHTree
 
 
-def bake(objects, materials):
+def bake(objects, materials, name='1615'):
     size = 2048
     atlas = np.ones((size, size), dtype=np.float32)
     verts, faces, charts = [], [], []
@@ -19,12 +19,12 @@ def bake(objects, materials):
         uv = mesh.uv_layers.new(name='Contact', do_init=False)
         # Default to a white swatch for trim, glass and moving equipment.
         uv.data.foreach_set('uv', np.full(len(mesh.loops)*2, 8/size, dtype=np.float32))
-        if obj.name.startswith(('Wear', 'Blade', 'Wiper', 'Steering')):
+        if obj.name.startswith(('Wear', 'Blade', 'Wiper', 'Steering', 'GearLever')):
             continue
         for face in mesh.polygons:
             if mesh.materials[face.material_index].name == 'Glass':
                 continue
-            if not obj.name.startswith('Door'):
+            if not obj.name.startswith(('Door', 'Fold')):
                 faces.append(tuple(start + i for i in face.vertices))
             if face.area < .004 or obj.name.startswith('Wheel'):
                 continue
@@ -90,7 +90,7 @@ def bake(objects, materials):
             pad[1:-1,1:-1]*4 + pad[2:,1:-1] + pad[:-2,1:-1] +
             pad[1:-1,2:] + pad[1:-1,:-2]) / 8
 
-    image = bpy.data.images.new('1615 contact', width=size, height=size, alpha=False)
+    image = bpy.data.images.new(name + ' contact', width=size, height=size, alpha=False)
     image.colorspace_settings.name = 'Non-Color'
     rgba = np.repeat(atlas[:,:,None], 4, axis=2)
     rgba[:,:,3] = 1

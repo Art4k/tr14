@@ -35,11 +35,16 @@ async function untilState(test, label) {
   }
 }
 async function run() {
-  const first = await join({ type: 'create', name: 'A', district: !!process.env.DISTRICT }),
+  const model = process.env.IKARUS ? 'ikarus' : 'skoda'
+  const first = await join({ type: 'create', name: 'A', model, district: !!process.env.DISTRICT }),
     code = first.code
   const team = [
     first,
-    ...(await Promise.all(['B', 'C', 'D'].map((name) => join({ type: 'join', code, name })))),
+    ...(await Promise.all(
+      ['B', 'C', 'D'].map((name) =>
+        join({ type: 'join', code, name, model: model === 'ikarus' ? 'skoda' : 'ikarus' }),
+      ),
+    )),
   ]
   assert.equal((await join({ type: 'join', code })).error, 'locked')
   assert.equal((await join({ type: 'resume', code, token: 'invalid' })).error, 'missing')
@@ -60,13 +65,15 @@ async function run() {
     () => team.every((c) => c.g.phase === 'play' && Object.keys(c.g.players).length === 4),
     'four-player shift',
   )
+  assert(team.every((c) => c.g.bus.model === model))
   assert(team.every((c) => c.g.bus.district === !!process.env.DISTRICT))
   team.forEach((c) => {
     act(c, 'power')
     c.send({ type: 'input', forward: 'NaN', right: 8, yaw: {} })
-    c.send({ type: 'state', bus: { v: 90 }, phase: 'won' })
+    c.send({ type: 'state', bus: { v: 90, model: 'unknown' }, phase: 'won' })
   })
   await delay(155)
+  assert.equal(first.g.bus.model, model)
   assert(!first.g.bus.power && first.g.phase === 'play' && first.g.bus.v === 0)
   act(first, 'interact')
   await delay(128)
@@ -110,6 +117,7 @@ async function run() {
   await delay(160)
   assert.deepEqual(re.g.players[first.id].inv, pack.slice(1))
   assert(re.g.players[first.id].online)
+  assert.equal(re.g.bus.model, model)
   console.log(
     'Capacity, private resume, validation, authority, shared kit, host succession and reconnect passed',
   )

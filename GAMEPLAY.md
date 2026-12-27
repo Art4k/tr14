@@ -1,31 +1,37 @@
 # Paskutinis reisas · Naktinis paštas
 
+## Transporto priemonės pasirinkimas
+
+Prieš pradėdami naują žaidimą ar kurdami kambarį, apačioje dešinėje pasirinkite **Ikarus 260** (617) arba **Škoda 14Tr** (1615). Kambario šeimininkas parenka transporto priemonę visai įgulai. Tęsiant žaidimą ar pradedant pamainą iš naujo pasirinkimas išlieka. Senesniuose išsaugotuose žaidimuose liks „Škoda“.
+
+„Ikarus“ važiuoja abiem maršrutais. Sėdėdami prie vairo spauskite **P**, kad užvestumėte arba išjungtumėte dyzelinį variklį. Šešios pavaros perjungiamos automatiškai. Apačioje matysite pavarą ir variklio sūkius. Norėdami važiuoti atbulomis, sustoję laikykite **R** ir **W**. Abiejų transporto priemonių greitis ribojamas iki 50 km/h. Kontaktinio tinklo reikia tik troleibusui klasikiniame maršrute.
+
 ## Baltupiai
 
 Pamaina prasideda 23:17 Jono Kazlausko stotelėje. Iki 23:41 reikia atvykti į Mykolo Romerio universiteto arba Kalvarijų stotelę. Pirmąją naktį surinkite bent tris pašto krepšius ir išgelbėkite bent vieną žmogų. Šioje išgalvotoje pamainoje 1615 važiuoja su nuleistais ūsais, naudodamas pagalbinę pavarą.
 
 Prieš paimdami dėžę spauskite **Esc → Depas** ir už sukauptus talonus įsigykite patobulinimų. Prie pradinės stotelės stovi taksofonas. Priėję spauskite **E**. Tarpinėse stotelėse palaukite atidarę duris, kol keleiviai išlips ir įlips. Kelionės kaina priklauso nuo atstumo pasirinktu maršrutu ir keleivio nuotaikos. Laimėję pamainą atrakinsite kitą naktį. Iš viso yra 12 naktų.
 
-1. Tris kartus spauskite **E**. Paimsite geltoną dėžę, įlipsite ir atsisėsite prie vairo. Įjunkite srovę **P**, šildymą **H**, žibintus **L**, valytuvus **K** ir priekinio stiklo šildymą **J**.
+1. Tris kartus spauskite **E**. Paimsite geltoną dėžę, įlipsite ir atsisėsite prie vairo. Paspauskite **P** ir įjunkite šildymą **H**, žibintus **L**, valytuvus **K** ir priekinio stiklo šildymą **J**.
 2. Žemėlapyje **M** pasirinkite bendrą kelionės tikslą. Žemėlapį vilkite pele, mastelį keiskite ratuku. Pradinis maršrutas veda į MRU. Sustoję prieš išsišakojimą Ateities gatvėje galite pasirinkti Kalvarijas.
 3. Uždarykite duris **O**, važiuokite **W**, stabdykite **S**. Pirmasis paštomatas yra prie Kalvarijų g. 206. Sustoję atidarykite duris **O**, atsistokite **E** ir išlipkite **Q**.
-4. Prie pažymėto paštomato arba geltonos kurjerio dėžės spauskite **E**. Grįžus į troleibusą krepšys priduodamas automatiškai. Peržiūrėkite kuprinę **Tab**, apsivilkite striukę ir pasiimkite arbatos.
-5. Ona laukia Baltupių stotelėje, Jonas – Didlaukio stotelėje. Išlipkite ir prie žmogaus spauskite **E**. Galutinėje stotelėje susirinkite prie troleibuso ir eikite prie slėptuvės žymos.
+4. Prie pažymėto paštomato arba geltonos kurjerio dėžės spauskite **E**. Vėl įlipus krepšys priduodamas automatiškai. Peržiūrėkite kuprinę **Tab**, apsivilkite striukę ir pasiimkite arbatos.
+5. Ona laukia Baltupių stotelėje, Jonas – Didlaukio stotelėje. Išlipkite ir prie žmogaus spauskite **E**. Galutinėje stotelėje susirinkite prie transporto priemonės ir eikite prie slėptuvės žymos.
 
 ## Klasikinis maršrutas
 
 Nustatymuose išjunkite parinktį „Baltupiai · nauji žaidimai“ arba atverkite [klasikinį maršrutą](http://127.0.0.1:1615/?classic). Išsaugotas žaidimas išlaiko savo žemėlapį.
 
-Žiemos naktį 1–4 žaidėjai išvyksta iš Antakalnio troleibusu 1615. Per 24 minutes, nuo 03:17 iki 03:41, į Saulėtekį reikia atvežti bent tris pašto krepšius ir išgelbėti bent vieną žmogų. Laikas eina ir atsidarius meniu.
+Žiemos naktį 1–4 žaidėjai išvyksta iš Antakalnio. Per 24 minutes, nuo 03:17 iki 03:41, į Saulėtekį reikia atvežti bent tris pašto krepšius ir išgelbėti bent vieną žmogų. Laikas eina ir atsidarius meniu.
 
 ## Kelionė
 
-1. Prie priekinių durų paspauskite **E** ir paimkite geltoną dėžę. Abu ūsai jau prijungti, parinktas tiesus maršrutas. Dar kartą spauskite **E** ir įlipkite.
-2. Priekyje įjunkite srovę **P**, šildymą **H**, žibintus **L**. Paspaudę **M** matysite gatves, reljefą, troleibusą ir įgulą. Pažymėkite bendrą kelionės tikslą. Iki 580 m sustoję galite rinktis vakarų lanką.
-3. Paspauskite **E**, kad sėstumėte prie vairo. Uždarykite duris **O** ir važiuokite **W**. Ties 640 ir 1280 m sulėtinkite iki mažiau nei 40 km/h.
-4. Prie skersgatvio sustokite. Atsistokite **E**, atidarykite duris **O** ir išlipkite **Q**. Ieškokite geltono voko. Prie pašto dėžutės spauskite **E**. Galite nešti vieną krepšį, jis įskaitomas įlipus į troleibusą. Gaunate laišką ir daiktą.
+1. Prie priekinių durų paspauskite **E** ir paimkite geltoną dėžę. Parinktas tiesus maršrutas. Troleibuso ūsai jau prijungti. Dar kartą spauskite **E** ir įlipkite.
+2. Sėskite prie vairo **E**, spauskite **P**, įjunkite šildymą **H**, žibintus **L**. Paspaudę **M** matysite gatves, reljefą, transporto priemonę ir įgulą. Pažymėkite bendrą kelionės tikslą. Iki 580 m sustoję galite rinktis vakarų lanką.
+3. Uždarykite duris **O** ir važiuokite **W**. Važiuodami troleibusu ties 640 ir 1280 m sulėtinkite iki mažiau nei 40 km/h.
+4. Prie skersgatvio sustokite. Atidarykite duris **O**, atsistokite **E** ir išlipkite **Q**. Ieškokite geltono voko. Prie pašto dėžutės spauskite **E**. Galite nešti vieną krepšį, jis įskaitomas vėl įlipus. Gaunate laišką ir daiktą.
 5. Sustokite ne toliau kaip 70 m nuo vaistinės arba parduotuvės. Viduje spauskite **E**, kad išgelbėtumėte žmogų.
-6. Sustabdykite 1615 paskutiniame 60 m ruože. Visi prisijungę turi būti sąmoningi ir ne toliau kaip 37 m nuo troleibuso. Vienas slėptuvėje spaudžia **E**.
+6. Sustokite paskutiniame 60 m ruože. Visi prisijungę turi būti sąmoningi ir ne toliau kaip 37 m nuo transporto priemonės. Vienas slėptuvėje spaudžia **E**.
 
 | Vieta | Atstumas | Užduotis |
 |---|---:|---|

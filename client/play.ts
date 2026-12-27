@@ -1,3 +1,4 @@
+import { fleet } from '../shared/fleet.ts'
 import * as T from 'three'
 import { ground, blockedAt } from '../shared/baltGeo.ts'
 import { haltsAt, track } from '../shared/baltRoute.ts'
@@ -15,7 +16,7 @@ import {
   branch,
   driving,
   position,
-  seats,
+  seatsFor,
   target,
   type Game,
   type Player,
@@ -51,6 +52,7 @@ export class Playing {
   side = new T.WebGLRenderTarget(128, 256)
   sideCam = new T.PerspectiveCamera(54, 0.5, 0.08, 140)
   mirrorPlane: T.Mesh
+  sidePlane: T.Mesh
   frames = 0
   constructor(public view: Scene) {
     const { scene, bus, camera } = view
@@ -85,6 +87,7 @@ export class Playing {
     camera.layers.enable(1)
     side.layers.set(1)
     this.mirrorPlane.layers.set(1)
+    this.sidePlane = side
     bus.root.add(side)
     const geo = new T.PlaneGeometry(0.16, 0.3),
       mat = new T.MeshBasicMaterial({ color: 0x151a25, map: fade(), transparent: true, opacity: 0.81 })
@@ -120,7 +123,7 @@ export class Playing {
     }
     const b = g.bus
     for (const r of g.riders) {
-      const s = seats[r.seat],
+      const s = seatsFor(b.model)[r.seat],
         pt = world(b, s.x, s.z)
       place(r.from * 7 + r.seat, true, pt.x, height(pt) + b.rise + 0.404, pt.z, b.yaw)
     }
@@ -163,7 +166,15 @@ export class Playing {
     a.group.visible = true
     return a
   }
+  mirrors() {
+    const diesel = this.view.bus.active.model === 'ikarus'
+    if (diesel) this.sidePlane.position.set(-1.532, 2.316, -5.374)
+    else this.sidePlane.position.set(-1.52, 2.244, -5.249)
+    this.sidePlane.scale.y = diesel ? 0.91 : 1
+    this.mirrorPlane.position.z = diesel ? -5.138 : -5.147
+  }
   reset() {
+    this.mirrors()
     for (const a of this.actors.values()) a.group.visible = false
     this.trails.forEach((o) => (o.visible = false))
     const { bus, lights, city } = this.view
@@ -208,6 +219,7 @@ export class Playing {
       this.lastDistance = p.walk
     }
     this.lastT = t
+    this.mirrors()
     bus.lod(dist(loc, b))
     // Enable throttled wet-puddle planar reflections during live gameplay (disabled only on Low quality).
     districtLight(b.district)
@@ -233,7 +245,7 @@ export class Playing {
     )
     lights(b.lights, b.cabin)
     bus.screen(b.snow, b.frost, b.cabin, true)
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < bus.poles.length; i++) {
       const tip = new V(i ? 0.388 : -0.388, 3.54, 6.631)
       if (!b.district && b.poles[i]) {
         const c = contact(b, i)
@@ -241,7 +253,10 @@ export class Playing {
       }
       bus.poles[i](tip)
     }
-    if (this.flashes === 3 && !b.poles.every(Boolean)) {
+    // The cab camera and control raycasts need this frame's pose before rendering.
+    // On a diesel there is no collector worldToLocal call to refresh the root.
+    bus.root.updateMatrixWorld()
+    if (bus.poles.length && this.flashes === 3 && !b.poles.every(Boolean)) {
       this.arc.position.set(b.x, base + 5.52, b.z + 6.1)
       this.arc.intensity = 153
     }
@@ -250,11 +265,13 @@ export class Playing {
     const kit = kitAt(g),
       phone = phoneAt(g),
       angle = b.district ? track(0, 0).yaw : 0
+    this.kit.identify(b.model)
     this.kit.visible = !g.picked
     this.kit.position.set(kit.x, height(kit) + 0.04, kit.z)
     this.kit.rotation.y = angle - 0.21
     for (const { i, prop } of this.cases) {
       const o = outpost(i, route, b.district)
+      prop.identify(b.model)
       prop.visible = b.district && !g.post[i] && !loaded(g, i) && dist(o, loc) < 95
       if (prop.visible) prop.position.set(o.x, height(o) + lift(o), o.z)
     }
@@ -402,7 +419,7 @@ export class Playing {
         )
           label(point, 2.4, tr('Mail', 'Paštas') + ' ' + Math.round(dist(point, loc)) + ' m')
       }
-      if (!p.inside && p.satchel < 0 && dist(loc, b) > 10) label(b, 3.68, '1615', true)
+      if (!p.inside && p.satchel < 0 && dist(loc, b) > 10) label(b, 3.68, fleet[b.model].number, true)
     }
     by('markers').innerHTML = labels.join('')
     if (!p.inside && p.walk - this.lastDistance > 0.625) {
@@ -442,7 +459,11 @@ export class Playing {
       // Stagger the two mirrors so a driving frame adds at most one view.
       const tick = this.frames++ % (pref.quality > 1 ? 6 : 12)
       if (tick === 0) {
-        this.sideCam.position.copy(bus.root.localToWorld(new V(-1.56, 2.24, -5.21)))
+        this.sideCam.position.copy(
+          bus.root.localToWorld(
+            b.model === 'ikarus' ? new V(-1.56, 2.31, -5.33) : new V(-1.56, 2.24, -5.21),
+          ),
+        )
         this.sideCam.lookAt(bus.root.localToWorld(new V(-2.39, 1.51, 2.91)))
         renderer.setRenderTarget(this.side)
         renderer.render(scene, this.sideCam)

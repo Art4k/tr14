@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-27 · Ikarus 260 in Vilnius colours
+
+The Ikarus 260 joins the Škoda 14Tr as a second drivable vehicle. The host chooses before creating a room. Both vehicles work in Baltupiai and Classic. The server keeps the selection through restart, reconnect and solo saves. A save from before vehicle selection still loads with the Škoda. The [reference study](IKARUS_REFERENCE.md) records the seven supplied views, additional fleet photos, dimensions and uncertainties.
+
+Blender 5.3.1 produced the [body](screenshots/ikarus/reference.jpg), [folding entrances](screenshots/ikarus/open.jpg), [saloon](screenshots/ikarus/saloon.jpg) and [driver’s station](screenshots/ikarus/driver.jpg). The final contact bake split the work across four local Blender processes using the same 24 rays per texel and 2048 × 2048 atlas as the single-process generator. The browser animates the linked door pairs, steering, wheels, wiper linkages, instruments, switches and floor lever. A six-cylinder sound follows the simulated revs. The Ikarus has no collectors or wire dependency.
+
+The daylight comparison exposed interior panels obscuring 16 of 28 sample points on the wheel hubs. Cutting back the floor and wheel boxes cleared all 28. The packed-model tests also check the door, wiper, wheel, steering and lever pivots, panel dimensions and both UV sets. Recaptured twelve Ikarus views and nine Škoda views, including night lighting, and assembled local comparisons. All six Škoda reference hashes matched. The shipped Škoda binary is unchanged.
+
+Two independent browser clients selected routes, boarded, drove, reconnected and restarted in Baltupiai with each vehicle. The Classic regression covered delivery, driver handover and the Škoda collectors. A separate four-client Ikarus run checked the host’s selection against conflicting join requests, host succession, reconnect and transfer of supplies after 45 seconds offline. A solo save survived a full server restart. Removing the vehicle field from a disposable save verified the legacy fallback.
+
+A solo drive revealed that the camera could fall behind the moving bus and clip into the seat. The renderer now updates the vehicle transform before placing the camera and testing dashboard controls. The [driver’s view](screenshots/ikarus/onboard.jpg) stayed clear at 19 and 28 km/h. The same run exercised [vehicle selection](screenshots/ikarus/menu.jpg), lights, wipers, [chase view](screenshots/ikarus/driving.jpg), braking to a stop and reverse. The production build and all 58 tests passed, including simulated trips for both vehicles on both branches of each map.
+
 ## 2026-12-22 · Winter terrain and career checks in Baltupiai
 
 The Baltupiai revision `2c8bf5e` builds directly on Robertas’s career revision `2ac314b`. Baltupiai remains the default. The street survey, elevation data, save format and Classic route are unchanged. The new departure test exercises a workshop purchase, the kit pickup and the payphone. Both district trip tests now check the fare line on the pay slip and the next career night after evacuation.

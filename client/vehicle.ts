@@ -1,3 +1,5 @@
+import { ikarusInstruments, ikarusMarkings } from './ikarus.ts'
+import type { Model } from '../shared/fleet.ts'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -30,8 +32,29 @@ const vvt = canvas(420, 122, (g) => {
     g.fillText('VVT'[i], i * 70, 103)
   })
 })
-export async function vehicle() {
-  const root = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/1615.glb')).scene
+function makeShadow() {
+  const shadow = new T.Mesh(
+    new T.PlaneGeometry(5.5, 15),
+    new T.MeshBasicMaterial({
+      map: footprint(),
+      transparent: true,
+      depthWrite: false,
+      opacity: 1,
+    }),
+  )
+  shadow.rotation.x = -pi / 2
+  shadow.position.y = 0.019
+  shadow.renderOrder = -2
+  return shadow
+}
+export async function vehicle(model: Model = 'skoda', shadow = makeShadow()) {
+  const diesel = model === 'ikarus'
+  const root = (
+    await new GLTFLoader()
+      .setMeshoptDecoder(MeshoptDecoder)
+      .loadAsync(diesel ? '/ikarus.glb' : '/1615.glb')
+  ).scene
+  root.userData.model = model
   const get = (name: string) => root.getObjectByName(name)!
   const mats: Record<string, T.MeshStandardMaterial> = {}
   root.traverse((o) => {
@@ -41,7 +64,7 @@ export async function vehicle() {
     o.castShadow = m.name != 'Glass'
     o.receiveShadow = true
   })
-  const { night, lens } = surfaces(mats)
+  const { night, lens } = surfaces(mats, diesel)
   // The editable parts stay separate in Blender. Batch rigid GLB primitives once per identical material.
   for (const names of [
     ['Fascia', 'Roof', 'Windows', 'Chassis', 'Shell', 'Mirrors'],
@@ -69,48 +92,40 @@ export async function vehicle() {
     }
   }
   const distant = ['Saloon', 'Seats', 'Wear', 'Cab', 'Steering'].map(get)
+  if (diesel) distant.push(get('GearLever'))
   get('Fascia').traverse((o) => {
     if (o instanceof T.Mesh && !o.material.transparent) o.renderOrder = -1
   })
   function lod(meters: number) {
     for (const obj of distant) obj.visible = meters < 43
   }
-  for (const s of [-1, 1]) {
-    plane(root, plate, 0, 0.818, s * 5.623, 0.502, 0.135, s === 1 ? 0 : pi)
-    plane(root, vvt, 0, 3.08, s * 5.597, 0.514, 0.146, s === 1 ? 0 : pi)
-    plane(
-      root,
-      sign('1615', 'transparent', '#191616', 2.24),
-      s * 1.255,
-      1.633,
-      -2.51,
-      0.251,
-      0.105,
-      (s * pi) / 2,
-    )
+  if (!diesel) {
+    for (const s of [-1, 1]) {
+      plane(root, plate, 0, 0.818, s * 5.623, 0.502, 0.135, s === 1 ? 0 : pi)
+      plane(root, vvt, 0, 3.08, s * 5.597, 0.514, 0.146, s === 1 ? 0 : pi)
+      plane(
+        root,
+        sign('1615', 'transparent', '#191616', 2.24),
+        s * 1.255,
+        1.633,
+        -2.51,
+        0.251,
+        0.105,
+        (s * pi) / 2,
+      )
+    }
+    plane(root, sign('1615', 'transparent', '#191616', 2.2), -0.797, 1.196, -5.585, 0.269, 0.126, pi)
+    plane(root, sign('1615', '#dfc8a9', '#191616', 2.2), -0.802, 1.438, 5.563, 0.303, 0.14)
+    plane(root, sign('2', '#f1e7d4', '#a52219', 0.87), 0.873, 1.692, -5.491, 0.205, 0.251, pi, 0.17)
+    plane(root, sign('GESINTUVAS', '#952620', '#fff'), -0.928, 1.646, -3.882, 0.354, 0.082)
+    plane(root, sign('ATSARGINIS IŠĖJIMAS', '#295041', '#fff', 8), 0, 1.548, 5.432, 0.85, 0.083, pi)
+    plane(root, sign('1615    VILNIUS', '#2a2826', '#fff'), -0.503, 2.85, -3.88, 0.611, 0.098)
   }
-  plane(root, sign('1615', 'transparent', '#191616', 2.2), -0.797, 1.196, -5.585, 0.269, 0.126, pi)
-  plane(root, sign('1615', '#dfc8a9', '#191616', 2.2), -0.802, 1.438, 5.563, 0.303, 0.14)
-  plane(root, sign('2', '#f1e7d4', '#a52219', 0.87), 0.873, 1.692, -5.491, 0.205, 0.251, pi, 0.17)
-  plane(root, sign('GESINTUVAS', '#952620', '#fff'), -0.928, 1.646, -3.882, 0.354, 0.082)
-  plane(root, sign('ATSARGINIS IŠĖJIMAS', '#295041', '#fff', 8), 0, 1.548, 5.432, 0.85, 0.083, pi)
-  plane(root, sign('1615    VILNIUS', '#2a2826', '#fff'), -0.503, 2.85, -3.88, 0.611, 0.098)
-  const dash = instruments(root)
-  const lenses = [-1, 1].map((s) => plane(root, lens, s * 0.712, 0.803, -5.66, 0.214, 0.137, pi))
-  const shadow = new T.Mesh(
-    new T.PlaneGeometry(5.5, 15),
-    new T.MeshBasicMaterial({
-      map: footprint(),
-      transparent: true,
-      depthWrite: false,
-      opacity: 1,
-    }),
-  )
-  shadow.rotation.x = -pi / 2
-  shadow.position.y = 0.019
-  shadow.renderOrder = -2
-  root.add(shadow)
-  const poles = [-1, 1].map((s) => {
+  const dash = diesel ? ikarusInstruments(root) : instruments(root)
+  const lenses = diesel
+    ? ikarusMarkings(root, lens)
+    : [-1, 1].map((s) => plane(root, lens, s * 0.712, 0.803, -5.66, 0.214, 0.137, pi))
+  const poles = (diesel ? [] : [-1, 1]).map((s) => {
     const shaft = new T.Group()
     root.add(shaft)
     const coils = new T.CatmullRomCurve3(
@@ -170,7 +185,7 @@ export async function vehicle() {
     }
   })
   const steering = get('Steering'),
-    axis = new V(0, 0.7725, 0.635).normalize()
+    axis = (diesel ? new V(0, 0.826, 0.564) : new V(0, 0.7725, 0.635)).normalize()
   function pose(
     doors: number,
     sweep: number,
@@ -181,19 +196,40 @@ export async function vehicle() {
     battery: number,
   ) {
     for (const s of [-1, 1]) {
-      for (let j = 0; j < 3; j++) get('Door' + j + '_' + s).rotation.y = s * doors * 1.49
+      for (let j = 0; j < 3; j++) {
+        const hinge = get('Door' + j + '_' + s)
+        hinge.rotation.y = s * doors * (diesel ? 1.43 : 1.49)
+        if (diesel) {
+          // A folding pair has equal and opposite angles. The second
+          // hinge follows the first leaf, leaving the free end in its guide.
+          const inner = get('Fold' + j + '_' + s)
+          inner.rotation.y = -hinge.rotation.y
+          inner.position.copy(hinge.position)
+          inner.position.x -= 0.322 * s * Math.sin(hinge.rotation.y)
+          inner.position.z -= 0.322 * s * Math.cos(hinge.rotation.y)
+        }
+      }
       const w = get('Wiper' + s)
       w.rotation.order = 'ZXY'
-      w.rotation.z = sweep * 1.323
+      w.rotation.z = sweep * (diesel ? -s * 1.214 : 1.323)
       // Keep the second arm of each pantograph wiper parallel to its glass.
       const blade = get('Blade' + s)
-      const y = 0.405 * Math.sin(w.rotation.z) + 0.488 * Math.cos(w.rotation.z)
-      blade.position.set(
-        s * 0.528 + 0.405 * Math.cos(w.rotation.z) - 0.488 * Math.sin(w.rotation.z),
-        1.467 + y,
-        -5.603 + (y - 0.488) * 0.061,
-      )
-      w.position.z = -5.627 + (y - 0.488) * 0.061
+      if (diesel) {
+        const c = Math.cos(w.rotation.z),
+          sn = Math.sin(w.rotation.z)
+        const x = s * (0.672 - 0.388 * c) - 0.586 * sn,
+          y = 1.493 + 0.586 * c - 0.388 * s * sn
+        blade.position.set(x, y, -5.474 + (y - 2.079) * 0.067 + 0.026 * x * x)
+        w.position.z = -5.497 + (y - 2.079) * 0.04
+      } else {
+        const y = 0.405 * Math.sin(w.rotation.z) + 0.488 * Math.cos(w.rotation.z)
+        blade.position.set(
+          s * 0.528 + 0.405 * Math.cos(w.rotation.z) - 0.488 * Math.sin(w.rotation.z),
+          1.467 + y,
+          -5.603 + (y - 0.488) * 0.061,
+        )
+        w.position.z = -5.627 + (y - 0.488) * 0.061
+      }
       for (let j = 0; j < 2; j++) {
         const wheel = get('Wheel' + j + '_' + s)
         wheel.rotation.order = 'YXZ'
@@ -214,12 +250,84 @@ export async function vehicle() {
   return {
     root,
     pose,
-    screen: windscreen(root),
+    screen: windscreen(root, diesel),
+    model,
     poles,
     controls: dash.controls,
     mats,
     lod,
     night,
     shadow,
+  }
+}
+
+// Keep one transform, light rig and mirror pair for the room. Only download a
+// second vehicle if selected locally or assigned by a joined or resumed room.
+export async function fleetView(initial: Model) {
+  type Vehicle = Awaited<ReturnType<typeof vehicle>>
+  let current = await vehicle(initial)
+  const root = new T.Group()
+  const shadow = current.shadow
+  const loaded = new Map<Model, Vehicle>([[initial, current]])
+  let loading = false
+  const casters: T.Object3D[] = []
+  function install(v: Vehicle) {
+    current.root.removeFromParent()
+    current = v
+    root.add(v.root)
+    root.userData.model = v.model
+    document.body.dataset.vehicle = v.model
+    v.root.traverse((m) => {
+      if (m.castShadow && !casters.includes(m)) casters.push(m)
+    })
+    v.pose(0, 0, 0, 0, 0, { power: true, lights: true, cabin: true }, 100)
+    v.lod(0)
+    v.screen(0, 0, true, false)
+  }
+  install(current)
+  function select(model: Model) {
+    if (current.model === model) return
+    const existing = loaded.get(model)
+    if (existing) {
+      install(existing)
+      return
+    }
+    if (loading) return
+    loading = true
+    vehicle(model, shadow)
+      .then((v) => {
+        loaded.set(model, v)
+        loading = false
+      })
+      .catch((err) => {
+        console.error(err)
+        setTimeout(() => {
+          loading = false
+        }, 4000)
+      })
+  }
+  return {
+    root,
+    shadow,
+    select,
+    casters,
+    get active() {
+      return current
+    },
+    get poles() {
+      return current.poles
+    },
+    get controls() {
+      return current.controls
+    },
+    get lod() {
+      return current.lod
+    },
+    get pose() {
+      return current.pose
+    },
+    get screen() {
+      return current.screen
+    },
   }
 }

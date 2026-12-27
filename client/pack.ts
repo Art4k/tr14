@@ -1,3 +1,4 @@
+import { fleet } from '../shared/fleet.ts'
 import { canStore, type Game, type Player, type Item } from '../shared/game.ts'
 import { mail, capacity, lockerCapacity, stocked, recipient } from '../shared/expedition.ts'
 import { esc, term, tr } from './text.ts'
@@ -93,7 +94,7 @@ export function pack(g: Game, p: Player, locker: boolean, selected: number) {
       '</div><h3>' +
       term(item) +
       '</h3><p>' +
-      hint(item) +
+      hint(item).replace('1615', fleet[g.bus.model].number) +
       '</p><div class="kit-actions">' +
       (locker
         ? command('take:' + i, tr('Take', 'Imti'), p.inv.length >= capacity)
@@ -121,7 +122,9 @@ export function pack(g: Game, p: Player, locker: boolean, selected: number) {
     Math.max(0, Math.min(100, value)) +
     '%"></i></div>'
   return (
-    '<header class="exp-title"><b>02</b><div><small>1615 &nbsp; / &nbsp; ' +
+    '<header class="exp-title"><b>02</b><div><small>' +
+    fleet[g.bus.model].number +
+    ' &nbsp; / &nbsp; ' +
     tr('Night mail', 'Naktinis paštas') +
     '</small><h2>' +
     (locker ? term('store') : tr('Inventory', 'Kuprinė')) +

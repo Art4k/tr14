@@ -1,3 +1,4 @@
+import { fleet } from './fleet.ts'
 import { line, sites, site, dist, world, type Point } from './route.ts'
 import { district, type Survey } from './baltGeo.ts'
 import { chainage, haltsAt } from './baltRoute.ts'
@@ -209,7 +210,7 @@ export function supply(g: Game, p: Player, a: string, n: number) {
   } else if (a === 'sort') p.inv.sort()
 }
 
-export const frontDoor = (g: Game): Point => world(g.bus, 2.1, -4.57)
+export const frontDoor = (g: Game): Point => world(g.bus, 2.1, fleet[g.bus.model].doors[0])
 
 // A command must still refer to the grid that the client clicked. A stale
 // row index alone could transfer the next person's item from a shared locker.

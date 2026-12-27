@@ -8,6 +8,12 @@ The creator selects a mode when requesting a room. The server persists `bus.dist
 
 `client/baltCity.ts` streams the local scene, selects light sources and releases per-cell buffers. Roads, vegetation and building meshes use the same metre grid. `client/baltMap.ts` draws a pan-and-zoom plan from the survey with live crew markers. The classic renderer remains available to old saves and via `?classic`. The sections below describe the common architecture and the original line.
 
+## Vehicle selection
+
+The home screen stores a preference for new games. The server validates the creator’s selection with `modelOf` in `shared/fleet.ts`. It owns `bus.model` across joining, saving, resuming and restarting. Missing or unknown selections use the Škoda. Geometry and drivetrain choices follow that field. Only a Škoda on Classic depends on the overhead supply.
+
+The browser loads the selected GLB first. `fleetView` reuses one placement group, lights, footprint and mirrors when the active model changes. It requests the other GLB on demand and keeps it for subsequent switches. The inspector loads one model directly. Engine sound and dashboard animation use the same speed-to-gear calculation as the server.
+
 ## Simulation boundary
 
 The only writable simulation runs in server/main.ts. A monotonic accumulator advances shared/game.ts at 30 Hz, with a cap on catch-up time. During play each room sends up to 30 full JSON snapshots per second, rounded to four decimals and compressed with permessage-deflate. A congested socket skips snapshots. Fixed-step input values are clamped, expire after 500 ms and are separate from discrete actions. The bus uses the newest accepted sequence. Missing input for half a second engages the brake. Boarding, sitting and changing drivers discard remaining commands from the previous movement mode. Walking commands are numbered and queued in server/inbox.ts, simulated once each, limited by a credit that bounds long-run speed, and acknowledged in every snapshot. Discrete interaction targets come from the authoritative position and game phase. Clients cannot submit positions, item lists, velocities or mission updates. The room code is a private invitation, and a separate random resume token proves possession of a slot. Hostship transfers on disconnect. Solo data is written by atomic rename on a ten-second cadence and on disconnect. Empty online rooms age out after an hour.

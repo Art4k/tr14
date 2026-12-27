@@ -153,97 +153,99 @@ function trace(start: Point, to: Point, vehicle: ReturnType<typeof track>) {
   }
   throw Error('unreachable ' + JSON.stringify(to))
 }
-for (const branch of [0, 1])
-  test('district shift with real inputs, stops, return trips and ending ' + branch, (t) => {
-    // Keep the squall timings deterministic without suppressing the director.
-    let seed = 615 + branch
-    t.mock.method(
-      Math,
-      'random',
-      () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296,
-    )
-    const g = fresh(),
-      b = g.bus,
-      p = newPlayer('x', 'Dalia', 0)
-    districtSpawn(g)
-    districtSpawn(g, p)
-    g.players.x = p
-    g.phase = 'play'
-    prepare(g)
-    const use = (what: string) => {
-      assert.equal(context(g, p), what, 'expected ' + what + ' at ' + b.s + ' got ' + context(g, p))
-      action(g, p, 'interact')
-    }
-    use('kit')
-    use('enter')
-    use('drive')
-    action(g, p, 'map', branch)
-    for (const key of ['power', 'heat', 'glass', 'wipers']) action(g, p, key)
-    assert.equal(b.branch, branch)
-    const drive = (goal: number) => {
-      action(g, p, 'doors')
-      for (let j = 0; j < 18000; j++) {
-        const delta = goal - b.s
-        const brake = delta < 0.4 + (b.v * b.v) / 6.5
-        step(g, { x: { ...idle(), brake, forward: brake ? 0 : 1 } }, 1 / 30)
-        if (Math.abs(b.v) < 0.03 && delta < 0.5) break
-        if (g.phase !== 'play' || b.body < 100 || j === 17999)
-          assert.fail('stalled ' + [b.s, goal, b.body, b.v, g.reason])
+for (const model of ['skoda', 'ikarus'] as const)
+  for (const branch of [0, 1])
+    test(model + ' district shift with real inputs, stops, return trips and ending ' + branch, (t) => {
+      // Keep the squall timings deterministic without suppressing the director.
+      let seed = 615 + branch
+      t.mock.method(
+        Math,
+        'random',
+        () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296,
+      )
+      const g = fresh(),
+        b = g.bus,
+        p = newPlayer('x', 'Dalia', 0)
+      b.model = model
+      districtSpawn(g)
+      districtSpawn(g, p)
+      g.players.x = p
+      g.phase = 'play'
+      prepare(g)
+      const use = (what: string) => {
+        assert.equal(context(g, p), what, 'expected ' + what + ' at ' + b.s + ' got ' + context(g, p))
+        action(g, p, 'interact')
       }
-      assert(Number.isFinite(attitude(b).pitch))
-      action(g, p, 'doors')
-      for (let j = 0; j < 90; j++) step(g, { x: idle() }, 1 / 30)
-    }
-    const go = (pt: Point) => {
-      for (let j = 0; j < 18 && dist(p, pt) > 0.06; j++) {
-        const dx = pt.x - p.x,
-          dz = pt.z - p.z
-        if (p.temp < 33.7 && p.inv.includes('tea')) action(g, p, 'use', p.inv.indexOf('tea'))
-        if (p.energy < 31 && p.inv.includes('food')) action(g, p, 'use', p.inv.indexOf('food'))
-        step(
-          g,
-          {
-            x: {
-              ...idle(),
-              yaw: 0,
-              right: Math.sign(dx) * Math.min(1, Math.abs(dx) * 9.64),
-              forward: -Math.sign(dz) * Math.min(1, Math.abs(dz) * 9.64),
-            },
-          },
-          1 / 30,
-        )
-      }
-      assert(dist(p, pt) < 0.08, 'walk to ' + [pt.x, pt.z])
-    }
-    for (const id of [6, 7, 1, 2, 3, 8, 9, 10, 11, 4, 5]) {
-      const target = coord(id, branch, true)
-      drive(b.s + metresTo(g, id))
-      use('stand')
-      action(g, p, 'exit')
-      assert(!p.inside)
-      const path = trace(p, target, b)
-      for (const pt of path) go(pt)
-      if (id === 5) {
-        use('evacuate')
-        assert.equal(g.phase, 'won')
-        assert(g.carried > 0)
-        settle(g.career, g)
-        assert.equal(g.career.night, 2)
-        assert.equal(Object.fromEntries(g.career.last).fares, g.fares)
-        break
-      }
-      if (id >= sites.length) use('collect')
-      else if (id === 2 || id === 3) use('rescue')
-      else {
-        use('grid')
-        for (const digit of p.pattern) action(g, p, 'digit', digit)
-        assert(g.relays[id === 1 ? 0 : 1])
-      }
-      for (const pt of path.reverse()) go(pt)
-      if (context(g, p) === 'search') go(world(b, 1.58, -3.04))
+      use('kit')
       use('enter')
       use('drive')
-      if (!p.coat && p.inv.includes('coat')) action(g, p, 'use', p.inv.indexOf('coat'))
-      if (id >= sites.length) assert(g.post[id - sites.length])
-    }
-  })
+      action(g, p, 'map', branch)
+      for (const key of ['power', 'heat', 'glass', 'wipers']) action(g, p, key)
+      assert.equal(b.branch, branch)
+      const drive = (goal: number) => {
+        action(g, p, 'doors')
+        for (let j = 0; j < 18000; j++) {
+          const delta = goal - b.s
+          const brake = delta < 0.4 + (b.v * b.v) / 6.5
+          step(g, { x: { ...idle(), brake, forward: brake ? 0 : 1 } }, 1 / 30)
+          if (Math.abs(b.v) < 0.03 && delta < 0.5) break
+          if (g.phase !== 'play' || b.body < 100 || j === 17999)
+            assert.fail('stalled ' + [b.s, goal, b.body, b.v, g.reason])
+        }
+        assert(Number.isFinite(attitude(b).pitch))
+        action(g, p, 'doors')
+        for (let j = 0; j < 90; j++) step(g, { x: idle() }, 1 / 30)
+      }
+      const go = (pt: Point) => {
+        for (let j = 0; j < 18 && dist(p, pt) > 0.06; j++) {
+          const dx = pt.x - p.x,
+            dz = pt.z - p.z
+          if (p.temp < 33.7 && p.inv.includes('tea')) action(g, p, 'use', p.inv.indexOf('tea'))
+          if (p.energy < 31 && p.inv.includes('food')) action(g, p, 'use', p.inv.indexOf('food'))
+          step(
+            g,
+            {
+              x: {
+                ...idle(),
+                yaw: 0,
+                right: Math.sign(dx) * Math.min(1, Math.abs(dx) * 9.64),
+                forward: -Math.sign(dz) * Math.min(1, Math.abs(dz) * 9.64),
+              },
+            },
+            1 / 30,
+          )
+        }
+        assert(dist(p, pt) < 0.08, 'walk to ' + [pt.x, pt.z])
+      }
+      for (const id of [6, 7, 1, 2, 3, 8, 9, 10, 11, 4, 5]) {
+        const target = coord(id, branch, true)
+        drive(b.s + metresTo(g, id))
+        use('stand')
+        action(g, p, 'exit')
+        assert(!p.inside)
+        const path = trace(p, target, b)
+        for (const pt of path) go(pt)
+        if (id === 5) {
+          use('evacuate')
+          assert.equal(g.phase, 'won')
+          assert(g.carried > 0)
+          settle(g.career, g)
+          assert.equal(g.career.night, 2)
+          assert.equal(Object.fromEntries(g.career.last).fares, g.fares)
+          break
+        }
+        if (id >= sites.length) use('collect')
+        else if (id === 2 || id === 3) use('rescue')
+        else {
+          use('grid')
+          for (const digit of p.pattern) action(g, p, 'digit', digit)
+          assert(g.relays[id === 1 ? 0 : 1])
+        }
+        for (const pt of path.reverse()) go(pt)
+        if (context(g, p) === 'search') go(world(b, 1.58, -3.04))
+        use('enter')
+        use('drive')
+        if (!p.coat && p.inv.includes('coat')) action(g, p, 'use', p.inv.indexOf('coat'))
+        if (id >= sites.length) assert(g.post[id - sites.length])
+      }
+    })

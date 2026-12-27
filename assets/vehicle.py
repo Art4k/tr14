@@ -1,98 +1,22 @@
 """Run blender -b -t 2 -P assets/vehicle.py from the project root.
 Author space uses metres, X right, Y up, Z aft. Each part owns its pivot.
 """
-import bpy,bmesh,os,math,random,sys
+import bpy,os,math,random,sys
 from mathutils import Vector as V
 from math import sin,cos,pi
 bpy.ops.wm.read_factory_settings(use_empty=True)
 random.seed(1615)
 S=(-1,1)
-mats={}
-def color(name,h,rough=.6,metal=0):
-    m=mats[name]=bpy.data.materials.new(name)
-    if bpy.app.version < (5,0,0):m.use_nodes=True
-    p=m.node_tree.nodes.get('Principled BSDF').inputs
-    c=[(int(h[i:i+2],16)/255)**2.2 for i in [0,2,4]]+[1]
-    m.diffuse_color=c
-    p['Base Color'].default_value=c
-    p['Metallic'].default_value=metal
-    p['Roughness'].default_value=rough
-    if name=='Glass':
-        p['Alpha'].default_value=.31
-        m.surface_render_method='BLENDED'
+sys.path.insert(0, os.path.dirname(__file__))
+sys.dont_write_bytecode=True
+from coachwork import (color, mats, part, finish, geom, bridge, solid, poly, box, circle,
+                       rect, ring, rod, path, pipe, disc, trim, arch, wheels)
 for spec in [('Ivory','dec5a7'),('Skirt','a32a1e'),('Scarlet','c74336'),('Rubber','221e1d'),('Black','101217'),('Steel','928e85',.39,.6),('Bright','d9d4c7',.25,.62),('Glass','35444a',.19,.12),('Rust','743b25'),('Salt','c7ad94'),('Amber','ce570e',.31),('Lens','d8d1b6',.18,.32),('Vinyl','69222a',.44),('Floor','38393d'),('Rail','df7024'),('Tube','fff7df'),('Stop','962023'),('Dash','303033'),('Green','268968'),('Pole','e8bb67'),('Rim','897969',.53,.39),('Mirror','8da2aa',.18,.76)]:
     color(*spec)
 color('Console','222329',.29,.21)
 color('Leather','19191c',.48)
 color('Liner','e6e1d6',.45)
 color('Tire','211f1e',.76)
-def xyz(v):return (v[0],-v[2],v[1])
-def part(name,p=(0,0,0),bevel=.004):
-    global verts,faces,indices,origin,label,edge
-    if 'verts' in globals() and verts:finish()
-    origin=V(p);label=name;edge=bevel;verts=[];faces=[];indices=[]
-def finish():
-    mesh=bpy.data.meshes.new(label)
-    mesh.from_pydata(verts,[],faces)
-    used=list(dict.fromkeys(indices))
-    for k in used:mesh.materials.append(mats[k])
-    for f,k in zip(mesh.polygons,indices):f.material_index=used.index(k)
-    bm=bmesh.new();bm.from_mesh(mesh)
-    bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
-    bm.to_mesh(mesh);bm.free()
-    uv=mesh.uv_layers.new()
-    for f in mesh.polygons:
-        n=max(range(3),key=lambda i:abs(f.normal[i]))
-        for i in f.loop_indices:
-            p=mesh.vertices[mesh.loops[i].vertex_index].co
-            uv.data[i].uv=(p[1 if n==0 else 0]/2,p[1 if n==2 else 2]/2)
-    obj=bpy.data.objects.new(label,mesh)
-    obj.location=xyz(origin)
-    bpy.context.collection.objects.link(obj)
-    if edge:
-        b=obj.modifiers.new('Rolled edge','BEVEL')
-        b.width=edge;b.segments=1 if label in ('Cab','Roof','Fascia') else 2
-        b.use_clamp_overlap=False;b.harden_normals=True
-def geom(k,vs,fs):
-    i=len(verts);verts.extend(xyz(V(p)-origin) for p in vs)
-    for f in fs:faces.append(tuple(i+j for j in f));indices.append(k)
-def bridge(n,a,b):return [(a+j,a+(j+1)%n,b+(j+1)%n,b+j) for j in range(n)]
-def solid(k,a,b):
-    n=len(a)
-    geom(k,a+b,[tuple(range(n)),tuple(range(n,n*2))]+bridge(n,0,n))
-def poly(k,pts,z,d,side=False):
-    def layer(t):return [(t,y,x) if side else (x,y,t) for x,y in pts]
-    solid(k,layer(z-d/2),layer(z+d/2))
-def box(k,x,y,z,w,h,d):poly(k,[(x+i*w/2,y+j*h/2) for i,j in [(-1,-1),(1,-1),(1,1),(-1,1)]],z,d)
-def circle(x,y,w,h,r,n=5):
-    return [(x+sx*(w/2-r)+r*cos((j+t/n)*pi/2),y+sy*(h/2-r)+r*sin((j+t/n)*pi/2)) for j,(sx,sy) in enumerate([(1,1),(-1,1),(-1,-1),(1,-1)]) for t in range(n+1)]
-def rect(k,x,y,z,w,h,d,r,side=False):poly(k,circle(x,y,w,h,r),z,d,side)
-def ring(k,x,y,z,w,h,d,r,t,side=False,rake=0):
-    def loop(i,j):
-        return [(a,b,z+j*d/2+rake*(b-y)) if not side else (z+j*d/2,b,a) for a,b in circle(x,y,w-2*i,h-2*i,max(.002,r-i))]
-    n=len(loop(0,0))
-    geom(k,loop(0,-1)+loop(0,1)+loop(t,1)+loop(t,-1),sum([bridge(n,i*n,(i+1)%4*n) for i in range(4)],[]))
-def rod(k,a,b,r,n=9,r2=None):
-    a=V(a);b=V(b);v=(b-a).normalized();u=v.orthogonal().normalized();w=u.cross(v)
-    def loop(p,r):return [p+r*(cos(i*2*pi/n)*u+sin(i*2*pi/n)*w) for i in range(n)]
-    solid(k,loop(a,r),loop(b,r2 or r))
-def path(k,pts,r,n=8):
-    for a,b in zip(pts,pts[1:]):rod(k,a,b,r,n)
-def pipe(k,pts,r,n=8):
-    # Continuous tubing around closed planar curves, with no end caps at bends.
-    points=list(map(V,pts))
-    axis=(points[1]-points[0]).cross(points[len(points)//2]-points[0]).normalized()
-    loops=[]
-    fs=[]
-    for i,p in enumerate(points):
-        tangent=(points[(i+1)%len(points)]-points[i-1]).normalized()
-        side=tangent.cross(axis)
-        loops.extend(p+r*(axis*cos(j*2*pi/n)+side*sin(j*2*pi/n)) for j in range(n))
-        fs.extend(bridge(n,i*n,((i+1)%len(points))*n))
-    geom(k,loops,fs)
-def disc(k,x,y,z,r,d,n=16):rod(k,(x,y,z-d/2),(x,y,z+d/2),r,n)
-def trim(z,y,x,w,h,d=.05,k='Ivory'):box(k,x,y,z,d,h,w)
-def arch(x,z,r):return [(x,.52+r*sin(i*pi/26),z+r*cos(i*pi/26)) for i in range(27)]
 part('Chassis',bevel=0)
 box('Black',0,.565,0,1.65,.28,10.96)
 for s in S:
@@ -325,27 +249,7 @@ for s in S:
     part('Blade'+str(s),(x+.405,1.955,-5.603),0)
     rod('Rubber',(x+.403,1.63,-5.606),(x+.405,2.31,-5.563),.014)
     rod('Steel',(x+.403,1.77,-5.623),(x+.406,2.113,-5.601),.006)
-for s in S:
-    for j,z in enumerate([-3,2.42]):
-        part('Wheel%d_%d'%(j,s),(1.05*s,.52,z),0)
-        def axle(k,a,b,r,n=32):rod(k,(s*a,.52,z),(s*b,.52,z),r,n)
-        profile=[(.896,.305),(.889,.45),(.923,.504),(.955,.52),(1.146,.52),(1.18,.509),(1.202,.479),(1.214,.38),(1.2,.313),(1.205,.287),(1.22,.301),(1.224,.311),(1.231,.306),(1.231,.281),(1.188,.264),(1.139,.246),(1.14,.209),(1.186,.184)]
-        for idx,((a,r),(b,t)) in enumerate(zip(profile,profile[1:])):
-            geom('Tire' if idx<9 else 'Rim',[(s*x,.52+d*sin(i*pi/24),z+d*cos(i*pi/24)) for x,d in [(a,r),(b,t)] for i in range(48)],bridge(48,0,48))
-        if j:axle('Tire',.579,.902,.507)
-        axle('Rim',1.112,1.19,.191)
-        axle('Steel',1.19,1.235,.123)
-        axle('Rim',1.23,1.25,.098)
-        for i in range(10):
-            a=i*pi/5
-            for k,x,r,t in [('Black',1.164,.237,.035),('Rust',1.196,.157,.023),('Steel',1.222,.157,.016),('Rust',1.251,.079,.009)]:
-                y=.52+r*sin(a);l=z+r*cos(a)
-                rod(k,(s*(x-.02),y,l),(s*x,y,l),t,6 if t<.02 else 10)
-        for r,x in [(.355,1.213),(.431,1.208),(.487,1.195)]:
-            pipe('Black',[(s*x,.52+r*sin(i*pi/24),z+r*cos(i*pi/24)) for i in range(48)],.0035,4)
-        for i in range(54):
-            a=i*pi/27
-            path('Black',[(s*x,.52+.519*cos(a+t),z+.519*sin(a+t)) for x,t in [(.94,0),(1.05,.047),(1.16,0)]],.006,4)
+wheels([-3,2.42])
 for j,z in enumerate([-4.57,-.26,4.27]):
     for s in S:
         c=z+s*.3
@@ -529,8 +433,6 @@ for i in range(1560):
     h=random.random()*.013
     geom(random.choice(['Salt','Rust','Rim'] if y<3.19 else ['Rust']),[(x*s,y,z-w),(x*s,y+h,z+w),(x*s,y-h*random.uniform(1,4),z+.003)],[(0,1,2)])
 finish()
-sys.path.insert(0, os.path.dirname(__file__))
-sys.dont_write_bytecode=True
 from occlusion import bake
 bake(list(bpy.context.scene.objects),mats)
 bpy.context.preferences.filepaths.save_version=0

@@ -1,3 +1,4 @@
+import { fleet, type Model } from '../shared/fleet.ts'
 import {
   metresTo,
   placeName,
@@ -18,6 +19,7 @@ export const pref = Object.assign(
     range: 1,
     weather: 1,
     baltupiai: true,
+    model: 'skoda',
     scale: 0.75,
     dynamic: true,
     fov: 78,
@@ -93,17 +95,22 @@ const terms: Record<string, string[]> = {
   crash: ['The trolleybus can no longer run.', 'Troleibusas nebevažiuoja.'],
   dawn: ['The last convoy left without you.', 'Paskutinė kolona išvyko.'],
 }
-export function term(k: string) {
-  return terms[k]?.[+pref.lt] ?? k
+export function term(k: string, model: Model = 'skoda') {
+  if (model === 'ikarus') {
+    if (k === 'power') return tr('Diesel ignition', 'Variklio užvedimas')
+    if (k === 'crash') return tr('The bus can no longer run.', 'Autobusas nebevažiuoja.')
+  }
+  return (terms[k]?.[+pref.lt] ?? k).replace('1615', fleet[model].number)
 }
 export function objective(g: Game, p: Player) {
   const b = g.bus,
+    id = fleet[b.model].number,
     k = goal(g)
   if (p.down) return tr('Down · call for a teammate', 'Parkritote · kvieskite pagalbą')
   const stop = destination(g),
     a = coord(stop, b.branch, b.district)
   if (p.satchel >= 0)
-    return tr('Mail collected · board 1615 to stow it', 'Paštas paimtas · įlipkite į 1615')
+    return tr('Mail collected · board ' + id + ' to stow it', 'Paštas paimtas · įlipkite į ' + id)
   if (p.energy < 18)
     return tr('Running out of energy · eat bread [Tab]', 'Trūksta energijos · suvalgykite duonos [Tab]')
   if (p.temp < 33.8)
@@ -121,6 +128,12 @@ export function objective(g: Game, p: Player) {
       'Take the front-door kit · 3 mailbags + 1 survivor [M]',
       'Paimkite rinkinį · 3 krepšiai ir 1 žmogus [M]',
     )
+  if (k === 'power' && b.model === 'ikarus')
+    return driving(g, p)
+      ? tr('Start the diesel engine [P]', 'Užveskite dyzelinį variklį [P]')
+      : p.inside
+        ? tr('Take the wheel [E] · start engine [P]', 'Sėskite prie vairo [E] · užveskite variklį [P]')
+        : tr('Board at the front door [E]', 'Įlipkite pro priekines duris [E]')
   if (k === 'power' && b.district && p.inside)
     return driving(g, p)
       ? tr('Auxiliary drive [P] · collectors stowed', 'Papildoma pavara [P] · ūsai nuleisti')
@@ -153,7 +166,10 @@ export function objective(g: Game, p: Player) {
     )
   if (driving(g, p) && b.doors) return tr('Close the doors [O] to depart', 'Uždarykite duris [O]')
   if (driving(g, p)) {
-    const to = b.district ? undefined : [640, 1280].map((v) => v + b.z).find((v) => v > 0 && v < 105)
+    const to =
+      b.district || b.model === 'ikarus'
+        ? undefined
+        : [640, 1280].map((v) => v + b.z).find((v) => v > 0 && v < 105)
     if (to !== undefined)
       return tr('Wire switch · below 40 km/h in ', 'Iešmas · iki 40 km/h už ') + Math.round(to) + ' m'
     const distance = b.district ? metresTo(g, stop) : -a.z + b.z
@@ -201,8 +217,8 @@ export function objective(g: Game, p: Player) {
   if (!readyToLeave(g))
     return delivered(g) < mailQuota(g)
       ? tr(
-          'Return ' + mailQuota(g) + ' mailbags to 1615 [M]',
-          'Atneškite ' + mailQuota(g) + ' pašto krepšius į 1615 [M]',
+          'Return ' + mailQuota(g) + ' mailbags to ' + id + ' [M]',
+          'Atneškite ' + mailQuota(g) + ' pašto krepšius į ' + id + ' [M]',
         )
       : tr('Find a survivor [M]', 'Raskite žmogų [M]')
   return tr('Saulėtekis · gather and enter the shelter', 'Saulėtekis · susirinkite prie slėptuvės')

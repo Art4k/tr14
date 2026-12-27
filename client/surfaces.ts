@@ -81,7 +81,7 @@ function lampLens() {
   })
 }
 
-export function surfaces(mats: Record<string, T.MeshStandardMaterial>) {
+export function surfaces(mats: Record<string, T.MeshStandardMaterial>, diesel = false) {
   const paint = grit('cream'),
     metal = grit('metal'),
     glass = grit('glass')
@@ -148,6 +148,7 @@ export function surfaces(mats: Record<string, T.MeshStandardMaterial>) {
     m.customProgramCacheKey = () => base.toString()
   }
   const m = mats.Glass
+  m.customProgramCacheKey = () => (diesel ? 'ikarus-glass' : 'skoda-glass')
   Object.assign(m, glass)
   m.depthWrite = false
   m.transparent = true
@@ -182,7 +183,7 @@ export function surfaces(mats: Record<string, T.MeshStandardMaterial>) {
       vec3 image = texture2D(skyline,equirectUv(ray)).rgb;
       float dirt = clamp(1.-texture2D(map,vMapUv).g,0.,1.);
       float frost = 1.-smoothstep(.0,.185,min(abs(pane.y-1.785),abs(pane.y-2.89)));
-      float windscreen = 1.-step(-5.4,pane.z);
+      float windscreen = 1.-step(${diesel ? '-5.2' : '-5.4'},pane.z);
       float film = clamp(dirt*.4+frost*(.12+.78*dirt),0.,1.)*(1.-.86*windscreen);
       // Keep the near-normal view down the road clear for the driver.
       float reflection = mix(.29+.48*rim,.34+.34*rim,windscreen)*mix(.26,1.,outside);
@@ -191,6 +192,13 @@ export function surfaces(mats: Record<string, T.MeshStandardMaterial>) {
       vec3 tint = mix(vec3(.94,.94,1.),vec3(.14,.20,.33),night);
       outgoingLight = outgoingLight*.43 + tint * (image*reflection+vec3(.39,.42,.44)*film);
       diffuseColor.a = clamp(.31+.19*outside-.16*windscreen+.39*rim+film+.25*visor,.14,.87);
+      ${
+        diesel
+          ? `// Curved front panes have a darker exterior reflection.
+      diffuseColor.a = mix(diffuseColor.a, .52+.25*rim+.12*visor, outside*windscreen);
+      outgoingLight *= 1.-outside*(.28+.12*windscreen);`
+          : ''
+      }
       #include <opaque_fragment>
     `,
       )

@@ -1,3 +1,4 @@
+import { fleet, modelOf } from '../shared/fleet.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -11,9 +12,13 @@ export async function inspect() {
   document.getElementById('ui')!.style.pointerEvents = 'none'
   document.body.append(renderer.domElement)
   const controls = new OrbitControls(camera, renderer.domElement)
-  const bus = await vehicle()
+  const params = new URLSearchParams(location.search)
+  const model = modelOf(params.get('model'))
+  const bus = await vehicle(model)
+  document.title = fleet[model].name + ' · ' + fleet[model].number
+  document.body.dataset.vehicle = model
   const lights = vehicleLights(bus.root)
-  scene.add(bus.root)
+  scene.add(bus.root, bus.shadow)
   const sun = new T.DirectionalLight(0xfff1de, 1.88),
     fill = new T.HemisphereLight(0xfafcff, 0xe5dcda, 1.41)
   scene.add(sun, fill)
@@ -44,10 +49,22 @@ export async function inspect() {
     cab: [-0.65, 2.132, -4.413, -0.49, 1.481, -5.383, 77],
     night: [-7, 1.7, -13, 0, 2, -1.73, 29],
   }
+  if (model === 'ikarus') {
+    // Match the supplied front three-quarter depot photograph.
+    views.reference = [7.27, 1.575, -21.96, 0, 1.587, -1.7, 12.8]
+    views.saloon = [-0.151, 2.227, 4.817, -0.136, 1.973, -3.78, 72]
+    views.cab = [-0.606, 2.116, -4.225, -0.461, 1.54, -5.261, 75]
+    views.driver = [0.328, 2.682, -3.968, -0.472, 1.393, -4.65, 64]
+    views.open = [7.51, 1.6, -10.211, 0, 1.52, -2.16, 31]
+    views.aft = [7.46, 1.62, 13.153, 0, 1.611, 1.374, 22]
+  }
   const bar = document.createElement('nav')
   bar.className = 'inspection'
   bar.setAttribute('aria-label', tr('Inspection views', 'Apžiūros vaizdai'))
   const names: Record<string, string> = {
+    open: tr('Doors', 'Durys'),
+    driver: tr('Driver’s seat', 'Vairuotojo vieta'),
+    aft: tr('Rear quarter', 'Iš galo'),
     reference: tr('Reference', 'Palyginimas'),
     front: tr('Front', 'Priekis'),
     rear: tr('Rear', 'Galas'),
@@ -58,7 +75,6 @@ export async function inspect() {
     cab: tr('Cab', 'Kabina'),
     night: tr('Night', 'Naktis'),
   }
-  const params = new URLSearchParams(location.search)
   let view = 'reference'
   document.body.append(bar)
   function show(name: string) {
@@ -78,7 +94,7 @@ export async function inspect() {
     sun.intensity = dark ? 0.75 : 2.25
     fill.intensity = dark ? 0.28 : 1.08
     scene.environmentIntensity = dark ? 0.086 : 0.38
-    bus.pose(0, 0, 0, 0, 0, { power: dark, lights: dark, cabin: dark }, 100)
+    bus.pose(view === 'open' ? 1 : 0, 0, 0, 0, 0, { power: dark, lights: dark, cabin: dark }, 100)
     resize()
   }
   function resize() {
@@ -88,7 +104,8 @@ export async function inspect() {
     camera.aspect = innerWidth / height
     // Fit the whole vehicle on narrow viewports. Preserve the calibrated
     // reference FOV and framing for the 1254 × 836 inspection captures.
-    const fit = view === 'saloon' || view === 'cab' ? 1 : Math.max(1, 1.5 / camera.aspect)
+    const fit =
+      view === 'saloon' || view === 'cab' || view === 'driver' ? 1 : Math.max(1, 1.5 / camera.aspect)
     camera.fov = T.MathUtils.radToDeg(
       2 * Math.atan(Math.tan(T.MathUtils.degToRad(views[view][6]) * 0.5) * fit),
     )

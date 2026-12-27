@@ -1,21 +1,9 @@
-import {
-  doors,
-  world,
-  site,
-  sites,
-  local,
-  dist,
-  end,
-  clamp,
-  hut,
-  track,
-  line,
-  type Point,
-} from './route.ts'
+import { fleet, type Model } from './fleet.ts'
+import { world, site, sites, local, dist, end, clamp, hut, track, line, type Point } from './route.ts'
 import { blockedAt, nextRise } from './baltGeo.ts'
 import { forkDistance, terminus, track as course } from './baltRoute.ts'
 import { aboard, blocked, near, slide } from './obstacles.ts'
-import { newBus, vehicleStep, idle, live, type Input } from './vehicle.ts'
+import { newBus, wired, vehicleStep, idle, live, type Input } from './vehicle.ts'
 import {
   mail,
   capacity,
@@ -81,6 +69,9 @@ export type Player = ReturnType<typeof newPlayer>
 export const seats = [-2.965, -2.191, -1.416, 0.718, 1.49, 2.275, 3.046, 3.825, 4.638]
   .map((z) => ({ x: -0.914, z }))
   .concat([-2.931, -2.147, -1.372, 0.93, 1.701, 2.468, 3.23].map((z) => ({ x: 0.898, z })))
+// Second bank of six kerbside seats on the Ikarus. Original indices stay stable.
+const ikarusSeats = seats.concat(seats.slice(9, 15).map(({ z }) => ({ x: 0.465, z })))
+export const seatsFor = (model: Model) => (model === 'ikarus' ? ikarusSeats : seats)
 // A payphone on the depot yard, beside the crew's spawn. Its receiver faces the bus.
 export const phone = { x: 7.3, z: -2.7 }
 export const fresh = () => ({
@@ -157,7 +148,7 @@ export function goal(g: Game) {
   const b = g.bus
   if (!g.picked) return 'kit'
   if (!b.power) return 'power'
-  if (!b.district && !b.poles.every(Boolean)) return 'poles'
+  if (wired(b) && !b.poles.every(Boolean)) return 'poles'
   if (b.fault) return 'repair'
   if (b.branch < 0) return 'map'
   const i = destination(g)
@@ -173,10 +164,11 @@ export function target(g: Game, p?: Player) {
   if (k === 'kit') return kitAt(g)
   if (k === 'poles') return world(b, 0, 6.51)
   if (k === 'repair') return world(b, -2.01, -0.63)
-  if (k === 'power' || k === 'map') return world(b, 1.7, -4.57)
+  if (k === 'power' || k === 'map') return world(b, 1.7, fleet[b.model].doors[0])
   return coord(destination(g), branch(g), b.district)
 }
 export function context(g: Game, p: Player) {
+  const { doors } = fleet[g.bus.model]
   const b = g.bus,
     point = position(g, p),
     i = nearby(g, p)
@@ -206,7 +198,7 @@ export function context(g: Game, p: Player) {
   }
   if (b.district && Math.abs(b.rise - p.rise) > 1) return ''
   const q = local(b, p)
-  if (!b.district && !b.poles.every(Boolean) && dist(q, { x: 0, z: 6 }) < 2.61) return 'poles'
+  if (wired(b) && !b.poles.every(Boolean) && dist(q, { x: 0, z: 6 }) < 2.61) return 'poles'
   if (b.fault && dist(q, { x: -1.54, z: -0.65 }) < 2.27) return 'repair'
   if (q.x > 0.88 && q.x < 3.92 && doors.some((z) => Math.abs(q.z - z) < 1.86))
     return b.doors ? 'enter' : b.driver ? 'closed' : 'open'
@@ -216,6 +208,7 @@ export function canStore(g: Game, p: Player) {
   return p.inside && p.seat < 0 && !driving(g, p) && Math.abs(p.z) < 1.47
 }
 export function action(g: Game, p: Player, a: string, n = 0) {
+  const doors: readonly number[] = fleet[g.bus.model].doors
   const b = g.bus,
     stopped = Math.abs(b.v) < 0.08,
     i = nearby(g, p)
@@ -354,7 +347,7 @@ export function action(g: Game, p: Player, a: string, n = 0) {
   }
   if (k === 'kit') {
     g.picked = true
-    if (!b.district) b.poles = [true, true]
+    if (wired(b)) b.poles = [true, true]
     b.branch = 0
     const kit: Item[] = ['key', 'tools', 'parts', 'fuse', 'fuse', 'radio', 'tea']
     for (const it of kit) (p.inv.length < capacity ? p.inv : g.store).push(it)
@@ -380,6 +373,7 @@ export function action(g: Game, p: Player, a: string, n = 0) {
     p.x = 0.023
   }
   if (k === 'sit') {
+    const seats = seatsFor(b.model)
     const closest = seats
       .map((s, i) => ({ i, d: dist(s, p) }))
       .filter(
@@ -404,7 +398,7 @@ export function action(g: Game, p: Player, a: string, n = 0) {
     const z = doors.reduce((a, v) => (Math.abs(a - q.z) < Math.abs(v - q.z) ? a : v))
     p.inside = true
     embark(g, p)
-    p.x = 0.217
+    p.x = b.model === 'ikarus' ? 0.068 : 0.217
     p.z = Math.max(z, -3.593)
     p.yaw = 0
   }
@@ -496,7 +490,7 @@ export function walk(g: Game, p: Player, h: Input, dt: number) {
   p.stamina = clamp(p.stamina + dt * (run ? -13 : 6), 0, 100)
   const v = (dt * (p.inside ? 1.98 : run ? 5.69 : 3.11)) / Math.max(1, m)
   const { x, z } = world(p, h.right * v, -h.forward * v)
-  if (p.inside) Object.assign(p, aboard({ x, z }))
+  if (p.inside) Object.assign(p, aboard({ x, z }, g.bus.model))
   else {
     const solid = g.bus.district ? [] : near(-p.z),
       free = !blocked(solid, p)
@@ -545,7 +539,7 @@ export function step(
     g,
     dt,
     team.map((p) => p.seat),
-    seats.length,
+    seatsFor(b.model).length,
   )
   director(g, team, dt)
   for (const p of team) {

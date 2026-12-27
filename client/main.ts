@@ -1,3 +1,4 @@
+import { modelOf } from '../shared/fleet.ts'
 import './style.css'
 import { makeScene } from './scene.ts'
 import { Link, Voice } from './net.ts'
@@ -64,12 +65,7 @@ async function boot() {
         p = g?.players[net.id]
       if (driverOnly.has(act) && g && p && !driving(g, p)) {
         if (p.inside || (act === 'doors' && ['closed', 'enter', 'open'].includes(context(g, p))))
-          ui.notify(
-            tr(
-              'Only the driver can use trolleybus controls',
-              'Troleibuso mygtukus valdo tik vairuotojas',
-            ),
-          )
+          ui.notify(tr('Only the driver can use vehicle controls', 'Mygtukus valdo tik vairuotojas'))
       } else if (act === 'exit' && g && p && p.inside && !driving(g, p) && !g.bus.doors) {
         ui.notify(
           tr('Doors closed · driver must open [O]', 'Durys uždarytos · vairuotojas turi atverti [O]'),
@@ -247,6 +243,13 @@ async function boot() {
       v.size(scale)
     }
     const g = net.current
+    const selected = g?.bus.model ?? modelOf(pref.model)
+    v.bus.select(selected)
+    const switching = v.bus.active.model !== selected
+    document.body.classList.toggle('loading-vehicle', switching)
+    // Keep the menu preview up while loading, but never render a different
+    // vehicle in the room during a join or reconnect.
+    v.bus.active.root.visible = !switching || !g || g.phase === 'lobby'
     if (g && g.phase !== 'lobby' && g.players[net.id]) {
       pump()
       const model = net.sample(performance.now()),

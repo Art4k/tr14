@@ -1,5 +1,18 @@
 # Performance
 
+## 2026-12-27 · Ikarus 260
+
+Vehicle | Packed GLB | Triangles | Nodes | Materials
+---|---:|---:|---:|---:
+Škoda 14Tr | 4,337,732 bytes | 123,913 | 25 | 25
+Ikarus 260 | 4,228,804 bytes | 124,248 | 32 | 29
+
+Counts come from the decoded mesh primitives before the renderer batches rigid parts and adds controls, lettering and effects. Each GLB includes a 2048 × 2048 contact atlas. The browser requests the selected model first and caches the other after a switch. Both models share one lighting rig, shadow footprint and mirror setup.
+
+On the Intel HD 630 in Brave with hardware ANGLE, the Ikarus covered 157 m in 20.03 s from the driver's seat in Baltupiai. At fixed Low, 56% of a 1920 × 1080 viewport (1075 × 604 render size), 356 frames averaged 17.8 FPS with an 83.4 ms frame time at the 95th percentile. The overlay sampled 212 draws, 206,433 triangles and 110 textures. This single run used `IKARUS=1 ONLY=0 DRIVE=1 sh tests/server-run.sh node tests/perf.mjs`. For this GPU, enable adaptive scale in normal play.
+
+The four-client Baltupiai test with `IKARUS=1 DISTRICT=1 OUTAGE=1` sampled a 3,090-byte JSON snapshot and 5.7 kB/s on the wire at the host. The server sends the vehicle identifier with the existing bus state. Clients derive gear and engine speed from velocity.
+
 ## 2026-12-22 · Baltupiai snow cover
 
 The terrain uses 1 m spacing near the viewer on Medium and above, 2 m on Low and in the middle distance, and 4 m farther out. All sections share 4 m edge samples. The browser builds the cover from the existing map and holds it only for loaded sections. Snow adds no network messages or map downloads.

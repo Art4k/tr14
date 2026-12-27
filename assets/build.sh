@@ -1,4 +1,12 @@
 #!/bin/sh
 set -eu
-"${BLENDER:-blender}" -b -t 2 --python-exit-code 1 -P assets/vehicle.py
-node assets/pack.mjs
+build_vehicle() {
+  "${BLENDER:-blender}" -b -t 2 --python-exit-code 1 -P "assets/$1.py"
+  node assets/pack.mjs "public/$2.glb"
+}
+case "${1:-all}" in
+  1615) build_vehicle vehicle 1615 ;;
+  ikarus) build_vehicle ikarus ikarus ;;
+  all) build_vehicle vehicle 1615; build_vehicle ikarus ikarus ;;
+  *) echo "Usage: sh assets/build.sh [1615|ikarus|all]" >&2; exit 2 ;;
+esac
