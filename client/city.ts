@@ -47,9 +47,21 @@ export function glow(
       opacity: intensity,
       blending: T.AdditiveBlending,
       depthWrite: false,
-      fog: false,
+      fog: true,
     }),
   )
+  // Additive billboards need extinction, not the additive fog colour.
+  s.material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <fog_fragment>',
+      `
+      #ifdef FOG_EXP2
+        float opticalDepth = fogDensity * vFogDepth;
+        gl_FragColor.a *= exp(-.48*opticalDepth*opticalDepth);
+      #endif
+      `,
+    )
+  }
   s.userData.halo = intensity
   s.position.set(x, y, z)
   s.scale.setScalar(r)
@@ -2014,7 +2026,6 @@ export class City {
     if (su) {
       su.uTime.value = t
       su.uStorm.value = storm
-      if (this.scene.fog) su.uFogColor.value.copy(this.scene.fog.color)
     }
 
     const j = Math.floor(s / 64),

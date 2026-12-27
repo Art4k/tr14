@@ -171,11 +171,11 @@ function feature(B: Batch, city: City, spots: LightSpot[], mark: Mark, lod: Tier
     const lift = road ? bridgeRise(road.way, x, z) : 0
     const led = road?.way[1] === 'trunk' || name === 'Kalvarijų g.'
     y += lift
-    const col = led ? 0xffead0 : 0xffae60
+    const col = led ? 0xffd49f : 0xffad59
     const p = world({ x, z, yaw }, -2.96, 0)
     B.asset(city.assets, 'StreetlampMain', x, y - 0.04, z, yaw)
     B.add(veil, air, col, p.x, y + 4.32, p.z, 10, 8.65, 1)
-    glow(B.group, p.x, y + 8.66, p.z, 4.6, col, 0.21)
+    glow(B.group, p.x, y + 8.66, p.z, 8.8, col, 0.35)
     glow(B.group, p.x, y + 8.66, p.z, 1.28, 0xffe6c6, 0.76)
     decal(B, pool, col, p.x, p.z, 21, 24, yaw, 0.12 + lift)
     spots.push({ ...p, y: y + 8.21, color: col, intensity: led ? 294 : 278, distance: 32, priority: 1 })
@@ -670,7 +670,6 @@ export class BaltCity {
     const sky = c.sky.userData.skyUniforms
     sky.uTime.value = time
     sky.uStorm.value = storm
-    if (c.scene.fog) sky.uFogColor.value.copy(c.scene.fog.color)
     air.uniforms.time.value = time
     air.uniforms.wind.value = storm
     const keep = new Set<number>(),

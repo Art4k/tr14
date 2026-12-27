@@ -1,3 +1,4 @@
+import { selectEdition } from './edition.ts'
 import { modelOf } from '../shared/fleet.ts'
 import './style.css'
 import { makeScene } from './scene.ts'
@@ -15,6 +16,7 @@ async function boot() {
     await (await import('./inspect.ts')).inspect()
     return
   }
+  if (new URLSearchParams(location.search).get('style') === 'print') selectEdition(true)
   const net = new Link(),
     audio = new Sound(),
     voice = new Voice(net)

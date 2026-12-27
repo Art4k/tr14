@@ -605,3 +605,57 @@ body {
   .fleet-option {padding:.37em .61em}
   .footer .dim {font-size:9px}
 }
+
+.edition {
+  position: absolute;
+  top: 6vh;
+  right: calc(5.2vw + 6.8em);
+  display: flex;
+  background: #08151eef;
+  gap: 1px;
+}
+.edition button {
+  display:flex;
+  align-items:center;
+  gap:.58em;
+  font-size:clamp(15px,1.22vw,22px);
+  border:1px solid #83949f77;
+  padding:.38em .7em;
+}
+.edition button[aria-pressed=true] {
+  border-color:var(--gold);
+  color:var(--gold);
+}
+.edition i {
+  width:1.55em;
+  height:.85em;
+  background:linear-gradient(115deg,#314055 33%,#bcc8d3 33% 66%,#e39652 66%);
+}
+.edition button+button i {
+  background:linear-gradient(115deg,#377275 33%,#ffe4ae 33% 66%,#cf4824 66%);
+}
+.screen-print { --gold:#ffbf26; --milk:#ffe6b4 }
+.screen-print h1 { color:var(--milk); text-shadow:3px 3px #a63723 }
+.screen-print .layer:not(.secondary) {
+  background:linear-gradient(90deg,#051d29 0%,#051d29de 22%,transparent 62%),linear-gradient(0deg,#051d29bb,transparent 23%);
+}
+@media (max-width:750px) {
+  .edition { top:11vh;right:4vw }
+}
+@media (max-width:530px) {
+  .edition { top:10.5vh }
+  .edition button { padding:.28em .5em;font-size:14px }
+}
+.lang { background:#08151ed9; padding:.1em .68em }
+.screen-print #hud.play {
+  background:linear-gradient(155deg,#021620cf,transparent 33%),linear-gradient(0deg,#021620c9,transparent 19%);
+}
+.screen-print #markers span {background:#061a25cb;padding:.12em .4em}
+@media (max-width:530px) {
+  .screen-print .layer:not(.secondary) {
+    background:linear-gradient(90deg,#051d29ed,#051d2977 60%,#051d2922);
+  }
+  .footer { gap:1em }
+  .footer span {gap:.6em}
+  .footer i {display:none}
+}

@@ -32,12 +32,12 @@ try {
   const day = process.env.DAY || overhead ? 'day&' : ''
   for (const [i, id] of (shots.length ? shots : cameras.map((c) => c.id)).entries()) {
     const { x, z, bearing, eye, pitch, hfov, source } = cameras.find((c) => c.id === id) ?? { x: id }
-    let camera = eye ? [x, z, bearing, eye, pitch, hfov].join(',') : id
+    let camera = eye ? [x, z, bearing, eye, pitch, hfov].join(',') : id.split(',').map(Number).join(',')
     if (overhead) {
       const [a, b, u, v] = new URL(sources[source].url).searchParams.get('bbox').split(',').map(Number)
       camera = [(a + u) / 2 - 582000, 6067000 - (b + v) / 2, 0, (u - a) / 2, -90, 90].join(',')
     }
-    if (!i) await p.goto(process.env.BASE + '/?' + day + 'balt=' + camera)
+    if (!i) await p.goto(process.env.BASE + '/?' + (process.env.PRINT ? 'style=print&' : '') + day + 'balt=' + camera)
     else await p.evaluate((k) => (location.hash = k), camera)
     await p.waitForFunction((k) => document.body.dataset.camera === k, camera, { timeout: 85000 })
     const data = await p.evaluate(

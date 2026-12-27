@@ -1,3 +1,4 @@
+import { screenPrint } from './edition.ts'
 import * as T from 'three'
 import { rng } from './art.ts'
 
@@ -378,7 +379,8 @@ function paint() {
   const material = new T.MeshStandardMaterial({ map, normalMap, vertexColors: true, roughness: 1 })
   material.name = 'Baltupiai • precast, brick and glazing'
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
+    shader.uniforms.ink = screenPrint
+    shader.fragmentShader = 'uniform bool ink;\n' + shader.fragmentShader
       .replace(
         '#include <roughnessmap_fragment>',
         'float roughnessFactor = texture2D(normalMap,vNormalMapUv).a;',
@@ -387,7 +389,20 @@ function paint() {
         '#include <emissivemap_fragment>',
         `
         // Ambient bounce on walls, shaded rooms behind the glass and dark window frames.
-        totalEmissiveRadiance += diffuseColor.rgb * (vec3(0.028,0.035,0.047) + 1.81 * diffuseColor.a);
+        float lit = smoothstep(.14,.41,diffuseColor.a);
+        vec3 bulb = mix(vec3(1.),vec3(1.42,.97,.56),lit);
+        totalEmissiveRadiance += diffuseColor.rgb * (vec3(.032,.039,.051) + 2.3 * bulb * diffuseColor.a);
+        if (ink) {
+          // Limit the poster's coloured end panels to brick and render.
+          float tile = floor(vMapUv.x*8.) + 8.*floor((1.-vMapUv.y)*8.);
+          if (tile<=2. && diffuseColor.r>1.38*diffuseColor.g) {
+            diffuseColor.rgb = vec3(.68,.054,.014);
+          }
+          if (tile>=8. && tile<40.) {
+            diffuseColor.rgb *= .32;
+            totalEmissiveRadiance = vec3(1.,.49,.018)*lit;
+          }
+        }
       `,
       )
   }

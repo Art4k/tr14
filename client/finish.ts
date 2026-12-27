@@ -1,55 +1,173 @@
+import { turbulence } from './haze.ts'
 import * as T from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
+import { OutputShader } from 'three/addons/shaders/OutputShader.js'
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js'
 import { pref } from './text.ts'
+import { screenPrint } from './edition.ts'
+import type { Winter } from './winter.ts'
+import { printShader } from './screenPrint.ts'
 
-// Lightweight post-processing pipeline for grounded post-Soviet Vilnius night lighting:
-//   1. RenderPass into a non-MSAA HalfFloatType target (preserves HDR emissives > 1.0 for
-//      selective bloom without ANGLE/Mesa MSAA HalfFloat resolve flicker).
-//   2. UnrealBloomPass (threshold 0.85, strength 0.35, radius 0.6) giving sodium streetlamp bulbs
-//      and lit apartment windows a soft natural halation without blowing out dark concrete.
-//   3. OutputPass applying ACESFilmicToneMapping (exposure 1.05) + linear-to-SRGBColorSpace transfer.
-//   4. FXAAPass running last on tone-mapped sRGB output for crisp edge anti-aliasing.
-export function finish(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera) {
-  const renderTarget = new T.WebGLRenderTarget(2, 2, {
+// Work in the same HDR buffer as the lamp bloom. Reconstruct the visible
+// segment of each camera ray in vehicle space, so opaque geometry cuts off
+// the dipped beams. Glass, snow and the HUD leave the depth buffer intact.
+const winterShader = `
+  precision highp float;
+  uniform sampler2D tDiffuse, depth, field;
+  uniform mat4 invProject, toBus, toWorld;
+  uniform vec2 drift;
+  uniform float amount, ground;
+  uniform int layers;
+  uniform vec3 eye;
+  uniform float beam, spacing;
+  uniform bool day;
+  varying vec2 vUv;
+  #include <tonemapping_pars_fragment>
+  #include <colorspace_pars_fragment>
+
+  float shaft(vec3 ray, float x) {
+    // Stretch a soft lobe from each bulb along the headlight axis.
+    vec3 origin = eye - vec3(x, .82, -5.68);
+    origin.y -= origin.z * .072;
+    ray.y -= ray.z * .072;
+    vec3 scale = vec3(1.,1.65,.16);
+    vec3 v = ray * scale;
+    float t = clamp(-dot((origin + vec3(0.,0.,2.2))*scale,v) / max(.00001,dot(v,v)),0.,1.);
+    vec3 p = origin + ray*t;
+    float extent = clamp(-p.z,0.,15.);
+    float radius = .11 + .16 * extent;
+    float r2 = dot(p.xy*scale.xy,p.xy*scale.xy) / (radius*radius);
+    return exp2(-1.6*r2 - .35*extent) * smoothstep(.0,.22,-p.z);
+  }
+
+  // Sample the wind field along the visible ray. A smooth interval ending
+  // at the first opaque surface avoids rings where a sheet meets the road.
+  float spindrift(vec3 ray) {
+    float distance = length(ray);
+    vec3 dir = ray / max(distance,.001);
+    float opacity = 0.;
+    for(int i=0;i<4;i++) {
+      if(i>=layers) break;
+      float start = 3.8 + float(i) * 7.;
+      vec3 p = toWorld[3].xyz + dir * (start + 3.5);
+      float h = p.y-ground;
+      vec2 path = p.xz - drift;
+      vec2 uv = vec2(dot(path,vec2(.42,.91)), h + .14*path.y);
+      float noise = texture2D(field,uv*vec2(.011,.064)).r;
+      float veil = smoothstep(.16,.85,noise) * (1.-smoothstep(3.,16.,h));
+      float low = (1.-smoothstep(.15,1.8,abs(h))) * smoothstep(.35,.76,noise);
+      opacity += (veil*.095 + low*.21)*smoothstep(start,start+7.,distance);
+    }
+    return min(.53,opacity*amount);
+  }
+
+  void main() {
+    vec3 hdr = texture2D(tDiffuse,vUv).rgb;
+    if (amount > .0 && !day) {
+      float z = texture2D(depth,vUv).x;
+      vec4 hit = invProject * vec4(vec3(vUv,z)*2.-1.,1.);
+      vec3 view = hit.xyz / hit.w;
+      if (layers > 0) {
+        float a = spindrift(mat3(toWorld)*view);
+        vec3 glow = min(hdr * .6, vec3(.24,.17,.12));
+        hdr = mix(hdr,vec3(.21,.226,.255)+glow,a);
+      }
+      if (beam > .0) {
+        vec3 ray = mat3(toBus)*view;
+        float cones = shaft(ray,spacing) + shaft(ray,-spacing);
+        hdr += vec3(1.,.51,.19) * (beam * cones);
+      }
+    }
+    vec3 c = sRGBTransferOETF(vec4(ACESFilmicToneMapping(hdr),1.)).rgb;
+    if (!day) {
+      // Preserve shadow detail in the cab and roll the warm pools into cool snow.
+      float l = dot(c,vec3(.2126,.7152,.0722));
+      c = mix(vec3(l),c,.89);
+      c += vec3(.022,.021,.022) * (1.-smoothstep(.0,.36,l));
+      vec2 uv = vUv-.5;
+      c *= 1.-.145*dot(uv,uv);
+      float grain = fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+      c += (grain-.5)*.014;
+    }
+    gl_FragColor = vec4(c,1.);
+  }`
+
+function output(name: string, uniforms: T.ShaderMaterialParameters['uniforms'], shader: string) {
+  return new ShaderPass(new T.RawShaderMaterial({
+    name,
+    uniforms: { tDiffuse: { value: null }, ...uniforms },
+    vertexShader: OutputShader.vertexShader,
+    fragmentShader: shader,
+    depthTest: false,
+    depthWrite: false,
+  }))
+}
+
+export function finish(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera, winter: Winter, root: T.Object3D) {
+  const target = new T.WebGLRenderTarget(2, 2, {
     type: T.HalfFloatType,
-    samples: 0,
+    depthTexture: new T.DepthTexture(2, 2),
   })
-  const composer = new EffectComposer(renderer, renderTarget)
+  const composer = new EffectComposer(renderer, target)
   composer.setPixelRatio(1)
-
-  const renderPass = new RenderPass(scene, camera)
-  const bloomPass = new UnrealBloomPass(new T.Vector2(2, 2), 0.35, 0.6, 0.85)
-  const outputPass = new OutputPass()
-  const fxaaPass = new FXAAPass()
-
-  composer.addPass(renderPass)
-  composer.addPass(bloomPass)
-  composer.addPass(outputPass)
-  composer.addPass(fxaaPass)
+  const bloom = new UnrealBloomPass(new T.Vector2(2, 2), 0.39, 0.54, 0.79)
+  const film = output('Snow squall', {
+    day: { value: false },
+    toneMappingExposure: { value: renderer.toneMappingExposure },
+    depth: { value: null },
+    invProject: { value: camera.projectionMatrixInverse },
+    toBus: { value: new T.Matrix4() },
+    toWorld: { value: camera.matrixWorld },
+    field: { value: turbulence },
+    drift: { value: winter.drift },
+    amount: { value: 0 },
+    ground: winter.snow.material.uniforms.ground,
+    layers: { value: 0 },
+    eye: { value: new T.Vector3() },
+    beam: { value: 0 },
+    spacing: { value: .712 },
+  }, winterShader)
+  const poster = output('Baltic screen print', { texel: { value: new T.Vector2() } }, printShader)
+  const fxaa = new FXAAPass()
+  composer.addPass(new RenderPass(scene, camera))
+  composer.addPass(bloom)
+  composer.addPass(film)
+  composer.addPass(poster)
+  composer.addPass(fxaa)
 
   const size = new T.Vector2()
-  let curW = 0
-  let curH = 0
-
-  return (_menu = false) => {
-    // Keep OutputPass + FXAAPass active on Low quality to avoid recompiling shaders for every material.
-    bloomPass.enabled = pref.quality > 0
-
-    renderer.getDrawingBufferSize(size)
-    const w = Math.max(2, Math.floor(size.x))
-    const h = Math.max(2, Math.floor(size.y))
-    if (w !== curW || h !== curH) {
-      curW = w
-      curH = h
+  return (daylight = false) => {
+    const ink = screenPrint.value && !daylight
+    bloom.enabled = pref.quality > 0 && !ink
+    // The print pass makes its own outlines. Preserve the halftone screen.
+    fxaa.enabled = film.enabled = !ink
+    poster.enabled = ink
+    const w = Math.max(2, renderer.domElement.width)
+    const h = Math.max(2, renderer.domElement.height)
+    if (w !== size.x || h !== size.y) {
+      size.set(w, h)
       composer.setSize(w, h)
-      bloomPass.setSize(w, h)
-      fxaaPass.setSize(w, h)
+      poster.uniforms.texel.value.set(1/w,1/h)
     }
-
+    const u = film.uniforms
+    u.day.value = daylight
+    u.depth.value = composer.readBuffer.depthTexture
+    u.toneMappingExposure.value = renderer.toneMappingExposure
+    u.layers.value = [0,2,3,4][pref.quality]
+    u.amount.value = winter.amount
+    u.beam.value = !ink && root.visible && winter.snow.material.uniforms.light.value
+      ? winter.amount * .66 : 0
+    if (u.beam.value) {
+      camera.updateMatrixWorld()
+      u.spacing.value = root.userData.model === 'ikarus' ? .975 : .712
+      const inverse = winter.snow.material.uniforms.bus.value
+      u.eye.value.copy(camera.position).applyMatrix4(inverse)
+      u.toBus.value.multiplyMatrices(inverse, camera.matrixWorld)
+      if (u.eye.value.z > -5.7) u.beam.value *= .18
+    }
     renderer.info.autoReset = false
     renderer.info.reset()
     composer.render()

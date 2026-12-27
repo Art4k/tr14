@@ -1,3 +1,4 @@
+import { screenPrint } from './edition.ts'
 import * as T from 'three'
 import { rng } from './art.ts'
 import { noise } from './road.ts'
@@ -6,7 +7,7 @@ import { noise } from './road.ts'
 // horizontal axis follows each camera, including both rearward views.
 const n = 128
 const field = noise(n, n, rng(282))
-const turbulence = new T.DataTexture(
+export const turbulence = new T.DataTexture(
   Uint8Array.from(field, (v) => Math.round(v * 255)),
   n,
   n,
@@ -22,7 +23,7 @@ export const air = new T.ShaderMaterial({
   blending: T.AdditiveBlending,
   side: T.DoubleSide,
   forceSinglePass: true,
-  uniforms: { turbulence: { value: turbulence }, time: { value: 0 }, wind: { value: 0 } },
+  uniforms: { ink: screenPrint, turbulence: { value: turbulence }, time: { value: 0 }, wind: { value: 0 } },
   vertexShader: `
     varying vec2 local;
     varying vec3 tint;
@@ -44,6 +45,7 @@ export const air = new T.ShaderMaterial({
   fragmentShader: `
     uniform sampler2D turbulence;
     uniform float time, wind;
+    uniform bool ink;
     varying vec2 local;
     varying vec3 tint;
     varying float distanceXZ,phase,shaft;
@@ -55,7 +57,9 @@ export const air = new T.ShaderMaterial({
         float depth=1.-y;
         float width=.055+.32*depth;
         float lobe=exp(-2.8*x*x/(width*width));
-        alpha=lobe*smoothstep(.0,.032,depth)*pow(y,1.44)*(.095+.099*wind);
+        float dust=texture2D(turbulence,vec2(x*.27+time*.08+phase,y*.43+time*.1)).r;
+        alpha=lobe*smoothstep(.0,.032,depth)*pow(y,.99)*(.20+.14*wind)*(.56+.88*dust);
+        if(ink) alpha=(1.-smoothstep(.88,1.,abs(x)/width))*smoothstep(.0,.08,depth)*y*y*.66;
         alpha*=smoothstep(1.,6.,distanceXZ)*(1.-smoothstep(19.,76.,distanceXZ));
       }else{
         float a=texture2D(turbulence, vec2(x*.39+phase, y*.38-time*.11)).r;
@@ -67,7 +71,7 @@ export const air = new T.ShaderMaterial({
         alpha*=smoothstep(.21,.82,a*.4+b*.6)*.24*(1.-smoothstep(12.,38.,distanceXZ));
       }
       alpha*=1.-smoothstep(.36,.495,abs(local.x-.5));
-      gl_FragColor=vec4(tint,alpha);
+      gl_FragColor=vec4(ink && shaft>.5 ? vec3(1.,.51,.03) : tint,alpha);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,

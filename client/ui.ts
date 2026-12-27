@@ -1,3 +1,4 @@
+import { savedRoom, screenPrint, selectEdition, slot } from './edition.ts'
 import { nearestPunch, tickets as slips, punchDuration } from '../shared/tickets.ts'
 import { wallet, walletName, punchHint, unavailable, showPrint } from './wallet.ts'
 import { dieselDrive, fleet, modelOf } from '../shared/fleet.ts'
@@ -71,11 +72,12 @@ const actions = (html: string) => '<div class="actions">' + html + '</div>'
 const back = () => button('back', tr('Back', 'Grįžti'))
 // A random secret that names this browser's crew career on the server.
 function careerKey() {
-  if (!/^[0-9a-f]{48}$/.test(localStorage.career || ''))
-    localStorage.career = [...crypto.getRandomValues(new Uint8Array(24))]
+  const key = slot('career')
+  if (!/^[0-9a-f]{48}$/.test(localStorage[key] || ''))
+    localStorage[key] = [...crypto.getRandomValues(new Uint8Array(24))]
       .map((v) => v.toString(16).padStart(2, '0'))
       .join('')
-  return localStorage.career as string
+  return localStorage[key] as string
 }
 const upgradeText: Record<UpgradeKey, [string, string, string, string]> = {
   heat: [
@@ -436,6 +438,11 @@ export class UI {
         this.show('')
         break
       }
+      case 'edition':
+        if (this.panel !== 'home') return
+        selectEdition(v === 'print')
+        this.show('home')
+        break
       case 'vehicle':
         if (this.panel !== 'home') return
         pref.model = modelOf(v)
@@ -463,7 +470,7 @@ export class UI {
         this.show('connecting')
         n.connect(
           op === 'continue'
-            ? JSON.parse(sessionStorage.rejoin || localStorage.lastRoom)
+            ? JSON.parse(savedRoom())
             : {
                 type: mode === 'join' ? 'join' : 'create',
                 solo: op === 'solo',
@@ -588,7 +595,7 @@ export class UI {
         )
         .join('')
       hud.className = ''
-      const resume = !!(sessionStorage.rejoin || localStorage.lastRoom)
+      const resume = !!savedRoom()
       panel.innerHTML =
         '<main class="layer"><div class="mast"><b>2</b> VILNIUS &nbsp; / &nbsp; ' +
         (districtMode() ? '23:17' : '03:17') +
@@ -609,6 +616,15 @@ export class UI {
         button('credits', tr('Credits', 'Kūrėjai')) +
         '</nav>' +
         (this.error ? '<div class="error">' + esc(this.error) + '</div>' : '') +
+        '<div class="edition" role="group" aria-label="' +
+        tr('Game style · separate saves', 'Žaidimo stilius · atskiri įrašai') +
+        '"><button data-cmd="edition:winter" aria-pressed="' +
+        !screenPrint.value +
+        '"><i></i>' + tr('Winter squall', 'Pūga') +
+        '</button><button data-cmd="edition:print" aria-pressed="' +
+        screenPrint.value +
+        '"><i></i>' + tr('Screen print', 'Šilkografija') +
+        '</button></div>' +
         '<div class="fleet-picker" role="group" aria-label="' +
         tr('Vehicle for new games', 'Transporto priemonė naujam žaidimui') +
         '"><div class="micro">' +

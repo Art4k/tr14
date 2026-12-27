@@ -1,3 +1,4 @@
+import { screenPrint } from './edition.ts'
 import * as T from 'three'
 import { canvas, grit, rng } from './art.ts'
 
@@ -92,17 +93,42 @@ export function surfaces(mats: Record<string, T.MeshStandardMaterial>, diesel = 
     Object.assign(m, paint)
     m.roughness = 0.49
     m.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
+      shader.uniforms.night = night
+      shader.uniforms.ink = screenPrint
+      const ivory = name === 'Ivory'
+      shader.uniforms.enamel = { value: new T.Vector3().fromArray(diesel
+        ? ivory ? [.69,.32,.022] : [.031,.051,.097]
+        : ivory ? [.32,.29,.23] : [.51,.037,.019]) }
+      shader.vertexShader = 'varying vec2 exposed;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n exposed=vec2(position.y, normal.y);',
+      )
+      shader.fragmentShader = 'varying vec2 exposed; uniform float night; uniform vec3 enamel; uniform bool ink;\n' + shader.fragmentShader.replace(
         '#include <map_fragment>',
         `
         vec3 pigment = texture2D(map,vMapUv).rgb;
         // The authoring UVs are planar projections at two metres per tile.
-        float y = (1.0-vMapUv.y)*2.0;
+        float y = exposed.x;
         float soil = 1.0 - texture2D(map, vMapUv*vec2(.61,.33)).g;
         float runoff = exp(-12.*abs(1.76-y)) + exp(-15.*abs(.84-y));
         float splash = (1.0-smoothstep(.31,1.05,y)) * step(.26,y);
         diffuseColor.rgb *= mix(vec3(1.),pigment,.29+.23*splash+.17*runoff);
         diffuseColor.rgb *= max(vec3(.29),1.-vec3(.52,.73,.92)*(soil*(runoff*2.13+splash*.88)+splash*.17));
+        // Wind strips the crown irregularly and leaves crust on the gutters.
+        float roof = smoothstep(3.04,3.13,y + .08*soil);
+        float ledge = 1.-smoothstep(.0,.034,abs(y-1.55));
+        float rime = smoothstep(.1,.83,exposed.y + soil*.66) * max(roof,ledge);
+        rime = max(rime,roof*smoothstep(.03,.29,soil));
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.77,.8,.83)*pigment,night*rime);
+      `,
+      ).replace(
+        '#include <opaque_fragment>',
+        `
+        if (ink) {
+          vec3 plate = mix(enamel,vec3(.62,.67,.72),rime);
+          outgoingLight = mix(plate,outgoingLight,.13);
+        }
+        #include <opaque_fragment>
       `,
       )
     }
@@ -187,10 +213,13 @@ export function surfaces(mats: Record<string, T.MeshStandardMaterial>, diesel = 
       float film = clamp(dirt*.4+frost*(.12+.78*dirt),0.,1.)*(1.-.86*windscreen);
       // Keep the near-normal view down the road clear for the driver.
       float reflection = mix(.29+.48*rim,.34+.34*rim,windscreen)*mix(.26,1.,outside);
+      float edge = outside*night*(1.-smoothstep(.0,.043+.065*dirt,abs(pane.y-1.755)));
+      film += edge*(.34+.48*dirt);
       float visor = windscreen * smoothstep(2.67,2.69,pane.y);
       image *= 1.-.73*visor;
       vec3 tint = mix(vec3(.94,.94,1.),vec3(.14,.20,.33),night);
       outgoingLight = outgoingLight*.43 + tint * (image*reflection+vec3(.39,.42,.44)*film);
+      outgoingLight += vec3(.16,.18,.19)*edge;
       diffuseColor.a = clamp(.31+.19*outside-.16*windscreen+.39*rim+film+.25*visor,.14,.87);
       ${
         diesel

@@ -1,3 +1,4 @@
+import { screenPrint } from './edition.ts'
 import { loadCrew } from './worker.ts'
 import * as T from 'three'
 import { finish } from './finish.ts'
@@ -71,7 +72,6 @@ export async function makeScene() {
   scene.environment = makeWinterEnvironment(renderer)
   scene.environmentIntensity = 0.42
   document.body.prepend(renderer.domElement)
-  const draw = finish(renderer, scene, camera)
   const [bus, worldAssets] = await Promise.all([
     fleetView(modelOf(pref.model)),
     loadWorldAssets(),
@@ -81,6 +81,8 @@ export async function makeScene() {
   const city = new City(scene, worldAssets),
     balt = new BaltCity(city),
     winter = new Winter(scene)
+  city.sky.userData.skyUniforms.uFogColor.value = winter.fog.color
+  const draw = finish(renderer, scene, camera, winter, bus.root)
 
   // Low cool Baltic night fill + low-intensity cold moonlight (#3a5075) casting soft shadows
   const ambient = new T.HemisphereLight(0x283a56, 0x151922, 0.34)
@@ -184,23 +186,38 @@ export async function makeScene() {
   const camParam = survey || params.get('world')
   const daylight = params.has('day') && !!survey
   function districtLight(on: boolean) {
-    ambient.color.setHex(daylight ? 0xd4e1f3 : on ? 0x859cc2 : 0x283a56)
-    ambient.groundColor.setHex(daylight ? 0xa9a5a1 : on ? 0x50516a : 0x151922)
-    ambient.intensity = daylight ? 1.82 : on ? 0.67 : 0.34
-    moon.color.setHex(daylight ? 0xffefdd : on ? 0x758cb5 : 0x3a5075)
-    moon.intensity = daylight ? 1.5 : on ? 0.54 : 0.35
+    const ink = screenPrint.value && !daylight
+    ambient.color.setHex(daylight ? 0xd4e1f3 : ink ? 0xc3cfce : 0xacbad1)
+    ambient.groundColor.setHex(daylight ? 0xa9a5a1 : ink ? 0x9baeb0 : 0x777586)
+    ambient.intensity = daylight ? 1.82 : ink ? 1.31 : on ? .91 : .79
+    moon.color.setHex(daylight ? 0xffefdd : ink ? 0xffedcd : 0xb6c4df)
+    moon.intensity = daylight ? 1.5 : ink ? 1.1 : .47
   }
   // Visiting multiple viewpoints in one inspector session exercises the
   // same scenery unload and reload path as turning back during a trip.
   const viewpoint = () => (location.hash.slice(1) || camParam || '').split(',').map(Number)
   let fixedCam = camParam ? viewpoint() : null
   if (camParam) window.addEventListener('hashchange', () => (fixedCam = viewpoint()))
+  function park(p: {x:number;z:number;yaw:number}) {
+    const { base: y, pitch, roll } = attitude({ ...newBus(bus.active.model), ...p, district: true })
+      bus.root.position.set(p.x, y, p.z)
+      bus.root.rotation.set(pitch, p.yaw, roll, 'YXZ')
+      bus.shadow.position.set(p.x, y + 0.019, p.z)
+      bus.shadow.quaternion.copy(bus.root.quaternion)
+      bus.shadow.rotateX(-Math.PI / 2)
+      bus.poles.forEach((f, i) => f(new V(i ? 0.388 : -0.388, 3.54, 6.631)))
+    return y
+  }
   function menu(t: number) {
     lights(true)
     if (fixedCam && fixedCam.length >= 6 && fixedCam.every(Number.isFinite)) {
       if (survey) {
-        bus.root.visible = bus.shadow.visible = false
-        const [x, z, bearing, eye, pitch, hfov] = fixedCam
+        // Optional vehicle pose and storm strength for repeatable art reviews.
+        const [x, z, bearing, eye, pitch, hfov, busX, busZ, heading, gust = .32] = fixedCam
+        const storm = T.MathUtils.clamp(gust,0,1)
+        const showBus = fixedCam.length >= 9 && !daylight
+        bus.root.visible = bus.shadow.visible = showBus
+        if (showBus) park({x:busX,z:busZ,yaw:-heading*Math.PI/180})
         const f = { x, z },
           rad = Math.PI / 180
         camera.position.set(x, ground(x, z) + eye, z)
@@ -215,14 +232,14 @@ export async function makeScene() {
           camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
         }
         districtLight(true)
-        balt.update(f, t, 0.32, top ? eye : 0)
+        balt.update(f, t, storm, top ? eye : 0)
         winter.update(
           t,
-          0.32,
+          storm,
           -z,
           0,
           bus.root,
-          false,
+          showBus,
           renderer.domElement.height,
           pref.quality,
           city.lamps,
@@ -234,11 +251,11 @@ export async function makeScene() {
           winter.fog.color.setHex(0xb8c5d0)
           winter.fog.density = pitch === -90 ? 0.00045 : 0.005
           city.lamps.forEach((l) => (l.intensity = 0))
-          winter.snow.visible = winter.veil.visible = false
+          winter.snow.visible = false
         }
         updateShadows(-z, 0, f)
         balt.reflect(renderer, camera, pref.quality > 0 && !daylight ? t : -1)
-        draw(true)
+        draw(daylight)
         const dataset = document.body.dataset
         dataset.camera = fixedCam.join(',')
         dataset.sections = String(balt.chunks.size)
@@ -267,7 +284,7 @@ export async function makeScene() {
       )
       updateShadows(sAt, 0)
       city.reflect(renderer, camera, cy < 6 ? t : -1)
-      draw(true)
+      draw()
       const cameraKey = fixedCam.join(',')
       if (document.body.dataset.camera !== cameraKey) {
         document.body.dataset.camera = cameraKey
@@ -277,24 +294,18 @@ export async function makeScene() {
     }
     if (districtMode()) {
       const p = track(0, 0),
-        { base: y, pitch, roll } = attitude({ ...newBus(bus.active.model), ...p, district: true })
+        y = park(p)
       const passengerSide = bus.active.model === 'ikarus'
       const eye = world(p, (passengerSide ? 6.75 : -6.64) + 0.41 * Math.sin(t * 0.095), -12.4),
         at = passengerSide ? world(p, 2.09, -1.24) : world(p, 2.56, -2.73)
       districtLight(true)
-      if (passengerSide) {
+      if (passengerSide && !screenPrint.value) {
         // The kerbside view is backlit by the stop. Lift the shaded paint
         // with cool snow bounce for the preview, including on Low.
         ambient.color.setHex(0xa6b8d3)
         ambient.groundColor.setHex(0x646781)
         ambient.intensity = 0.94
       }
-      bus.root.position.set(p.x, y, p.z)
-      bus.root.rotation.set(pitch, p.yaw, roll, 'YXZ')
-      bus.shadow.position.set(p.x, y + 0.019, p.z)
-      bus.shadow.quaternion.copy(bus.root.quaternion)
-      bus.shadow.rotateX(-Math.PI / 2)
-      bus.poles.forEach((f, i) => f(new V(i ? 0.388 : -0.388, 3.54, 6.631)))
       camera.position.set(eye.x, ground(eye.x, eye.z) + 1.27, eye.z)
       camera.lookAt(at.x, y + 1.985, at.z)
       camera.fov = Math.min(87, Math.max(passengerSide ? 37 : 36, 61 / camera.aspect))
@@ -315,7 +326,7 @@ export async function makeScene() {
       )
       updateShadows(-p.z, 0, p)
       balt.reflect(renderer, camera, pref.quality > 0 ? t : -1)
-      draw(true)
+      draw()
       return
     }
     if (balt.active) {
@@ -345,7 +356,7 @@ export async function makeScene() {
     )
     updateShadows(0, 0)
     city.reflect(renderer, camera, t)
-    draw(true)
+    draw()
   }
   return {
     draw,
@@ -391,9 +402,9 @@ export function vehicleLights(root: T.Object3D) {
         else lamp.position.set(0.975 * side, 0.851, i % 4 === 0 ? -5.712 : -5.586)
       })
     }
-    head.intensity = on ? 590 : 0
-    inside.intensity = cabin ? 7.5 : standby ? 1.2 : 0
-    inside.color.setHex(cabin ? 0xfff1de : 0xff2b10)
+    head.intensity = on ? 720 : 0
+    inside.intensity = cabin ? 10.5 : standby ? 1.2 : 0
+    inside.color.setHex(cabin ? 0xffd69f : 0xff2b10)
     bulbs.forEach((o) => (o.visible = on))
   }
   return lights

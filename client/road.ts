@@ -1,3 +1,4 @@
+import { screenPrint } from './edition.ts'
 import * as T from 'three'
 import { canvas, rng } from './art.ts'
 import { curb } from '../shared/obstacles.ts'
@@ -403,6 +404,7 @@ export function road() {
     shader.uniforms.reflectStreet = enabled
     shader.uniforms.streetProject = projection
     shader.uniforms.winterArterial = district
+    shader.uniforms.ink = screenPrint
     shader.vertexShader =
       'uniform mat4 streetProject; varying vec4 streetUv; varying vec2 streetXZ;\n' +
       shader.vertexShader.replace(
@@ -414,7 +416,7 @@ export function road() {
    `,
       )
     shader.fragmentShader =
-      'uniform sampler2D streetReflection; uniform bool reflectStreet; varying vec4 streetUv; varying vec2 streetXZ; uniform bool winterArterial;\n' +
+      'uniform sampler2D streetReflection; uniform bool reflectStreet; varying vec4 streetUv; varying vec2 streetXZ; uniform bool winterArterial, ink;\n' +
       shader.fragmentShader
         .replace(
           '#include <map_fragment>',
@@ -428,7 +430,11 @@ export function road() {
         float coverage = smoothstep(.065,.48,rNear.b);
         float brine = clamp(.56+churn.r*.54+rWide.g*.34,.58,1.);
         rNear = mix(rNear*.84+vec3(.016,.017,.019),rNear*brine*.7+.032*churn,coverage);
-        rNear = mix(rNear,vec3(.058,.058,.061)+.16*churn, .23);
+        // Fresh snow settles between tyre paths. The original roughness mask
+        // keeps the exposed wheel tracks wet where the lane is compacted.
+        float crust = smoothstep(.10,.51,coverage*(.62 + churn.r));
+        rNear = mix(rNear,vec3(.56,.60,.66),crust*(.37+.36*churn.b));
+        rNear += .012*churn;
       }
       diffuseColor.rgb *= rNear * mix(vec3(1.0), rWide / 0.45, 0.24);
     `,
@@ -437,7 +443,7 @@ export function road() {
           '#include <roughnessmap_fragment>',
           `
       vec4 asphalt = texture2D(normalMap,vNormalMapUv);
-      float roughnessFactor = asphalt.a;
+      float roughnessFactor = ink ? .89 : asphalt.a;
     `,
         )
         .replace(
@@ -458,6 +464,12 @@ export function road() {
         float wet = puddle * fresnel * edgeFade;
         vec3 reflection = texture2D(streetReflection,sampleUv).rgb;
         outgoingLight = mix(outgoingLight, reflection, wet);
+      }
+      if (ink) {
+        // Dark, relatively flat asphalt with broken ochre reflections.
+        float lit = smoothstep(.025,.16,outgoingLight.r - outgoingLight.b);
+        vec3 tar = vec3(.004,.01,.015) + rNear.g * vec3(.045,.065,.063);
+        outgoingLight = mix(tar,vec3(.72,.37,.025),lit);
       }
       #include <opaque_fragment>
     `,

@@ -1,3 +1,4 @@
+import { screenPrint } from './edition.ts'
 import * as T from 'three'
 import { canvas, fade, rng } from './art.ts'
 import { noise } from './road.ts'
@@ -986,6 +987,7 @@ export function sky() {
     uTime: { value: 0 },
     uStorm: { value: 0.38 },
     uFogColor: { value: new T.Color(0x0b101b) },
+    uInk: screenPrint,
     uMoonDir: { value: new T.Vector3(-16.0, 23.0, -42.0).normalize() },
   }
 
@@ -1008,6 +1010,7 @@ export function sky() {
       uniform float uStorm;
       uniform vec3 uFogColor;
       uniform vec3 uMoonDir;
+      uniform bool uInk;
       varying vec3 vDir;
 
       // Smooth 2D value noise with quintic Hermite curve & rotated octaves (zero grid artifacts)
@@ -1088,6 +1091,14 @@ export function sky() {
         float coverShift = 0.08 * uStorm;
         float lowCloud = smoothstep(0.28 - coverShift, 0.76 - coverShift * 0.4, cloudField);
 
+        // Use the cloud silhouette as the second ink plate. The print
+        // pass turns the transition into a screen of teal dots.
+        if (uInk) {
+          float coverage = smoothstep(.5,.8,cloudField+.04*highCloud);
+          gl_FragColor = vec4(mix(vec3(.002,.006,.009),vec3(.014,.049,.054),coverage),1.);
+          return;
+        }
+
         // Directional density gradient toward moon for sculpted 3D cloud edges & silver lining
         vec2 moonStep = normalize(uMoonDir.xz + vec2(1e-4)) * 0.14;
         float litSample = fbm6(pL + moonStep);
@@ -1122,7 +1133,10 @@ export function sky() {
         float cloudVis = lowCloud * smoothstep(0.015, 0.16, elev);
         col = mix(col, lowCol, cloudVis * (0.86 + 0.10 * uStorm));
 
-        // 5. Subtle misty horizon glow locked cleanly to uFogColor (#0b101b)
+        // Light reflected from the street into the underside of low snow clouds.
+        col += uFogColor * (.23 + .49*lowCloud) * (1.-.72*elev);
+        col += urbanBounce * lowCloud * .72;
+
         vec3 horizonGlow = uFogColor + vec3(0.010, 0.0055, 0.0025) * cityBias * (0.72 + 0.28 * uStorm);
         float mistBand = exp(-elev * (7.2 + uStorm * 3.0));
         col = mix(col, horizonGlow, clamp(mistBand, 0.0, 1.0));
@@ -1130,7 +1144,7 @@ export function sky() {
 
         // Smooth sub-horizon fill for elevated/aerial camera angles & reflections
         if (d.y < 0.0) {
-          col = mix(uFogColor, uFogColor * 0.45, smoothstep(0.0, -0.32, d.y));
+          col = mix(uFogColor, uFogColor * 0.45, smoothstep(0.0, 0.32, -d.y));
         }
 
         // Interleaved gradient noise dithering to eliminate dark-sky 8-bit contour banding

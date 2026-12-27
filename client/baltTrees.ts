@@ -73,10 +73,10 @@ function crown() {
       g.lineTo(...b)
       g.stroke()
       // Broken ribbons of snow collect mainly on the upper side of shallow forks.
-      if (snow > 0.31 && radius > 0.005) {
+      if (snow > 0.14 && radius > 0.003) {
         const rise = radius * 0.75
-        g.lineWidth = 0.004 + radius * Math.min(snow, 0.47)
-        g.strokeStyle = snow > 0.63 ? '#e3e7e9' : '#adb6bd'
+        g.lineWidth = 0.011 + radius * Math.min(.38 + snow, .88)
+        g.strokeStyle = snow > .38 ? '#f2f4fa' : '#cdd5de'
         g.beginPath()
         g.moveTo(a[0] + dx * 0.1, a[1] + dy * 0.1 + rise)
         g.lineTo(mx, my + rise)

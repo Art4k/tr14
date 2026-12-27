@@ -1,3 +1,4 @@
+import { slot } from './edition.ts'
 import { gridBasis } from '../shared/expedition.ts'
 import { dist, clamp, type Point } from '../shared/route.ts'
 import { position, walk, type Game, type Player } from '../shared/game.ts'
@@ -81,8 +82,8 @@ export class Link {
         this.rewind()
         this.resume = { type: 'resume', code: m.code, token: m.token }
         const resume = JSON.stringify(this.resume)
-        sessionStorage.rejoin = resume
-        localStorage.lastRoom = resume
+        sessionStorage[slot('rejoin')] = resume
+        localStorage[slot('lastRoom')] = resume
       }
       if (m.state) {
         this.lastState = performance.now()
