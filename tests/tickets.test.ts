@@ -1,4 +1,14 @@
 import { test } from 'node:test'
+import { Box3, BufferGeometry, Matrix4, Triangle, Vector3 } from 'three'
+import {
+  die,
+  hardware,
+  pivotY,
+  pivotZ,
+  punchMotion,
+  slipLength,
+  slipWidth,
+} from '../client/punchGeometry.ts'
 import assert from 'node:assert/strict'
 import { NodeIO } from '@gltf-transform/core'
 import { EXTMeshoptCompression } from '@gltf-transform/extensions'
@@ -93,7 +103,46 @@ test('the server verifies range, player state, index and exclusive use of each l
   assert.equal(q.marks[0], '1')
 })
 
-test('winter crew have four distinct bodies, articulated limbs and two detailed glove poses', async () => {
+// The common paper frame is independent of the printed orientation. The
+// extra 0.15 mm per side catches nearly coplanar surfaces as well as cuts.
+const paper = new Box3().setFromCenterAndSize(new Vector3(), new Vector3(slipWidth, slipLength, 0.0003))
+
+test('paper clears the case, die pins and lever from approach through withdrawal', () => {
+  const { body, lever } = hardware()
+  const pins = [...new Set(patterns.flat())].map(die)
+  const triangle = new Triangle()
+  function clear(part: BufferGeometry, toPaper: Matrix4) {
+    const points = part.getAttribute('position')
+    for (let i = 0; i < points.count; i += 3) {
+      triangle.a.fromBufferAttribute(points, i).applyMatrix4(toPaper)
+      triangle.b.fromBufferAttribute(points, i + 1).applyMatrix4(toPaper)
+      triangle.c.fromBufferAttribute(points, i + 2).applyMatrix4(toPaper)
+      if (paper.intersectsTriangle(triangle)) return false
+    }
+    return true
+  }
+  for (let frame = 0; frame <= 120 * punchDuration; frame++) {
+    const t = frame / 120
+    const { x, y, z, turn, angle } = punchMotion(t)
+    const toPaper = new Matrix4().makeRotationZ(turn).setPosition(x, y, z).invert()
+    assert(clear(body, toPaper), 'case at ' + t)
+    for (const pin of pins) assert(clear(pin, toPaper), 'pin at ' + t)
+    const handle = new Matrix4().makeRotationX(angle).setPosition(0, pivotY, pivotZ)
+    assert(clear(lever, toPaper.multiply(handle)), 'lever at ' + t)
+  }
+  const pressed = punchMotion(0.94)
+  assert(pressed.angle < 0)
+  // All hole centres must actually be on the paper when the lever closes.
+  for (const pin of pins) {
+    pin.computeBoundingBox()
+    const tip = pin.boundingBox!.getCenter(new Vector3())
+    assert(Math.abs(tip.x - pressed.x) < slipWidth / 2)
+    assert(Math.abs(tip.y - pressed.y) < slipLength / 2)
+    assert(Math.abs(pin.boundingBox!.max.z - pressed.z) < 0.001)
+  }
+})
+
+test('winter crew have four bodies, articulated limbs and four glove poses', async () => {
   await MeshoptDecoder.ready
   const io = new NodeIO()
     .registerExtensions([EXTMeshoptCompression])
@@ -116,11 +165,22 @@ test('winter crew have four distinct bodies, articulated limbs and two detailed 
     'Boot',
     'Grip',
     'Palm',
+    'Walk',
+    'Pinch',
   ]) {
     const p = parts.get(name)!
     assert(p.getAttribute('COLOR_0'))
     assert(p.getAttribute('NORMAL'))
     assert(p.getIndices()!.getCount() > 750)
+  }
+  // The ticket and its gripping hand share a local frame for the whole stroke.
+  const pinch = parts.get('Pinch')!
+  const indices = pinch.getIndices()!.getArray()!
+  const positions = pinch.getAttribute('POSITION')!.getArray()!
+  const vertex = (i: number) => new Vector3().fromArray(positions, indices[i] * 3)
+  for (let i = 0; i < indices.length; i += 3) {
+    const tri = new Triangle(vertex(i), vertex(i + 1), vertex(i + 2))
+    assert(!paper.intersectsTriangle(tri), 'the ticket cuts through a finger')
   }
   const shapes = [0, 1, 2, 3].map((n) => parts.get('Coat' + n)!.getAttribute('POSITION')!)
   assert.equal(new Set(shapes).size, 4)

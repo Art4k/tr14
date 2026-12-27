@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-27 · First-person gloves and ticket clearance
+
+The [walking view](screenshots/crew/walk.jpg) now uses a dedicated curled right glove and its mirrored left counterpart. The thumbs face each other and the glove backs face the player. A separate [pinch pose](screenshots/crew/skoda-punch.jpg) holds the top corner between finger and thumb. The camera shows the side of the slot while the ticket aligns overhead, descends behind the steel lever and lifts clear before turning away. Shortening the lever tip and shifting its pivot gives both [ticket orientations](screenshots/crew/validate.jpg) room through the stroke.
+
+The new geometry test checks the housing, each pin position and the rotating lever against the paper at 120 samples per second. It also checks the packed pinching glove for intersections with the ticket. A separate check found no contact between the fingers and the housing, rail or lever envelopes. Reviewed the walking pose at 56°, 78° and 105° at rest and at both ends of a stride. Browser runs covered all three punches on the Škoda and Ikarus, driving and saved marks. The production build and all 64 automated tests passed. Independent clients verified the moving aisle, driver handover, reconnect and restart. The final cuff adjustment was checked in a separate first-person walking run.
+
+Rebuilt all models with Blender 5.3.1 and retained the new crew file. The Ikarus export matched the shipped model byte for byte. The Škoda export varied in texture coordinates only, so the existing vehicle assets remain in place. Recaptured 12 Škoda and 13 Ikarus views and the local photo comparison and overlay. Verified all six original reference photos.
+
 ## 2026-12-27 · Winter crew and ticket punches
 
 Blender 5.3.1 produced [four crew members](screenshots/crew/crew.jpg). The [older driver](screenshots/crew/portrait.jpg) wears a peaked cap and a lined, double-breasted coat. The first player takes that appearance. Other players keep their own faces and clothing when the driver changes. The first-person arms use the player's coat and switch between [walking](screenshots/crew/walk.jpg), gripping the [Škoda wheel](screenshots/crew/skoda-wheel.jpg) or [Ikarus wheel](screenshots/crew/ikarus-wheel.jpg), and [holding a ticket](screenshots/crew/skoda-punch.jpg).

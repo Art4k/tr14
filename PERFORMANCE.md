@@ -1,5 +1,9 @@
 # Performance
 
+## 2026-12-27 · First-person hand poses
+
+The updated `crew.glb` is 551,652 bytes with 58,238 triangles across 12 nodes. The two new poses add 92,296 bytes. Walking draws two instances of the 5,252-triangle right glove, with the left mirrored. During a punch the pair is hidden and the 4,210-triangle pinch pose holds the paper. Both poses share a generated 256 × 256 leather texture. The third-person models, crowd geometry and steering gloves retain their original meshes.
+
 ## 2026-12-27 · Winter crew and tickets
 
 Asset | Packed GLB | Triangles | Nodes | Materials

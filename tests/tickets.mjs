@@ -88,6 +88,8 @@ try {
   const start = player().stamped
   await wait(() => g.time - start > 0.55, 'paper in')
   await snap('punch')
+  await wait(() => g.time - start > 0.91, 'lever pressed')
+  await snap('pressed')
   await wait(() => g.time - start > 1.17, 'paper out')
   await snap('out')
   await wait(() => g.time - start > 2, 'release')

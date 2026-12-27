@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { die, hardware, pivotY, pivotZ, punchMotion, slipLength, slipWidth } from './punchGeometry.ts'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { machines, patterns, punchDuration, tickets } from '../shared/tickets.ts'
 import type { Game, Player } from '../shared/game.ts'
@@ -75,92 +75,16 @@ function metal() {
     emissiveIntensity: 0.75,
   })
 }
-function hardware() {
-  const parts: T.BufferGeometry[] = []
-  function add(raw: T.BufferGeometry, tile: number, x: number, y: number, z: number, rx = 0, rz = 0) {
-    const geo = raw.index ? raw.toNonIndexed() : raw
-    const uv = geo.getAttribute('uv')
-    for (let j = 0; j < uv.count; j++) {
-      uv.setXY(
-        j,
-        (tile % 2) * 0.5 + 0.003 + 0.494 * uv.getX(j),
-        0.503 - Math.floor(tile / 2) * 0.5 + 0.494 * uv.getY(j),
-      )
-    }
-    geo.rotateX(rx).rotateZ(rz).translate(x, y, z)
-    parts.push(geo)
-  }
-  const box = (
-    tile: number,
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    r = 0.003,
-    rx = 0,
-  ) => add(new RoundedBoxGeometry(w, h, d, 1, r), tile, x, y, z, rx)
-  const pin = (tile: number, x: number, y: number, z: number, r: number, d: number, side = false) =>
-    add(
-      new T.CylinderGeometry(r, r, d, 12),
-      tile,
-      x,
-      y,
-      z,
-      side ? 0 : Math.PI / 2,
-      side ? Math.PI / 2 : 0,
-    )
-  // Local +Z points into the aisle. Body is folded around the open slot.
-  box(1, 0, -0.021, 0.028, 0.088, 0.294, 0.012)
-  for (const y of [-0.141, 0.089]) {
-    box(1, 0, y, 0, 0.053, 0.026, 0.057, 0.01)
-    pin(3, 0, y, 0.034, 0.009, 0.009)
-    box(2, 0, y, 0.039, 0.013, 0.002, 0.001, 0.0004)
-  }
-  box(1, 0, -0.105, 0.091, 0.111, 0.011, 0.133)
-  box(0, 0, 0, 0.071, 0.105, 0.203, 0.074, 0.006)
-  box(0, 0, -0.058, 0.123, 0.105, 0.088, 0.045, 0.005)
-  box(0, 0, 0.043, 0.144, 0.105, 0.118, 0.007)
-  box(2, 0, 0.04, 0.109, 0.089, 0.109, 0.006)
-  box(1, 0, 0.046, 0.138, 0.093, 0.092, 0.005)
-  box(3, 0, 0.097, 0.142, 0.094, 0.009, 0.008)
-  for (const s of [-1, 1]) {
-    box(2, s * 0.045, 0.027, 0.111, 0.005, 0.108, 0.008)
-    pin(1, s * 0.051, -0.041, 0.121, 0.011, 0.006, true)
-    pin(3, s * 0.055, -0.041, 0.121, 0.006, 0.003, true)
-    pin(1, s * 0.034, -0.077, 0.146, 0.006, 0.004)
-  }
-  pin(1, 0, -0.041, 0.121, 0.007, 0.111, true)
-  const body = mergeGeometries(parts)!
-  parts.length = 0
-  // Bent lip of the thumb plate and its axle rotate together.
-  box(1, 0, 0.069, 0, 0.087, 0.132, 0.007)
-  box(1, 0, 0.147, 0.006, 0.049, 0.043, 0.008, 0.003, 0.43)
-  box(1, 0, 0.184, 0.023, 0.049, 0.057, 0.008, 0.004, 0.43)
-  box(3, 0, 0.207, 0.034, 0.039, 0.008, 0.005, 0.002, 0.43)
-  const lever = mergeGeometries(parts)!
-  return { body, lever, material: metal() }
-}
-
-let shared: ReturnType<typeof hardware> | undefined
+let shared: (ReturnType<typeof hardware> & { material: T.Material }) | undefined
 const y = 1.928
 const quarter = Math.PI / 2
 export function punches(model: Model) {
-  const { body, lever, material } = (shared ??= hardware())
+  const { body, lever, material } = (shared ??= { ...hardware(), material: metal() })
   const group = new T.Group()
   const stations = machines[model]
   // Batch housings and pins into one static draw per vehicle.
   const fixedParts = stations.flatMap(({ x, z }, i) => {
-    const parts = [
-      body,
-      ...patterns[i].map((bit) =>
-        new T.CylinderGeometry(0.0025, 0.0025, 0.013, 8)
-          .toNonIndexed()
-          .rotateX(quarter)
-          .translate((1 - (bit % 3)) * 0.006, 0.071 + Math.floor(bit / 3) * 0.006, 0.109),
-      ),
-    ]
+    const parts = [body, ...patterns[i].map(die)]
     return parts.map((part) => part.clone().rotateY(quarter).translate(x, y, z))
   })
   const fixed = new T.Mesh(mergeGeometries(fixedParts)!, material)
@@ -171,7 +95,7 @@ export function punches(model: Model) {
     anchor.rotation.y = quarter
     group.add(anchor)
     const handle = new T.Mesh(lever, material)
-    handle.position.set(0, -0.041, 0.121)
+    handle.position.set(0, pivotY, pivotZ)
     anchor.add(handle)
     return { anchor, handle, paper: null as ReturnType<typeof paper> | null }
   })
@@ -189,25 +113,18 @@ export function punches(model: Model) {
       }
       const elapsed = g.time - q.stamped
       const smooth = (a: number, b: number) => T.MathUtils.smoothstep(elapsed, a, b)
-      const press = smooth(0.74, 0.9) - smooth(0.98, 1.14)
-      slot.handle.rotation.x = -press * 0.105
+      const motion = punchMotion(elapsed)
+      slot.handle.rotation.x = motion.angle
       if (elapsed < 0) continue
       const slip = (slot.paper ??= paper(slot.anchor))
-      slip.pose(
-        q.look,
-        q.stub,
-        elapsed >= 0.89 ? i + 1 : 0,
-        smooth(0.22, 0.6),
-        smooth(1.11, 1.37),
-        smooth(1.46, 1.84),
-      )
+      slip.pose(q.look, q.stub, elapsed >= 0.89 ? i + 1 : 0, motion)
       if (q.id !== local.id || external || !q.inside || q.seat >= 0 || q.down || g.bus.driver === q.id)
         continue
       focus = true
       const f = smooth(0, 0.27) - smooth(1.48, punchDuration)
       // View from the aisle side, clear of the front cab partition.
-      const eye = slot.anchor.localToWorld(new V(-0.166, 0.259, 0.451))
-      const target = slot.anchor.localToWorld(new V(0, 0.077, 0.105))
+      const eye = slot.anchor.localToWorld(new V(-0.238, 0.297, 0.463))
+      const target = slot.anchor.localToWorld(new V(0, 0.115, 0.114))
       const orientation = camera.quaternion.clone()
       const origin = camera.position.clone()
       camera.position.copy(eye)
@@ -229,30 +146,30 @@ function paper(anchor: T.Group) {
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
   const mesh = new T.Mesh(
-    new T.PlaneGeometry(0.069, 0.119),
+    new T.PlaneGeometry(1, 1),
     new T.MeshBasicMaterial({ map, color: 0xddd4c6, side: T.DoubleSide, alphaTest: 0.5 }),
   )
   const hand = paperHand()
   group.add(mesh, hand.group)
   let last = -1,
     holes = -1
-  function pose(look: number, i: number, mark: number, insert: number, remove: number, leave: number) {
+  function pose(look: number, i: number, mark: number, motion: ReturnType<typeof punchMotion>) {
     hand.dress(look)
     group.visible = true
     if (i !== last || mark !== holes) {
       printTicket(source, i, mark)
       map.needsUpdate = true
-      mesh.scale.set(tickets[i].wide ? 1.724 : 1, tickets[i].wide ? 0.58 : 1, 1)
+      mesh.scale.set(
+        tickets[i].wide ? slipLength : slipWidth,
+        tickets[i].wide ? slipWidth : slipLength,
+        1,
+      )
       mesh.rotation.z = tickets[i].wide ? -quarter : Math.PI
       last = i
       holes = mark
     }
-    group.position.set(
-      0.13 * (1 - insert + leave),
-      0.2 - 0.08 * insert + 0.126 * remove + 0.21 * leave,
-      0.115 + 0.058 * (1 - insert + remove),
-    )
-    group.rotation.z = -0.42 * (1 - insert) + 0.12 * remove
+    group.position.set(motion.x, motion.y, motion.z)
+    group.rotation.z = motion.turn
   }
   return { group, pose }
 }

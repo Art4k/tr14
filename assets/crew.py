@@ -956,6 +956,213 @@ loft(
 oval(brass, 0.027, -0.094, 0.071, 0.005, 0.005, 0.003)
 part("Grip", -0.25, 1.08)
 
+# Close-up right glove. Fingers point along -Z, dorsum is +Y, thumb is -X.
+# Use the same wrist and back in the walking and ticket-pinching poses.
+oxhide = 0x806B52
+piping = 0x79644D
+thread = 0xB49A72
+
+
+def glove_back():
+    sections = [
+        # Distance down hand, half width, half height, crease depth, brightness
+        (-32, 52, 39, 0, 0.50),
+        (-26, 54, 41, 0, 1.09),
+        (-23, 54, 41, 0, 0.87),
+        (-20, 51, 38, 0, 0.53),
+        (-17, 51, 37, 1, 0.86),
+        (-7, 48, 34, 1, 0.74),
+        (-4, 46, 32, 1, 0.54),
+        (0, 47, 33, 1, 0.84),
+        (4, 46, 31, 2, 0.66),
+        (7, 44, 30, 2, 0.59),
+        (10, 46, 32, 2, 1.03),
+        (14, 44, 31, 2, 0.85),
+        (17, 43, 29, 2, 0.55),
+        (20, 44, 31, 2, 0.94),
+        (28, 44, 30, 3, 0.78),
+        (31, 44, 29, 3, 0.65),
+        (35, 45, 30, 3, 1.0),
+        (44, 46, 28, 3, 0.88),
+        (51, 47, 27, 3, 0.79),
+        (60, 49, 26, 2, 0.97),
+        (71, 51, 26, 1, 1.03),
+        (82, 52, 25, 1, 0.92),
+        (89, 52, 24, 1, 1.06),
+        (96, 51, 21, 1, 1.04),
+        (102, 47, 17, 1, 0.87),
+        (107, 40, 13, 1, 0.73),
+        (110, 31, 9, 0, 0.63),
+    ]
+
+    def section(l, w, h, crease, light):
+        for i in range(32):
+            a = tau * i / 32
+            s, c = sin(a), -cos(a)
+            x = w * s * (1.42 - 0.42 * s * s)
+            knuckles = max(0, c) * max(0, 1 - abs(l - 91) / 24)
+            y = h * c * (1.27 - 0.27 * c * c) + 2.4 * knuckles * sin(4.5 + x * 0.244)
+            ripple = sin(a * 6 + l * 0.12) + 0.45 * cos(a * 9 - l * 0.04)
+            distance = l + crease * (sin(a * 3 - l * 0.06) + 0.45 * sin(7 * a))
+            distance -= max(0, (l - 65) / 45) * (x * 0.12 + x * x * 0.003)
+            y += 0.53 * crease * ripple - max(0, l - 80) * 0.15
+            patina = 0.92 + 0.055 * ripple + 0.14 * max(0, c)
+            yield (x / 1000, y / 1000, -distance / 1000), tint(oxhide, light * patina)
+
+    rings([section(*row) for row in sections], 32)
+    # Three raised darts, with a lighter line along the welt.
+    for side in (-1, 0, 1):
+        path = [
+            (side * w / 1000, (y - side * side * 0.9) / 1000, -l / 1000)
+            for l, w, y in [
+                (33, 15, 29),
+                (45, 17, 27.5),
+                (53, 18, 26.4),
+                (63, 20, 25.9),
+                (74, 22, 25.5),
+                (83, 24, 24.7),
+                (93, 25, 22.8),
+            ]
+        ]
+        tube(piping, [0.0007, 0.0016, 0.0019, 0.0019, 0.0019, 0.0015, 0.0006], path)
+        tube(thread, 0.00055, [(x + 0.0006, y + 0.0015, z) for x, y, z in path])
+    tube(
+        piping,
+        0.0013,
+        [
+            (0.052 * sin(tau * i / 32), 0.039 * cos(tau * i / 32), 0.021)
+            for i in range(33)
+        ],
+    )
+
+
+def digit(path, radius, value=1, seam=True):
+    # Taper the pads and gather the leather at each bend. Dimensions in mm.
+    sizes = [r / 1000 for r in radius]
+    points = [Vector(p) / 1000 for p in path]
+    tube(tint(oxhide, value), sizes, points, 14)
+    if not seam:
+        return
+    # The walking glove has a welt on the thumb side of each finger.
+    welt = []
+    for i, p in enumerate(points):
+        direction = (
+            points[min(i + 1, len(points) - 1)] - points[max(i - 1, 0)]
+        ).normalized()
+        edge = Vector((-1, 0.33, 0))
+        edge = (edge - direction * direction.dot(edge)).normalized()
+        welt.append(p + edge * sizes[i] * 0.98)
+    tube(piping, 0.00059, welt, 5)
+
+
+glove_back()
+for i, (x, length, curl) in enumerate(
+    [(-37, 77, 0.87), (-12, 82, 0.97), (13, 76, 1.03), (37, 64, 1.06)]
+):
+    # Each fingertip hooks towards the palm at a different height.
+    base = 100 - [1, 0, 3, 10][i]
+    path = []
+    for t, bend in [
+        (-0.2, 0),
+        (0, 0),
+        (0.12, -0.035),
+        (0.27, -0.10),
+        (0.39, -0.17),
+        (0.42, -0.19),
+        (0.48, -0.25),
+        (0.57, -0.4),
+        (0.59, -0.46),
+        (0.61, -0.49),
+        (0.62, -0.56),
+        (0.615, -0.62),
+        (0.59, -0.665),
+        (0.56, -0.69),
+    ]:
+        path.append((x + x * 0.19 * t, 3 + bend * length * curl, -base - t * length))
+    radii = [16, 15.8, 14, 13.7, 14.2, 13.25, 13.7, 12.5, 12.6, 11.6, 12, 11, 8, 3]
+    digit(path, [r * (0.87 if i == 3 else 1) for r in radii], 1.0 - 0.025 * i)
+digit(
+    [
+        (-23, -5, -33),
+        (-35, -7, -47),
+        (-47, -16, -58),
+        (-60, -26, -68),
+        (-72, -32, -78),
+        (-76, -34, -83),
+        (-78, -36, -88),
+        (-79, -37, -96),
+        (-78, -37, -103),
+        (-76, -36, -109),
+        (-74, -35, -112),
+    ],
+    [23, 24, 22, 19, 17, 16, 16.8, 16, 14, 10, 4],
+    1.05,
+)
+part("Walk", 0.47, 1.08)
+
+# Pinch is registered to the ticket centre. The index pad stays behind the
+# upper corner, the thumb in front. The other fingers clear the right edge.
+glove_back()
+for j, (x, nz, y) in enumerate(vertices):
+    vertices[j] = (0.148 + (y - nz) / sqrt(2), -0.095 + (y + nz) / sqrt(2), 0.011 - x)
+digit(
+    [
+        (86, 47, 33),
+        (73, 48, 17),
+        (64, 48, 3),
+        (59, 49, -7),
+        (54, 49, -12),
+        (46, 49, -14),
+        (36, 49, -13.6),
+        (27, 49, -12),
+        (21, 49, -11.4),
+        (16, 49, -11),
+        (13, 49, -11),
+    ],
+    [16, 15, 14, 13, 13.7, 13, 13.1, 11.7, 10.1, 7.5, 3],
+    seam=False,
+)
+for i in range(3):
+    y = 22 - 24 * i
+    tuck = 3 + 3 * i
+    digit(
+        [
+            (88, y, 35),
+            (77 + tuck, y, 24),
+            (70 + tuck, y, 9),
+            (63 + tuck, y, -6),
+            (63 + tuck, y, -16),
+            (66 + tuck, y, -21),
+            (77 + tuck, y, -25),
+            (90 + tuck, y, -24),
+            (97 + tuck, y, -20),
+            (101 + tuck, y, -17),
+        ],
+        [16, 15, 13.3, 13.4, 13, 12.6, 12, 11.4, 8, 3],
+        0.96 - i * 0.05,
+        seam=False,
+    )
+digit(
+    [
+        (118, 34, 74),
+        (106, 52, 67),
+        (92, 63, 55),
+        (73, 64, 44),
+        (60, 60, 36),
+        (55, 59, 31),
+        (48, 57, 26),
+        (39, 54, 19),
+        (30, 50, 15.5),
+        (23, 49, 14),
+        (18, 49, 14),
+        (15, 49, 14),
+    ],
+    [22, 23, 20, 18, 16, 16.3, 15.3, 15.2, 14.6, 12.5, 9, 4],
+    1.06,
+    seam=False,
+)
+part("Pinch", 0.48, 0.79)
+
 bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.export_scene.gltf(
     filepath=os.path.abspath("public/crew.glb"),

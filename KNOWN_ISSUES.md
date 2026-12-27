@@ -2,8 +2,8 @@
 
 ## Crew and ticket details
 
-- The older driver and three colleagues are original game models. Faces have fixed expressions. Crowds reuse simplified seated and standing variants. Gloves follow the wheel through a limited wrist rotation. Fingers have separate grip and relaxed shapes, with no finger-by-finger simulation.
-- The red machines use proportions estimated from four photographs. Mounting points follow the existing rails. The three hole patterns, validation time and sounds are artistic choices. The punch animation briefly takes over the camera while standing in first person.
+- The older driver and three colleagues are original game models. Faces have fixed expressions. Crowds reuse simplified seated and standing variants. Gloves follow the wheel through a limited wrist rotation. The gloves use fixed finger poses for walking, steering, holding paper and standing in third person. The wrists move as a unit.
+- The red machines use proportions estimated from four photographs. Mounting points follow the existing rails. The three hole patterns, validation time and sounds are artistic choices. The punch animation briefly takes over the camera while standing in first person. The steel lever covers part of the inserted slip. The pins stay fixed and the paper texture switches to the punched design at the click.
 - The wallet recreates the 20 slips in the photo, including two HJL serials. Small type, decorative marks and colours are approximations. The series on the green slip is read as PR 1-49. The game accepts all of these historical tickets in both vehicles as collectibles, regardless of issuing city or printed fare.
 
 ## Baltupiai

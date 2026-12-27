@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
 import { V, fade, rng, canvas } from './art.ts'
+import { noise } from './road.ts'
 
 // Shared weave in local coordinates stays attached to articulated arms.
 const weave = canvas(256, 256, (g) => {
@@ -142,6 +143,36 @@ export function figure(look: number, sit: boolean) {
   return g
 }
 
+// A repeating height field gives the leather fine grain and larger creases.
+const grain = canvas(256, 256, (g) => {
+  const random = rng(310)
+  const field = noise(256, 256, random)
+  const pixels = g.createImageData(256, 256)
+  for (let i = 0; i < field.length; i++) {
+    const fold = Math.max(0, 1 - 20 * Math.abs(field[i] - 0.39))
+    const value = 211 + 66 * (random() - 0.5) + 56 * (field[i] - 0.5) - 30 * fold
+    pixels.data.set([value, value, value, 255], i * 4)
+  }
+  g.putImageData(pixels, 0, 0)
+})
+grain.colorSpace = T.NoColorSpace
+grain.wrapS = grain.wrapT = T.RepeatWrapping
+const leather = new T.MeshStandardMaterial({
+  vertexColors: true,
+  color: 0xd9e4e6,
+  map: grain,
+  roughness: 0.55,
+  bumpMap: grain,
+  bumpScale: 0.58,
+  envMapIntensity: 1.3,
+})
+// Soft reflected snow light keeps the baked finger shadows readable in the saloon.
+leather.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <emissivemap_fragment>',
+    'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.13,0.16,0.21) * (0.85 + 0.25 * normal.y);',
+  )
+}
 // Local Z is the wheel normal. The glove origins straddle the leather rim.
 export const wheelRig = {
   skoda: { y: 1.536, z: -4.892, r: 0.258, tilt: Math.atan2(0.7725, 0.635) },
@@ -154,7 +185,7 @@ export function hands() {
     from = new V(),
     delta = new V()
   const sides = [-1, 1].map((s) => {
-    const palm = limb(group, 'Palm', 0, 0)
+    const palm = limb(group, 'Walk', 0, 0, leather)
     const grip = limb(group, 'Grip', 0, 0)
     const cuff = limb(group, 'Cuff', 0, 0, sleeves[0])
     palm.scale.x = grip.scale.x = s
@@ -181,16 +212,15 @@ export function hands() {
         point.set(0, -0.092, 0.034).applyQuaternion(grip.quaternion).add(grip.position)
         from.set(-0.651 + s * 0.285, 1.31, -4.413)
       } else {
+        // A right-handed rest pose looks along camera -Z. Only the left
+        // hand mirrors it. Roll the backs up, with thumbs facing one another.
         const extent = Math.tan((fov * Math.PI) / 360)
-        const z = 0.4 + s * bob * 0.025
-        palm.position.set(
-          s * Math.min(0.298, z * extent * aspect * 0.69),
-          -z * extent * 0.961 + 0.024 * s * bob + 0.018 * s,
-          -z,
-        )
-        palm.rotation.set(sit ? 1.69 : 1.93 + s * 0.101, s * 0.47, -s * 0.47 + 0.06 * bob, 'YXZ')
+        const z = 0.38 * Math.pow(0.81 / extent, 0.7) + s * bob * 0.018
+        const reach = Math.min(0.336, z * extent * aspect * 0.56)
+        palm.position.set(s * reach, -z * extent * (sit ? 0.94 : 0.852) + s * bob * 0.012, -z)
+        palm.rotation.set(0.76 + s * bob * 0.046, s * 0.13, -s * 0.17, 'YXZ')
         point.copy(palm.position)
-        from.set(s * 0.34, point.y - 0.159, -0.13)
+        from.set(s * (reach + 0.055), point.y - 0.178, point.z + 0.195)
       }
       delta.subVectors(point, from)
       cuff.quaternion.setFromUnitVectors(down, point.copy(delta).normalize())
@@ -237,14 +267,12 @@ export function hands() {
 // Right glove holding the exposed corner while the paper moves through the die.
 export function paperHand() {
   const group = new T.Group()
-  const glove = limb(group, 'Palm', 0.154, 0.046)
-  glove.position.z = 0.044
-  glove.rotation.set(Math.PI, -0.68, -1.49, 'YXZ')
-  const cuff = limb(group, 'Cuff', 0.178, 0.013, sleeves[0])
-  cuff.position.z = 0.31
+  limb(group, 'Pinch', 0, 0, leather)
+  const cuff = limb(group, 'Cuff', 0.265, -0.052, sleeves[0])
+  cuff.position.z = 0.323
   cuff.quaternion.setFromUnitVectors(
     new V(0, -1, 0),
-    glove.position.clone().sub(cuff.position).normalize(),
+    new V(0.148, 0.011, 0.095).sub(cuff.position).normalize(),
   )
   return {
     group,
