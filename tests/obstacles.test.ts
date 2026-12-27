@@ -101,9 +101,12 @@ test('a parked car stops and damages the bus, which can back away', () => {
   // Leaving the lane also cost a collector. The crew realigns it before backing up.
   assert(!b.poles.every(Boolean))
   Object.assign(b, { poles: [true, true], grace: 20 })
-  const z = b.z
+  // The parked car can face either way. Measure reverse motion along the
+  // bus axis and require increasing clearance without a heading reset.
+  const stopped = { x: b.x, z: b.z, yaw: b.yaw }
   for (let k = 0; k < 150; k++) step(g, { p: { ...h, reverse: true } }, 1 / 30)
-  assert(b.z > z + 1)
+  assert(local(stopped, b).z > 1)
+  assert(dist(b, car) > dist(stopped, car) + 1)
 })
 test('the bus gathers speed gently and tops out at 50 km/h', () => {
   const { g, b } = bus(130)

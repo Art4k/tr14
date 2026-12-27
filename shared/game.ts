@@ -1,3 +1,4 @@
+import { stationary } from './busDynamics.ts'
 import { newWallet, stamp } from './tickets.ts'
 import { fleet, type Model } from './fleet.ts'
 import { world, site, sites, local, dist, end, clamp, hut, track, line } from './route.ts'
@@ -198,7 +199,7 @@ export function canStore(g: Game, p: Player) {
 export function action(g: Game, p: Player, a: string, n = 0) {
   const doors: readonly number[] = fleet[g.bus.model].doors
   const b = g.bus,
-    stopped = Math.abs(b.v) < 0.08,
+    stopped = stationary(b),
     i = nearby(g, p)
   if (g.phase !== 'play' || p.down || !p.online) return
   if (a === 'punch') return stamp(g, p, n)
@@ -296,6 +297,11 @@ export function action(g: Game, p: Player, a: string, n = 0) {
     return
   }
   if (a === 'power' && !g.picked) return
+  if (a === 'abs' || a === 'tcs') {
+    // Explicit preference values are safe to re-send when taking the seat.
+    if (driving(g, p)) b[a] = n === 0 ? !b[a] : n === 1
+    return
+  }
   if (a === 'doors') {
     if (stopped && driving(g, p)) b.doors = !b.doors
     return

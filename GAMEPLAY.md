@@ -68,6 +68,14 @@ Nustatymuose išjunkite parinktį „Baltupiai · nauji žaidimai“ arba atverk
 
 Reisas baigiasi nesėkme, jei visi parkrito, bent vienas neatgaivintas per 90 s, sudužo troleibusas arba išvyko kolona.
 
+## Vairavimas žiemą
+
+Kiekvienas ratas gali važiuoti skirtinga danga. Jei vienos pusės ratai užvažiuoja ant ledo, stabdant transporto priemonę traukia į tą pusę, kur sukibimas geresnis. Užsiblokavus priekiniams ratams, atleisk stabdį, kad ratai vėl suktųsi ir galėtum vairuoti.
+
+Išjungęs vairavimo pagalbą pats valdysi kryptį ir galėsi staigiau pajudėti iš vietos. Nustatymuose vairuotojas gali atskirai išjungti stabdžių antiblokavimo sistemą (ABS) ir praslydimo kontrolę (TCS). Abi sistemos iš pradžių įjungtos. Be TCS stipriai paspaudus akceleratorių galiniai ratai gali prasisukti. Laikant **U** „Škoda“ elektra stabdo galinius ratus. Ant ledo gali užnešti troleibuso galą.
+
+Paspausk **F3**. Žalia juosta rodo, kokia sukibimo dalis išnaudota, oranžinė – išilginio slydimo dydį. Šalia matysi dangą, rato apkrovą, apsukas, slydimą procentais ir šoninio slydimo kampą.
+
 ## Valdymas
 
 | Klavišas | Veiksmas |
@@ -82,12 +90,13 @@ Reisas baigiasi nesėkme, jei visi parkrito, bent vienas neatgaivintas per 90 s,
 | 1–4 | Galvosūkio skaičiai |
 | W / S / A D | Vairuojant: greitis / stabdis / vairas |
 | Tarpas | Avarinis stabdis |
+| U arba kairysis pulto mygtukas LB | Laikyti nuspaudus – elektrinis „Škoda“ stabdys |
 | R + W | Atbulinė eiga (iš vietos) |
 | P O H L K | Tinklas, durys, šildymas, žibintai, valytuvai |
 | N J C | Salono šviesa, stiklo šildymas, signalas |
 | V | Vaizdas iš išorės, kai esi viduje |
 | T arba Enter / G / B | Žinutės / žyma / balsas |
-| Esc / F3 | Meniu / našumo rodikliai |
+| Esc / F3 | Meniu / našumo ir ratų rodikliai |
 
 Veikia ir žaidimų pultas: lazdelės, veiksmas, išlipimas, durys ir kamera. Kitoms funkcijoms reikia klaviatūros.
 

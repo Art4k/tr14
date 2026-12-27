@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-27 · Winter road physics
+
+The 11.6 t Škoda and 10.9 t Ikarus share a 60 Hz simulation. Four suspension rays read height and surface independently. Changing wheel loads affect how hard the bus can turn or brake. Rear drive, wheel lock, electric retardation, split-surface braking and slides feed back into the body pose and existing wheel pivots. On Classic the Škoda can lose a pole in a slide and coast to a stop. Baltupiai keeps the auxiliary drive.
+
+The driver can change [ABS and traction control](screenshots/handling/aids.jpg) independently. The [F3 display](screenshots/handling/telemetry.jpg) captures the Škoda turning across slush, clear tracks and packed snow. The front axle carries 11.2 kN on the inside and 36.4 kN on the outside in this frame. Holding U applies the rear electric retarder. [Stopping distances and timing](PERFORMANCE.md) include all four surfaces and both vehicles.
+
+The production build and all 78 automated tests passed, including both endings on both maps for each bus. The same inputs gave identical motion at 30, 60 and 144 Hz. A 60,000-step mixed-surface stress test across both vehicles stayed within the load and speed limits with finite wheel slip and body motion. Two tests now account for a bus parked at an angle. The walking planner checks along each step for corner crossings. The parked-car test checks reverse displacement along the bus axis and increased clearance from the car.
+
+The production browser test drove from the Baltupiai cab, toggled each aid, checked the telemetry layout, applied the retarder and stopped. Two separate clients completed the Classic delivery, handover, disconnection, reconnect and restart checks. The Ikarus passed the two-client Baltupiai test in Screen print, including both route selections, driving, reconnect and restart. Four WebSocket clients passed the Baltupiai authority, movement replay, host succession and resume tests.
+
 ## 2026-12-27 · Winter squall and Screen print
 
 The default [Winter squall](screenshots/winter/squall.jpg) combines the night lighting of concept 1 with the heavier crosswind and [whiteout](screenshots/winter/whiteout.jpg) of concept 4. Flakes pick up lamp and headlight colours, gusts drive loose snow along the ground and the wet wheel paths break through a lighter layer of slush. A limit on bloom from bright reflections keeps the vehicle visible from [across the crossing](screenshots/winter/crossing.jpg).

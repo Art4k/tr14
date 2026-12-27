@@ -1,3 +1,5 @@
+import { publishTelemetry } from './telemetry.ts'
+import { tyreHud } from './tyreHud.ts'
 import { selectEdition } from './edition.ts'
 import { modelOf } from '../shared/fleet.ts'
 import './style.css'
@@ -22,6 +24,7 @@ async function boot() {
     audio = new Sound(),
     voice = new Voice(net)
   const ui = new UI(net, audio, voice)
+  const tyreDisplay = tyreHud()
   if (/[?&](world|balt)=/.test(location.search)) by('ui').style.display = 'none'
   const v = await makeScene(),
     game = new Playing(v)
@@ -91,6 +94,7 @@ async function boot() {
     if (k === 'F3') {
       e.preventDefault()
       pref.perf = !pref.perf
+      if (!pref.perf) by('stats').textContent = ''
       save()
       return
     }
@@ -204,6 +208,7 @@ async function boot() {
       sprint: !!down('ShiftLeft'),
       brake: !!down('Space') || !!ui.panel,
       reverse: !!down('KeyR'),
+      retarder: !!down('KeyU') || !!pad?.buttons[4]?.pressed,
       yaw: game.yaw,
     }
   }
@@ -269,9 +274,15 @@ async function boot() {
       const model = net.sample(performance.now()),
         p = model.players[net.id]
       game.render(model, net.id)
+      const frame = publishTelemetry(model.bus)
+      tyreDisplay(pref.perf ? frame : undefined)
       wasPlaying = true
       const driver = driving(g, p)
-      if (!wasDriver && driver && g.bus.assist !== pref.assist) net.act('assist')
+      if (!wasDriver && driver) {
+        if (g.bus.assist !== pref.assist) net.act('assist')
+        for (const key of ['abs', 'tcs'] as const)
+          if (g.bus[key] !== pref[key]) net.act(key, pref[key] ? 1 : 2)
+      }
       wasDriver = driver
       audio.update(model, net.id, game.yaw + (p.inside ? model.bus.yaw : 0), pref.volume)
       if (now - hudTime > 84) {
@@ -281,6 +292,7 @@ async function boot() {
       }
     } else {
       if (wasPlaying) {
+        tyreDisplay()
         game.reset()
         wasPlaying = false
         wasDriver = false

@@ -1,3 +1,4 @@
+import { BUS_PHYSICS_CONFIG } from '../shared/busPhysicsConfig.ts'
 import { fleet, type Model } from '../shared/fleet.ts'
 import {
   metresTo,
@@ -28,6 +29,8 @@ export const pref = Object.assign(
     perf: false,
     name: '',
     assist: true,
+    abs: Boolean(BUS_PHYSICS_CONFIG.aids.abs),
+    tcs: Boolean(BUS_PHYSICS_CONFIG.aids.tcs),
   },
   JSON.parse(localStorage.settings || '{}'),
 )

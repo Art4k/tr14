@@ -139,10 +139,16 @@ function trace(start: Point, to: Point, vehicle: ReturnType<typeof track>) {
         j = a.j + dj,
         k = key(i, j)
       if (queue.has(k)) continue
-      const p = { x: start.x + i * grid, z: start.z + j * grid },
-        q = local(vehicle, p)
+      const p = { x: start.x + i * grid, z: start.z + j * grid }
+      // A parked bus can be oblique to the walking grid. Two clear nodes
+      // can straddle a corner of the body. Check the segment in both
+      // directions with room for the 6 cm walking tolerance.
+      const crossesBus = [0, 0.25, 0.5, 0.75, 1].some((t) => {
+        const q = local(vehicle, { x: a.p.x + (p.x - a.p.x) * t, z: a.p.z + (p.z - a.p.z) * t })
+        return Math.abs(q.x) < 1.55 && Math.abs(q.z) < 5.88
+      })
       if (
-        (Math.abs(q.x) < 1.51 && Math.abs(q.z) < 5.86) ||
+        crossesBus ||
         blockedAt(p.x, p.z, 0.33) ||
         blockedAt((p.x + a.p.x) / 2, (p.z + a.p.z) / 2, 0.33)
       )

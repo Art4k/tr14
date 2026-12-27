@@ -324,6 +324,7 @@ sockets.on('connection', (ws) => {
             sprint: !!m.sprint,
             brake: !!m.brake,
             reverse: !!m.reverse,
+            retarder: !!m.retarder,
           }
           // Validate sequence before updating held throttle as well as walking.
           if (g.phase === 'play' && r.inbox[uid]?.push(m.seq, input)) {

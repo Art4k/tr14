@@ -1,3 +1,4 @@
+import { stationary } from '../shared/busDynamics.ts'
 import { fleet } from '../shared/fleet.ts'
 import { position, type Game, type Player, branch } from '../shared/game.ts'
 import { line, sites, elevation } from '../shared/route.ts'
@@ -168,7 +169,7 @@ export function atlas(g: Game, p: Player) {
   const lock =
     !g.picked ||
     g.bus.z <= -580 ||
-    Math.abs(g.bus.v) > 0.08 ||
+    !stationary(g.bus) ||
     (!p.inside && Math.hypot(p.x - g.bus.x, p.z - g.bus.z) > 9)
   return (
     '<header class="exp-title"><b>02</b><div><small>VILNIUS &nbsp; / &nbsp; ' +

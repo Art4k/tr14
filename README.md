@@ -87,6 +87,16 @@ You can walk away from the service route or steer manually on the mapped roads. 
 
 ![The driver's view leaving Antakalnis](screenshots/driver.jpg)
 
+## Winter handling
+
+The Škoda and Ikarus each have four independent tyre contacts. Braking with one side on ice pulls the bus toward the grippier side. As the front wheels lock, turning the wheel has less effect. Ease off the brake to let them roll again. You can try sustained black ice on Classic between 1,090 and 1,190 m.
+
+**Steering assist** softens launches and follows the route. Turn it off in **Settings** for direct control. The driver can switch **ABS** and **TCS** independently for the whole bus. Both start enabled. With TCS off, a hard launch in the Škoda can spin the rear wheels. Hold **U** to apply its rear electric retarder. With ABS off on ice, the rear can slide out under heavy retardation.
+
+Press **F3** to compare the wheels. The green bar shows how much available grip each wheel is using. The orange bar shows the magnitude of longitudinal slip. Watch the signed slip percentage, lateral slip angle, wheel load and RPM as the surface changes. The footer shows when an aid intervenes.
+
+[In-cab wheel telemetry](screenshots/handling/telemetry.jpg) · [Driver aids](screenshots/handling/aids.jpg) · [Stopping distances](PERFORMANCE.md)
+
 ## Controls
 
 Input | Action
@@ -102,10 +112,11 @@ F, M | Flashlight, route map and shared waypoints
 P, O, H, L, K | Ignition or line switch, doors, heating, headlights, wipers
 N, J, C | Cabin light, windscreen heater, horn
 W, S, A / D, Space | Accelerate, brake, steer, emergency brake
+U or left gamepad bumper | Hold for the Škoda's electric retarder
 R + W from rest | Reverse
 V | External view while aboard
 T or Enter, G, B | Text chat, location ping, opt-in microphone or mute
-Esc, F3 | Menu or cancel, performance overlay
+Esc, F3 | Menu or cancel, performance and tyre telemetry
 
 Look down and center a cab switch to click it. Stand by the green locker near the middle exit and use E or open inventory to stow and retrieve supplies. Stay close outdoors to slow heat loss. Sprinting uses more food. Meals restore energy and warmth for everyone aboard. A standard gamepad maps both sticks, primary action, exit, doors and view. Keyboard access is needed for additional systems.
 
@@ -135,6 +146,8 @@ Voice is optional. It requests microphone access only after **B** or the menu vo
 npm test
 npm run build
 npx playwright install chromium --only-shell
+node_modules/.bin/tsx tests/handlingBench.ts
+sh tests/server-run.sh node tests/handling.mjs
 QUALITY=2 sh tests/server-run.sh node tests/styles.mjs
 PRINT=1 IKARUS=1 DISTRICT=1 sh tests/server-run.sh node tests/browser.mjs
 MIXED=1 DISTRICT=1 sh tests/server-run.sh node tests/browser.mjs

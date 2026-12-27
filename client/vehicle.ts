@@ -1,3 +1,5 @@
+import { BUS_PHYSICS_CONFIG } from '../shared/busPhysicsConfig.ts'
+import type { ChassisState } from '../shared/suspension.ts'
 import { punches } from './punch.ts'
 import { wheelRig } from './worker.ts'
 import { ikarusInstruments, ikarusMarkings } from './ikarus.ts'
@@ -198,6 +200,7 @@ export async function vehicle(model: Model = 'skoda', shadow = makeShadow()) {
     speed: number,
     states: States,
     battery: number,
+    dynamics?: ChassisState,
   ) {
     for (const s of [-1, 1]) {
       for (let j = 0; j < 3; j++) {
@@ -237,8 +240,11 @@ export async function vehicle(model: Model = 'skoda', shadow = makeShadow()) {
       for (let j = 0; j < 2; j++) {
         const wheel = get('Wheel' + j + '_' + s)
         wheel.rotation.order = 'YXZ'
-        wheel.rotation.x = -roll / 0.52
-        wheel.rotation.y = j ? 0 : -steer
+        const corner = dynamics?.ready ? dynamics.wheels[2 * j + Number(s > 0)] : undefined
+        const radius = BUS_PHYSICS_CONFIG.wheel.radius
+        wheel.position.y = radius + (corner?.compression ?? 0)
+        wheel.rotation.x = -(corner?.rotation ?? roll / radius)
+        wheel.rotation.y = -(corner?.steer ?? (j ? 0 : steer))
       }
     }
     steering.quaternion.setFromAxisAngle(axis, -steer * 9)

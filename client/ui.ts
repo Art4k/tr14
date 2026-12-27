@@ -1,3 +1,4 @@
+import { stationary } from '../shared/busDynamics.ts'
 import { savedRoom, screenPrint, selectEdition, slot } from './edition.ts'
 import { nearestPunch, tickets as slips, punchDuration } from '../shared/tickets.ts'
 import { wallet, walletName, punchHint, unavailable, showPrint } from './wallet.ts'
@@ -248,6 +249,8 @@ export class UI {
           pref.assist !== this.net.current.bus.assist
         )
           this.net.act('assist')
+        if ((k === 'abs' || k === 'tcs') && this.net.current?.bus.driver === this.net.id)
+          this.net.act(k, pref[k] ? 1 : 2)
         save()
         this.onDisplay()
       }
@@ -290,7 +293,7 @@ export class UI {
             g.bus.body < 100,
           ].join()
         : '',
-      this.panel === 'map' ? [Math.floor(g.time), g.bus.branch, Math.abs(g.bus.v) > 0.08].join() : '',
+      this.panel === 'map' ? [Math.floor(g.time), g.bus.branch, !stationary(g.bus)].join() : '',
       g.phase,
       JSON.stringify(g.career.up) + g.career.cash + shopOpen(g),
       p.puzzle,
@@ -412,7 +415,7 @@ export class UI {
             ),
       )
     if (k === 'search' && p.inv.length >= capacity) this.notify(tr('Pack full', 'Kuprinė pilna'))
-    if (driving(g, p) && Math.abs(g.bus.v) > 0.08) this.notify(tr('Stop first', 'Pirmiausia sustokite'))
+    if (driving(g, p) && !stationary(g.bus)) this.notify(tr('Stop first', 'Pirmiausia sustokite'))
     this.net.act('interact')
   }
   cmd(k: string) {
@@ -620,10 +623,12 @@ export class UI {
         tr('Game style · separate saves', 'Žaidimo stilius · atskiri įrašai') +
         '"><button data-cmd="edition:winter" aria-pressed="' +
         !screenPrint.value +
-        '"><i></i>' + tr('Winter squall', 'Pūga') +
+        '"><i></i>' +
+        tr('Winter squall', 'Pūga') +
         '</button><button data-cmd="edition:print" aria-pressed="' +
         screenPrint.value +
-        '"><i></i>' + tr('Screen print', 'Šilkografija') +
+        '"><i></i>' +
+        tr('Screen print', 'Šilkografija') +
         '</button></div>' +
         '<div class="fleet-picker" role="group" aria-label="' +
         tr('Vehicle for new games', 'Transporto priemonė naujam žaidimui') +
@@ -753,7 +758,9 @@ export class UI {
         row(tr('Volume', 'Garsumas'), range('volume', pref.volume, 0, 1, 0.01)) +
         row(tr('Navigation', 'Navigacija'), check('nav', pref.nav)) +
         row(tr('Steering assist', 'Vairavimo pagalba'), check('assist', pref.assist)) +
-        row(tr('Performance', 'Našumas'), check('perf', pref.perf)) +
+        row(tr('Anti-lock brakes · ABS', 'Stabdžių antiblokavimas · ABS'), check('abs', pref.abs)) +
+        row(tr('Traction control · TCS', 'Praslydimo kontrolė · TCS'), check('tcs', pref.tcs)) +
+        row(tr('Performance and tires · F3', 'Našumas ir padangos · F3'), check('perf', pref.perf)) +
         actions(back())
     }
     if (k === 'credits')
@@ -803,7 +810,8 @@ export class UI {
           ['Z X', tr('Tickets · punch by a door', 'Bilietai · žymėti prie durų')],
           ['F Tab M', tr('Torch · pack · map', 'Žibintas · kuprinė · žemėlapis')],
           ['T G B', tr('Chat · signal · voice', 'Žinutės · žyma · balsas')],
-          ['Esc F3', tr('Menu · performance', 'Meniu · našumas')],
+          ['U', tr('Hold electric retarder · Škoda', 'Elektrinis stabdys · Škoda (laikyti)')],
+          ['Esc F3', tr('Menu · telemetry', 'Meniu · telemetrija')],
         ]
           .map((v) => row(keys(v[0]), v[1]))
           .join('') +
@@ -967,7 +975,7 @@ export class UI {
       ? ''
       : this.until > t
         ? esc(this.toast)
-        : prompt && prompt !== 'down' && (!driver || look || Math.abs(b.v) < 0.1)
+        : prompt && prompt !== 'down' && (!driver || look || stationary(b))
           ? !look && prompt === 'closed'
             ? term('closed')
             : keys(look ? 'LMB' : 'E') +
@@ -977,7 +985,7 @@ export class UI {
               !look &&
               p.seat < 0 &&
               b.doors &&
-              Math.abs(b.v) < 0.08 &&
+              stationary(b) &&
               fleet[b.model].doors.some((z) => Math.abs(p.z - z) < 1.55)
                 ? ' &nbsp; ' + keys('Q') + tr('Exit', 'Išlipti')
                 : '')

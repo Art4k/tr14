@@ -1,3 +1,5 @@
+import { BUS_PHYSICS_CONFIG } from '../shared/busPhysicsConfig.ts'
+import { copyBus, interpolateBus } from './vehicleSample.ts'
 import { slot } from './edition.ts'
 import { gridBasis } from '../shared/expedition.ts'
 import { dist, clamp, type Point } from '../shared/route.ts'
@@ -236,11 +238,17 @@ export class Link {
     this.ahead = follow(this.ahead, best - Math.min(this.latency / 1000, 0.4))
   }
   private predicted(g: Game, now: number) {
-    const b: Bus = { ...g.bus, poles: [...g.bus.poles] }
-    const until = Math.min(now / 1000 - this.ahead, g.time + 0.6)
-    for (let t = g.time; until - t > 1e-5; t += STEP / 1000) {
-      const input = this.history.findLast((h) => h.t <= t + STEP / 1000)?.input
-      vehicleStep(b, input ?? idle(), g.grid, Math.min(STEP / 1000, until - t), g.storm, g.career?.up)
+    const b = copyBus(g.bus)
+    const dt = BUS_PHYSICS_CONFIG.step
+    const elapsed = clamp(now / 1000 - this.ahead - g.time, 0, 0.6)
+    // Only the presentation interpolates a fractional final tick. Never
+    // mutate a buffered snapshot or pass a fractional dt to the solver.
+    for (let i = 0; i * dt < elapsed; i++) {
+      const end = (i + 1) * dt
+      const input = this.history.findLast((h) => h.t <= g.time + end)?.input
+      const before = end > elapsed ? copyBus(b) : undefined
+      vehicleStep(b, input ?? idle(), g.grid, dt, g.storm, g.career?.up)
+      if (before) return interpolateBus(before, b, (elapsed - i * dt) / dt)
     }
     return b
   }
@@ -264,8 +272,9 @@ export class Link {
     let bus: Bus
     if (g.bus.driver === this.id) bus = this.predicted(g, now)
     else {
-      bus = { ...g.bus, ...place(a.bus, b.bus, 3 + 20 * span), yaw: turn(a.bus.yaw, b.bus.yaw, far) }
-      for (const k of ['v', 'steer', 'acc', 'open'] as const) bus[k] = mix(a.bus[k], b.bus[k], f)
+      bus = interpolateBus(a.bus, b.bus, f, g.bus)
+      Object.assign(bus, place(a.bus, b.bus, 3 + 20 * span))
+      bus.yaw = turn(a.bus.yaw, b.bus.yaw, far)
       bus.travel = mix(a.bus.travel, b.bus.travel, far)
     }
     const players: Record<string, Player> = {}

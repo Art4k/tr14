@@ -245,6 +245,7 @@ export class Playing {
       b.v,
       { ...b, horn: b.horn > 0 },
       b.battery,
+      b.dynamics,
     )
     lights(b.lights, b.cabin)
     bus.screen(b.snow, b.frost, b.cabin, true)

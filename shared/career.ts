@@ -1,3 +1,4 @@
+import { stationary } from './busDynamics.ts'
 import { haltsAt, track } from './baltRoute.ts'
 import { sites, clamp, dist } from './route.ts'
 import { mail, departure, delivered } from './expedition.ts'
@@ -169,7 +170,7 @@ export function traffic(g: Game, dt: number, taken: number[], seatCount: number)
   const here = stops.findIndex(
     (h) => Math.abs(h - s) < 24 && (!b.district || dist(b, track(h, b.branch)) < 24),
   )
-  if (here < 0 || Math.abs(b.v) > 0.08 || b.open < 0.7) {
+  if (here < 0 || !stationary(b) || b.open < 0.7) {
     g.boarded = g.time
     return
   }

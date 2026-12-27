@@ -1,3 +1,4 @@
+import { stationary } from '../shared/busDynamics.ts'
 import { fleet } from '../shared/fleet.ts'
 // North-up field map. Survey coordinates are already in metres, with positive
 // z pointing down on the page. All route and objective edits still go to the server.
@@ -55,7 +56,7 @@ export function baltAtlas(g: Game, p: Player) {
   const lock =
     !g.picked ||
     chainage(g.bus, b) >= forkDistance() - 20 ||
-    Math.abs(g.bus.v) > 0.08 ||
+    !stationary(g.bus) ||
     (!p.inside && dist(p, g.bus) >= 9)
   // UI replaces the sheet on each snapshot update. Preserve a panned view
   // until the crew closes the map.

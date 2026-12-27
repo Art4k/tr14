@@ -1,5 +1,22 @@
 # Performance
 
+## 2026-12-27 · Winter braking and simulation cost
+
+Run `node_modules/.bin/tsx tests/handlingBench.ts` to repeat these simulated emergency stops. Each run begins at 12 m/s (43.2 km/h) with rolling wheels and full braking on a flat, uniform surface. Distances are in metres, including brake pressure build-up. Steering assist, upgrades and gusts are off. No player reaction or network delay is included.
+
+Surface | Base μ | Škoda ABS on | Škoda ABS off | Ikarus ABS on | Ikarus ABS off
+---|---:|---:|---:|---:|---:
+Cleared tracks | 0.76 | 11.03 | 13.35 | 10.84 | 13.29
+Slush | 0.51 | 17.19 | 19.59 | 17.53 | 19.56
+Packed snow | 0.40 | 22.09 | 23.98 | 21.95 | 23.95
+Black ice | 0.14 | 54.90 | 70.41 | 55.03 | 70.29
+
+One local Node run averaged **25.8 µs per chassis step** over 60,000 steps on a flat test surface, including suspension and tyre solves. This excludes real map lookups, guidance, collision, networking and rendering. The final dynamics block in that run occupied 1,073 bytes after snapshot rounding and before compression. Actual packet sizes vary with motion.
+
+A separate regression replayed the same six seconds of acceleration, steering, coasting and braking at 30, 60 and 144 Hz. All three produced identical vehicle and wheel state after 360 physics ticks, with less than 10⁻¹⁰ s of accumulator residue.
+
+The four-client Baltupiai test (`DISTRICT=1 sh tests/server-run.sh node tests/network.mjs`) reported a 4,352-byte JSON snapshot, 8.2 kB/s on the first socket and a smoothed server tick time of 0.234 ms. This measures a stationary bus during crew interaction. Wheel data changes more frequently in motion.
+
 ## 2026-12-27 · Winter squall and Screen print
 
 The following samples used the production build in headless Brave with hardware ANGLE on Mesa Intel HD Graphics 630. Each run started in the Škoda driver's seat in Baltupiai with the default Snowfall setting, lights, heat, wipers and defrost. The viewport was 1920 × 1080. The game drove about 141 m in 20 seconds per run. These are individual samples on a desktop with other applications open.
