@@ -3,13 +3,20 @@
 ## Winter handling
 
 - Mass, inertia, tyre curves and brake response are tuned for gameplay. The stopping tests in [PERFORMANCE.md](PERFORMANCE.md) describe this simulation only. Electric braking applies rear torque. Recovered energy is outside the battery model.
-- Suspension rays intersect the shared height field and the selected road deck. Tyre tracks, ice and slush follow deterministic road coordinates. Decorative puddles and shader details can differ from these boundaries. F3 shows the actual surface under each wheel.
-- The chassis pitches and rolls within its suspension limits. Collisions still use a horizontal body footprint. The game does not simulate rollovers, deformable snow or independent motion of each tyre in a rear dual pair.
+- Suspension rays intersect the shared height field and the selected road deck. The initial lane cover and ice patches follow road coordinates. Decorative puddles and pre-existing tyre marks can differ from these boundaries. F3 reports the substrate and wheel sinkage separately.
+- Wet snow uses a compressible surface with local displacement and shear. The loose material settles where it is pushed. There is no bulk fluid flow or gradual refill from falling flakes. The bus can push into the shoulder within the existing route limits. Large roadside drifts keep their sculpted profiles.
+- Each shift retains up to 32,768 changed snow samples. Older samples return to their initial condition as the budget fills. Fine surface displacement fades near the perimeter of a 48 m window around the viewer. Distant and coarse road triangles can show less relief than the contact model.
+- The chassis pitches and rolls within its suspension limits. Collisions still use a horizontal body footprint. The game does not simulate rollovers or independent motion of each tyre in a rear dual pair.
+
+## Loading
+
+- The loading screen moves rendering of the first street view ahead of the menu. Startup can still take several seconds on an integrated GPU. Changing the vehicle or resuming far from the departure point can require additional work after selecting a game. The progress indicator follows completed stages, so a large model or shader can hold it at one percentage for a while.
+- Returning to an interrupted multiplayer session in the same tab skips the departure preview. The server keeps its existing 45-second reconnect window. A slow reload or network connection can still exceed it.
 
 ## Winter squall and Screen print
 
 - The Baltupio Street comparisons use a parked Škoda, the same camera and a chosen storm strength in the live renderer. The playable shift starts at Jono Kazlausko. The district keeps its surveyed road layout and stowed collectors. Vehicles, crossings, pedestrians and lamps can occupy different positions from the concept art.
-- Drifting powder and headlight beams end at the first opaque surface visible to the main camera. Glass does not block them. Snow crust on the vehicle and slush between wheel tracks are material details. Passing vehicles do not carve new ruts or change the depth of the banks.
+- Drifting powder and headlight beams end at the first opaque surface visible to the main camera. Glass does not block them. Snow crust on the vehicle is a material detail. Only the playable vehicle changes the road surface.
 - Low reduces flake counts and omits bloom and drifting powder. Screen print deliberately groups small details into blocks of colour. Its dots and fine edges can shimmer in motion at low render scales. Raise the scale for finer detail when the GPU allows.
 - On the Intel HD 630, even Low with adaptive resolution had [occasional long frames](PERFORMANCE.md). The measured 23.6 FPS in Winter squall came with reduced visibility of distant text. The map and interface remain at native resolution.
 - The two styles have independent Continue slots and host careers. Joining an existing lobby uses its host's shift. Both styles use the same local graphics settings and the same weather simulation.

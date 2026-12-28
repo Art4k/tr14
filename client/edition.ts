@@ -13,7 +13,7 @@ export function selectEdition(print: boolean) {
 
 // Keep the original three names for existing players. The playtest gets its
 // own resume token and depot career, while sharing accessibility preferences.
-export const slot = (name: 'rejoin' | 'lastRoom' | 'career') =>
+export const slot = (name: 'rejoin' | 'lastRoom' | 'career' | 'crewActive') =>
   screenPrint.value ? 'print.' + name : name
 
 export const savedRoom = () => sessionStorage[slot('rejoin')] || localStorage[slot('lastRoom')]

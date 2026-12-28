@@ -2,7 +2,7 @@ import { ground, bridgeRise, roadsAt, path, gap, clearedAt } from './baltGeo.ts'
 import { clamp, elevation, heading, line, type Point } from './route.ts'
 import { BUS_PHYSICS_CONFIG as C, type RoadSurface } from './busPhysicsConfig.ts'
 
-export type GroundHit = { height: number; surface: RoadSurface; deep: boolean }
+export type GroundHit = { height: number; surface: RoadSurface; deep: boolean; depth?: number }
 export type RoadProbe = (x: number, z: number) => GroundHit
 const road = C.road
 
@@ -10,7 +10,7 @@ const road = C.road
 // at its sampled height. Select the current deck at stacked road crossings.
 export function roadHit(p: Point, district: boolean, rise: number, branch: number): GroundHit {
   const { x, z } = p
-  let height: number, offset: number, distance: number, deep: boolean
+  let height: number, offset: number, distance: number, deep: boolean, edge: number
   if (district) {
     let best,
       nearest = Infinity,
@@ -27,7 +27,8 @@ export function roadHit(p: Point, district: boolean, rise: number, branch: numbe
       }
     }
     height = ground(x, z) + deck
-    if (!best || nearest > best.way[4] / 2) return { height, surface: 'snow', deep: true }
+    if (!best || nearest > best.way[4] / 2)
+      return { height, surface: 'snow', deep: true, depth: C.snow.shoulderDepth }
     const width = best.way[4],
       lanes = Math.max(1, best.way[5]),
       lane = width / lanes
@@ -36,14 +37,16 @@ export function roadHit(p: Point, district: boolean, rise: number, branch: numbe
     distance = best.offset + (x - best.ax) * best.dx + (z - best.az) * best.dz
     height += road.pavement + road.crown * (1 - clamp((nearest * 2) / width, 0, 1))
     deep = false
+    edge = width / 2 - nearest
     if (clearedAt(x, z) && Math.abs(offset) < road.trackOffset + road.slushWidth)
-      return { height, surface: 'cleared', deep }
+      return { height, surface: 'cleared', deep, depth: C.snow.depth.cleared }
   } else {
     distance = -z
     height = elevation(distance)
     const lateral = (x - line(distance, branch)) * Math.cos(heading(distance, branch))
     offset = lateral - Math.round(lateral / road.laneWidth) * road.laneWidth
     deep = Math.abs(lateral) > road.laneWidth
+    edge = road.laneWidth - Math.abs(lateral)
     if (
       (distance > road.iceStart && distance < road.iceEnd) ||
       (distance > road.secondIceStart && distance < road.secondIceEnd)
@@ -66,5 +69,10 @@ export function roadHit(p: Point, district: boolean, rise: number, branch: numbe
     else if (rut < road.clearWidth) surface = 'cleared'
     else if (rut < road.slushWidth) surface = 'slush'
   }
-  return { height, surface, deep }
+  // Wet deposits collect in low bands and at the edge of the ploughed
+  // corridor. Keep the two bare ice sections and the depot apron firm.
+  const shoulder = clamp(1 - edge / C.snow.shoulderWidth, 0, 1)
+  const loose = C.snow.depth[surface] * (1 + 0.19 * Math.sin(distance * 0.39 + offset))
+  const depth = surface === 'ice' ? 0 : loose + (C.snow.shoulderDepth - loose) * shoulder ** 2
+  return { height, surface, deep, depth: district ? depth : depth * clamp((-z - 6) / 12, 0, 1) }
 }

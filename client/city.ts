@@ -902,12 +902,9 @@ function placeCurbStones(B: Batch, assets: WorldAssets, start: number, b: number
 // High-resolution 3D sculpted narrow winter snow road (curb = 3.2 m -> 6.4 m total width, ~2x narrower!)
 // featuring lumpy packed snow ridges, center snow spine, slushy gutter shoulders, and deep carved 3D tire grooves!
 function buildSnowRoad(start: number, b: number) {
-  const stepS = 0.8
-  const nS = 80 // 64 m / 0.8 m for crisp sculpted wheel ruts & zero straight faceting!
-  const fracCols = [
-    -1.0, -0.89, -0.78, -0.66, -0.54, -0.4, -0.25, -0.11, 0.0, 0.11, 0.25, 0.4, 0.54, 0.66, 0.78, 0.89,
-    1.0,
-  ]
+  const stepS = 0.4
+  const nS = 64 / stepS
+  const fracCols = Array.from({ length: 33 }, (_, i) => i / 16 - 1)
   const nX = fracCols.length
 
   const at: number[] = [],

@@ -408,7 +408,11 @@ try {
     console.log('Tab pack grid, selection and nearby gift passed')
     await d.walk(2.36, -4.58)
     await Promise.all([a.key('e'), d.key('e')])
-    assert(a.me.inside && d.me.inside)
+    // Both clients must see both boarding actions before racing for the seat.
+    await wait(
+      () => [a, d].every((c) => c.g.players[a.id].inside && c.g.players[d.id].inside),
+      'both players aboard',
+    )
     await Promise.all([a.key('e'), d.key('e')])
     await wait(() => [a.id, d.id].includes(a.g.bus.driver), 'driver')
     const driver = a.g.bus.driver === a.id ? a : d,
@@ -522,6 +526,9 @@ try {
     assert.equal(other.id, original)
     assert.deepEqual(other.me.inv, originalPack)
     assert.equal(driver.g.bus.driver, '')
+    // Seat and inventory recovery happen on the server before the returning
+    // browser finishes drawing its first view at Klinikos.
+    await other.p.waitForSelector('#hud.play', { timeout: 60000 })
     const previousTime = driver.g.time
     const host = driver.host === driver.id ? driver : other
     await host.key('Escape')

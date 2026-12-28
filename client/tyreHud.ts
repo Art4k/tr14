@@ -11,8 +11,8 @@ export function tyreHud() {
   panel.id = 'tyres'
   panel.hidden = true
   panel.innerHTML =
-    '<header></header><div class="columns"><span></span><span></span><span></span><span>kN</span><span>RPM</span><span></span><span>°</span></div>' +
-    '<div class="corner"><b></b><span></span><div><i><em></em></i><i><em></em></i></div><span></span><span></span><span></span><span></span></div>'.repeat(
+    '<header></header><div class="columns"><span></span><span></span><span></span><span>kN</span><span>RPM</span><span></span><span>°</span><span></span></div>' +
+    '<div class="corner"><b></b><span></span><div><i><em></em></i><i><em></em></i></div><span></span><span></span><span></span><span></span><span></span></div>'.repeat(
       4,
     ) +
     '<footer></footer>'
@@ -43,6 +43,7 @@ export function tyreHud() {
     legend[1].textContent = tr('Road', 'Kelias')
     legend[2].textContent = tr('Grip/slip', 'Suk./slyd.')
     legend[5].textContent = tr('Slip', 'Slyd.')
+    legend[7].textContent = tr('Sink cm', 'Gyl. cm')
     t.wheels.forEach((w, i) => {
       const row = rows[i]
       row.label.textContent = w.wheel
@@ -54,8 +55,15 @@ export function tyreHud() {
       row.values[2].textContent = String(Math.round(w.rpm))
       row.values[3].textContent = Math.round(100 * w.slipRatio) + '%'
       row.values[4].textContent = (deg * w.slipAngle).toFixed(1)
+      row.values[5].textContent = (100 * w.sinkage).toFixed(1)
     })
     status.textContent =
-      flag('ABS', t.absEnabled, t.absActive) + '    ' + flag('TCS', t.tcsEnabled, t.tcsActive)
+      flag('ABS', t.absEnabled, t.absActive) +
+      '    ' +
+      flag('TCS', t.tcsEnabled, t.tcsActive) +
+      '    ' +
+      tr('Snow drag ', 'Sniegas ') +
+      (t.wheels.reduce((f, w) => f + w.snowDrag, 0) / 1000).toFixed(1) +
+      ' kN'
   }
 }

@@ -4,6 +4,7 @@ import { fresh, newPlayer, step, position, type Game } from '../shared/game.ts'
 import { idle, type Input } from '../shared/vehicle.ts'
 import { line } from '../shared/route.ts'
 import { Inbox, pack } from '../server/inbox.ts'
+import { snowpack, snowPacket } from '../shared/snowpack.ts'
 type Net = { oneWay: number; jitter: number; stallEvery?: number; stall?: number }
 export type Frame = { t: number; view: Game; server: Game }
 export function wan(
@@ -76,7 +77,10 @@ export function wan(
         if (link.current) {
           link.pump?.(now, read)
           const view = link.sample(now)
-          frames[id].push({ t: now, view: structuredClone(view), server: structuredClone(g) })
+          // Record the motion under test. Avoid copying the entire road into
+          // every historical frame while still simulating it on both ends.
+          const record = (g: Game) => structuredClone({ ...g, bed: snowpack() })
+          frames[id].push({ t: now, view: record(view), server: record(g) })
         }
         at(now + 1000 / 60, frame)
       }
@@ -111,8 +115,12 @@ export function wan(
           for (const s of sockets) s.deliver(JSON.stringify({ state: g }))
         ran = true
       }
-      if (ran && !opts.legacy)
-        for (const s of sockets) s.deliver(pack({ state: g, ack: { a: inbox.a.ack, b: inbox.b.ack } }))
+      if (ran && !opts.legacy) {
+        const { bed, ...state } = g
+        const msg = pack({ state, snow: snowPacket(bed), ack: { a: inbox.a.ack, b: inbox.b.ack } })
+        bed.dirty.clear()
+        for (const s of sockets) s.deliver(msg)
+      }
       at(now + 15.6, serve)
     }
     at(now, serve)

@@ -1,3 +1,5 @@
+import { readSnow, snowpack, snowPacket, type Snowpack } from '../shared/snowpack.ts'
+import { BUS_PHYSICS_CONFIG } from '../shared/busPhysicsConfig.ts'
 import { modelOf } from '../shared/fleet.ts'
 import { useDistrict } from '../shared/baltGeo.ts'
 import { districtSpawn } from '../shared/game.ts'
@@ -85,6 +87,7 @@ type Room = {
   career: Career
   careerFile: string
 }
+const syncedBed = new WeakMap<WebSocket, { bed: Snowpack; missed: Set<number> }>()
 const rooms = new Map<string, Room>()
 const id = () => randomBytes(8).toString('hex')
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -114,9 +117,13 @@ function saveCareer(r: Room) {
 function save(r: Room) {
   if (!r.solo || r.g.phase === 'lobby') return
   const { g, host, code, tokens, careerFile } = r
-  writeFileSync(file(code) + '.tmp', JSON.stringify({ g, host, code, tokens, careerFile }), {
-    mode: 0o600,
-  })
+  writeFileSync(
+    file(code) + '.tmp',
+    JSON.stringify({ g: { ...g, bed: snowPacket(g.bed, true) }, host, code, tokens, careerFile }),
+    {
+      mode: 0o600,
+    },
+  )
   renameSync(file(code) + '.tmp', file(code))
 }
 function room(solo: boolean, c: string) {
@@ -237,6 +244,7 @@ sockets.on('connection', (ws) => {
             data.g = {
               ...fresh(),
               ...previous,
+              bed: readSnow(snowpack(), previous.bed ?? [], false),
               bus: { ...newBus(), ...previous.bus, model: modelOf(previous.bus.model) },
             }
             if (legacy) {
@@ -435,10 +443,34 @@ setInterval(() => {
     if (!r.clients.size || frame - r.sent < (r.g.phase === 'play' ? 1 : 2)) continue
     r.sent = frame
     const ack = Object.fromEntries(Object.entries(r.inbox).map(([id, box]) => [id, box.ack]))
-    const msg = pack({ state: r.g, host: r.host, tickMs, ack })
-    // Skip a congested socket. A fresh state later beats a backlog of old ones.
-    for (const ws of r.clients.values())
-      if (ws.readyState === 1 && ws.bufferedAmount < 16000) ws.send(msg)
+    // Send the modified cells once. For a slow socket track which cells
+    // need refreshing, independent of how many frames it missed.
+    const { bed, ...state } = r.g
+    const base = { state, host: r.host, tickMs, ack }
+    const snow = snowPacket(bed)
+    const msg = pack({ ...base, snow })
+    let full: string | undefined
+    for (const ws of r.clients.values()) {
+      const sync = syncedBed.get(ws)
+      if (ws.readyState !== 1) continue
+      if (ws.bufferedAmount >= 16000) {
+        if (sync?.bed === bed) {
+          for (const key of bed.dirty) sync.missed.add(key)
+          if (sync.missed.size > BUS_PHYSICS_CONFIG.snow.maxCells) syncedBed.delete(ws)
+        }
+        continue
+      }
+      if (sync?.bed !== bed) {
+        full ??= pack({ ...base, snow: snowPacket(bed, true), freshSnow: true })
+        ws.send(full)
+        syncedBed.set(ws, { bed, missed: new Set() })
+      } else if (sync.missed.size) {
+        for (const key of bed.dirty) sync.missed.add(key)
+        ws.send(pack({ ...base, snow: snowPacket(bed, false, sync.missed) }))
+        sync.missed.clear()
+      } else ws.send(msg)
+    }
+    bed.dirty.clear()
   }
   tickMs = tickMs * 0.92 + (performance.now() - now) * 0.08
 }, 10)

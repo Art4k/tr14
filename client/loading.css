@@ -1,0 +1,160 @@
+/* This stylesheet arrives with the HTML, before the game and its textures. */
+#departure {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  color: #fff4df;
+  background: #0a111c;
+  --signal: #ffb95d;
+  font:
+    500 clamp(11px, 1vw, 18px)/1.4 'IBM Plex Mono',
+    monospace;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+#departure[hidden] {
+  display: none;
+}
+#departure img,
+#departure::before,
+#departure::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 35% center;
+}
+#departure::before {
+  z-index: 1;
+  background:
+    linear-gradient(90deg, #03101a0a 28%, #0814227d 55%, #04101aea 100%),
+    linear-gradient(0deg, #020913cf, transparent 28%);
+}
+#departure::after {
+  z-index: 1;
+  background: radial-gradient(ellipse at 35% 64%, transparent 40%, #08111e85);
+}
+#departure section {
+  position: absolute;
+  z-index: 2;
+  right: 7vw;
+  top: 50%;
+  width: 34vw;
+  transform: translateY(-50%);
+}
+#departure header {
+  display: flex;
+  align-items: center;
+  gap: 1.1em;
+  letter-spacing: 0.25em;
+}
+#departure header b {
+  display: inline-grid;
+  place-items: center;
+  font-size: 1.48em;
+  line-height: 1.65;
+  width: 2.1em;
+  color: #121926;
+  letter-spacing: 0;
+  background: var(--signal);
+}
+#departure strong {
+  display: block;
+  font:
+    700 min(5.85vw, 13vh)/1.04 Oswald,
+    'Arial Narrow',
+    sans-serif;
+  letter-spacing: -0.035em;
+  margin: 0.4em 0 0.63em -0.034em;
+}
+#departure strong span {
+  color: var(--signal);
+}
+#departure .line {
+  height: 3px;
+  position: relative;
+  background: #bdd8e745;
+  margin-bottom: 1.45em;
+}
+#departure .line i {
+  display: block;
+  position: relative;
+  height: 100%;
+  background: var(--signal);
+  width: var(--travel, 5%);
+  transition: width 0.25s ease-out;
+}
+#departure .line i::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translate(50%, -50%);
+  border-radius: 50%;
+  background: #fff0d4;
+  width: 0.68em;
+  height: 0.68em;
+  box-shadow: 0 0 0.85em 0.28em #ffae5280;
+  animation: beacon 1.35s ease-in-out infinite alternate;
+}
+#departure footer {
+  display: flex;
+  align-items: baseline;
+  gap: 1em;
+  justify-content: space-between;
+}
+#departure output {
+  color: var(--signal);
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+}
+@keyframes beacon {
+  to {
+    box-shadow: 0 0 1.5em 0.4em #ffa441cb;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #departure .line i {
+    transition: none;
+  }
+  #departure .line i::after {
+    animation: none;
+  }
+}
+@media (max-aspect-ratio: 5/4) {
+  #departure::before {
+    background: linear-gradient(0deg, #020913 0%, #06111fdf 26%, transparent 73%);
+  }
+  #departure section {
+    top: auto;
+    bottom: 8%;
+    width: 86vw;
+    transform: none;
+  }
+  #departure strong {
+    font-size: min(11vw, 9vh);
+  }
+  #departure img {
+    object-position: 30% center;
+  }
+}
+#departure button {
+  position: absolute;
+  top: calc(100% + 1.4em);
+  right: 0;
+  padding: 0.35em;
+  font-size: 1em;
+  text-transform: uppercase;
+  color: #e9dac4;
+}
+#departure button:hover {
+  color: var(--signal);
+}
+#ui.returning {
+  background:
+    linear-gradient(90deg, #040b13e0, #08132175 56%, #08132111),
+    url('/departure.jpg') center / cover;
+}

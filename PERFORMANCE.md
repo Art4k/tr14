@@ -1,5 +1,30 @@
 # Performance
 
+## 2026-12-28 · Deformable snow and departure
+
+Run `node_modules/.bin/tsx tests/snowBench.ts` to repeat these eight-second launches. Each test starts from rest on a flat bed at full throttle with steering assist off. The second launch follows the first pass on the same bed. Distances are in metres. The last column measures rear wheel sinkage at the end of the second pass.
+
+Vehicle | Snow depth | TCS | First pass | Second pass | Rear sinkage
+---|---:|---|---:|---:|---:
+Škoda | 2.5 cm | On | 47.64 | 48.03 | 1.1 cm
+Škoda | 9.5 cm | On | 41.20 | 45.36 | 4.2 cm
+Škoda | 24.5 cm | On | 14.43 | 26.93 | 11.4 cm
+Škoda | 24.5 cm | Off | 12.02 | 8.66 | 16.0 cm
+Ikarus | 2.5 cm | On | 35.94 | 36.00 | 1.1 cm
+Ikarus | 9.5 cm | On | 31.38 | 32.90 | 4.8 cm
+Ikarus | 24.5 cm | On | 12.06 | 14.97 | 14.4 cm
+Ikarus | 24.5 cm | Off | 14.63 | 15.00 | 14.4 cm
+
+The Škoda with TCS off churned the deepest tracks into slurry. The second pass ended with a rear slurry fraction of 46% compared with 1% with TCS on. These values describe the model and serve as reproducible tuning checks.
+
+In the four-client Baltupiai run, the first socket received 9.0 kB/s while stationary and the returning driver received 23.1 kB/s while moving through the first 30 m. All four clients and a reconnected passenger agreed on 3,137 changed samples.
+
+A fresh 1366 × 768 Brave session on the Intel HD 630 used the default Baltupiai Škoda with adaptive scale and a local production server. The first content painted after 564 ms. The menu became interactive 21.1 s after navigation. Clicking New Game took another 486 ms to reach the interactive HUD. The first load includes the cost of drawing the departure stop. Changing vehicle, joining a different map or continuing a distant save can still load additional scenery.
+
+The [startup and save test](tests/snow.mjs) deliberately delayed the vehicle download to check the loading screen. At quality 1 and 90% scale, the click to HUD took 586 ms on the production server and 818 ms in development. These timings exclude the delay and initial load. Each number is one local observation.
+
+During a 13.08 s cab drive in the production build, Low with adaptive resolution averaged 25.6 FPS over 335 frames. The 95th percentile frame time was 66.6 ms. The final internal resolution was 844 × 475 in a 1920 × 1080 viewport. A Blender bake was running on the CPU during the drive and fresh launch. To repeat the drive, run `DYNAMIC=1 DRIVE=1 ONLY=0 MS=13000 sh tests/server-run.sh node tests/perf.mjs`.
+
 ## 2026-12-27 · Winter braking and simulation cost
 
 Run `node_modules/.bin/tsx tests/handlingBench.ts` to repeat these simulated emergency stops. Each run begins at 12 m/s (43.2 km/h) with rolling wheels and full braking on a flat, uniform surface. Distances are in metres, including brake pressure build-up. Steering assist, upgrades and gusts are off. No player reaction or network delay is included.

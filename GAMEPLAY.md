@@ -70,6 +70,12 @@ Reisas baigiasi nesėkme, jei visi parkrito, bent vienas neatgaivintas per 90 s,
 
 ## Vairavimas žiemą
 
+Kol rodomas įkėlimo ekranas, žaidimas paruošia miestą, transporto priemonę ir pirmą gatvės vaizdą. Pasirinkus **Tęsti** išlieka ir ankstesnės pamainos ratų vėžės. Iš naujo pradėjus pamainą, sniego danga atsikuria.
+
+Kelio pakraštyje sniegas gilesnis. Labiau apkrauti ratai grimzta giliau ir stumia sniegą į šonus. Važiuojant savo vėžėmis pasipriešinimas paprastai mažesnis. Jei ratai ilgai prasisuka, po jais susidaro slidi sniego košė. Pabandyk atleisti akceleratorių ir lėtai grįžti į vėžes. Jas matys ir kiti įgulos nariai.
+
+Paspaudęs **V** pamatysi vėžes už transporto priemonės. **F3** skiltyje „Gyl. cm“ rodomas kiekvieno rato įgrimzdimo gylis centimetrais, apačioje – bendras sniego pasipriešinimas kiloniutonais.
+
 Kiekvienas ratas gali važiuoti skirtinga danga. Jei vienos pusės ratai užvažiuoja ant ledo, stabdant transporto priemonę traukia į tą pusę, kur sukibimas geresnis. Užsiblokavus priekiniams ratams, atleisk stabdį, kad ratai vėl suktųsi ir galėtum vairuoti.
 
 Išjungęs vairavimo pagalbą pats valdysi kryptį ir galėsi staigiau pajudėti iš vietos. Nustatymuose vairuotojas gali atskirai išjungti stabdžių antiblokavimo sistemą (ABS) ir praslydimo kontrolę (TCS). Abi sistemos iš pradžių įjungtos. Be TCS stipriai paspaudus akceleratorių galiniai ratai gali prasisukti. Laikant **U** „Škoda“ elektra stabdo galinius ratus. Ant ledo gali užnešti troleibuso galą.

@@ -1,3 +1,4 @@
+import type { Snowpack } from './snowpack.ts'
 import { fleet, type Model } from './fleet.ts'
 import { elevation, grade, clamp, line, sites, world, wireY } from './route.ts'
 import { ground, roadOpen, nextRise } from './baltGeo.ts'
@@ -140,7 +141,15 @@ export function contact(b: Bus, i: number) {
   return { ...pt, reach: Math.abs(foot.x - pt.x) }
 }
 const collision = C.collision
-function move(b: Bus, h: Input, storm: number, active: boolean, up: Upgrades, grid: boolean[]) {
+function move(
+  b: Bus,
+  h: Input,
+  storm: number,
+  active: boolean,
+  up: Upgrades,
+  grid: boolean[],
+  bed?: Snowpack,
+) {
   const from = { x: b.x, z: b.z, yaw: b.yaw, travel: b.travel },
     s = -b.z
   const impact = speedOf(b)
@@ -151,7 +160,7 @@ function move(b: Bus, h: Input, storm: number, active: boolean, up: Upgrades, gr
     Object.assign(b, from)
     halt(b)
   }
-  advanceChassis(b, h, active, storm, up, guidance(b, h.right))
+  advanceChassis(b, h, active, storm, up, guidance(b, h.right), undefined, bed)
   if (b.district) {
     if (b.x === from.x && b.z === from.z && b.yaw === from.yaw) return
     const rise = nextRise(b, b.rise, collision.deckMargin)
@@ -200,6 +209,7 @@ export function vehicleStep(
   dt: number,
   storm: number,
   up: Upgrades = noUpgrades(),
+  bed?: Snowpack,
 ) {
   if (!Number.isFinite(dt) || dt <= 0) return
   const clean = {
@@ -212,15 +222,15 @@ export function vehicleStep(
   d.remainder += Math.min(dt, C.maxCatchUp)
   const steps = Math.floor(d.remainder / C.step + 1e-9)
   d.remainder = Math.max(0, d.remainder - steps * C.step)
-  for (let i = 0; i < steps; i++) tick(b, clean, grid, gust, up)
+  for (let i = 0; i < steps; i++) tick(b, clean, grid, gust, up, bed)
 }
-function tick(b: Bus, h: Input, grid: boolean[], storm: number, up: Upgrades) {
+function tick(b: Bus, h: Input, grid: boolean[], storm: number, up: Upgrades, bed?: Snowpack) {
   const dt = C.step
   b.grace = Math.max(0, b.grace - speedOf(b) * dt)
   b.trip = Math.max(0, b.trip - dt)
   b.open = clamp(b.open + dt * (b.doors ? 1.57 : -1.57), 0, 1)
   const active = live(b, grid)
-  move(b, h, storm, active, up, grid)
+  move(b, h, storm, active, up, grid, bed)
   if ((b.electric < 78 || b.body < 65) && !b.damaged) {
     b.damaged = true
     b.fault = true

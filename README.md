@@ -24,6 +24,8 @@ Open [the game](http://127.0.0.1:1615) in a WebGL 2 desktop browser. Choose **Ne
 
 On Intel HD 630, choose **Low** with **Adaptive scale**. Adjust **View distance** and **Snowfall** in Settings. Press **F3** to check frame time. See the [benchmark results](PERFORMANCE.md).
 
+The [loading screen](screenshots/snow/loading.jpg) stays visible while the city, vehicle and first street view are prepared. The shift clock starts on the server when you start a game. **Continue** restores the tracks from your saved shift.
+
 ## Choose a visual style
 
 Pick a style in the top right of the main menu before starting or continuing a shift. You can also use the links below after starting the local server.
@@ -89,6 +91,10 @@ You can walk away from the service route or steer manually on the mapped roads. 
 
 ## Winter handling
 
+Try driving a little off the cleared tracks. Snow gets deeper near the plough line. The loaded side sinks and the bus pulls into the soft patch. Press **V** to see the wheels throw slush and leave raised edges behind them. Reverse through the same grooves with a light throttle. The second pass is usually easier. Spinning the rear wheels can dig through the firm layer, leaving slippery slush that makes the next attempt harder.
+
+Press **F3** to see [how deep each wheel has sunk](screenshots/snow/ruts.jpg) in centimetres and the combined snow resistance in kN. Tracks are shared with the crew. Restarting a shift resets the snow, including the area beneath the parked wheels.
+
 The Škoda and Ikarus each have four independent tyre contacts. Braking with one side on ice pulls the bus toward the grippier side. As the front wheels lock, turning the wheel has less effect. Ease off the brake to let them roll again. You can try sustained black ice on Classic between 1,090 and 1,190 m.
 
 **Steering assist** softens launches and follows the route. Turn it off in **Settings** for direct control. The driver can switch **ABS** and **TCS** independently for the whole bus. Both start enabled. With TCS off, a hard launch in the Škoda can spin the rear wheels. Hold **U** to apply its rear electric retarder. With ABS off on ice, the rear can slide out under heavy retardation.
@@ -147,6 +153,9 @@ npm test
 npm run build
 npx playwright install chromium --only-shell
 node_modules/.bin/tsx tests/handlingBench.ts
+node_modules/.bin/tsx tests/snowBench.ts
+sh tests/server-run.sh node tests/snow.mjs
+SNOW=1 DISTRICT=1 sh tests/server-run.sh node tests/network.mjs
 sh tests/server-run.sh node tests/handling.mjs
 QUALITY=2 sh tests/server-run.sh node tests/styles.mjs
 PRINT=1 IKARUS=1 DISTRICT=1 sh tests/server-run.sh node tests/browser.mjs

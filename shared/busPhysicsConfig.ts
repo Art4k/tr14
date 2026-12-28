@@ -68,6 +68,37 @@ export const BUS_PHYSICS_CONFIG = {
     slush: { mu: 0.51, resistance: 0.019 },
     ice: { mu: 0.14, resistance: 0.006 },
   },
+  snow: {
+    cell: 0.125,
+    maxCells: 32768,
+    // Undisturbed deformable cover in metres. The shoulder sits on a
+    // deeper, wetter bed than the ruts cut by earlier traffic.
+    depth: { cleared: 0.012, snow: 0.092, slush: 0.052, ice: 0 },
+    shoulderDepth: 0.245,
+    shoulderWidth: 0.95,
+    frontWidth: 0.188, // contact ellipse half-width
+    rearWidth: 0.255, // equivalent dual tyre
+    patchLength: 0.235,
+    strength: 175000, // Pa
+    settleRate: 37,
+    pack: 0.79,
+    dig: 0.47,
+    maxSink: 0.91,
+    churnSpeed: 3.2,
+    churnRate: 4.8,
+    bankGap: 0.115,
+    bankLimit: 0.104,
+    minDisplacement: 0.0015,
+    displaced: 0.29,
+    firmGain: 0.105,
+    slurryLoss: 0.48,
+    looseLoss: 0.27,
+    plough: 0.122,
+    viscosity: 0.083,
+    viscousSpeed: 5.2,
+    lateralDrag: 0.15,
+    creep: 0.42,
+  },
   road: {
     laneWidth: 3.5,
     trackOffset: 0.99,

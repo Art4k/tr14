@@ -11,6 +11,10 @@ import { V, fade } from './art.ts'
 import { cloth, figure, hands, worker } from './worker.ts'
 import { depotKit } from './kit.ts'
 import { payphone } from './payphone.ts'
+import { Slush } from './slush.ts'
+import { updateTracks } from './snowTracks.ts'
+import { sampleSnow } from '../shared/snowpack.ts'
+import { BUS_PHYSICS_CONFIG } from '../shared/busPhysicsConfig.ts'
 import { attitude, contact, newBus } from '../shared/vehicle.ts'
 import { atControls, branch, driving, position, seatsFor, target, type Game } from '../shared/game.ts'
 import { elevation, grade, clamp, dist, line, world, type Point } from '../shared/route.ts'
@@ -46,9 +50,11 @@ export class Playing {
   sideCam = new T.PerspectiveCamera(54, 0.5, 0.08, 140)
   mirrorPlane: T.Mesh
   sidePlane: T.Mesh
+  spray: Slush
   frames = 0
   constructor(public view: Scene) {
     const { scene, bus, camera } = view
+    this.spray = new Slush(scene)
     scene.add(
       this.hands.group,
       ...this.cases.map((item) => item.prop),
@@ -166,6 +172,8 @@ export class Playing {
     this.mirrorPlane.position.z = diesel ? -5.138 : -5.147
   }
   reset() {
+    this.spray.reset()
+    updateTracks()
     this.mirrors()
     for (const a of this.actors.values()) a.group.removeFromParent()
     this.actors.clear()
@@ -207,7 +215,12 @@ export class Playing {
       t = g.time
     const height = (p: Point) => (b.district ? ground(p.x, p.z) : elevation(-p.z))
     const { balt, districtLight } = this.view
-    const lift = (a: Point) => (b.district ? balt.snow(a.x, a.z) : 0)
+    updateTracks(g.bed, loc)
+    this.spray.update(b, t)
+    const rut = (a: Point) =>
+      sampleSnow(g.bed, a.x, a.z, p.rise > BUS_PHYSICS_CONFIG.road.bridgeTolerance).height
+    const cover = (a: Point) => (b.district ? balt.snow(a.x, a.z) : 0)
+    const lift = (a: Point) => cover(a) + rut(a)
     const mode = p.inside ? (driving(g, p) ? 'cab' : p.seat >= 0 ? 'sit' : 'walk') : 'street'
     if (mode !== this.lastMode || t < this.lastT) {
       this.yaw = mode === 'street' ? (t < 3 ? 2.41 + (b.district ? track(0, 0).yaw : 0) : p.yaw) : 0
@@ -328,7 +341,8 @@ export class Playing {
           bob +
             height(loc) +
             p.rise +
-            Math.max(0, lift(loc) - 0.085) +
+            Math.max(0, cover(loc) - 0.085) +
+            rut(loc) * 0.65 +
             (!b.district && s > 15 && dx > curb && dx < 6.6 ? 0.14 : 0),
           loc.z,
         )

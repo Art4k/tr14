@@ -1,3 +1,4 @@
+import { loading, ready } from './loading.ts'
 import { stationary } from '../shared/busDynamics.ts'
 import { savedRoom, screenPrint, selectEdition, slot } from './edition.ts'
 import { nearestPunch, tickets as slips, punchDuration } from '../shared/tickets.ts'
@@ -224,6 +225,7 @@ export class UI {
     by('ui').innerHTML =
       '<div id="hud"><div id="objective"></div><div id="markers"></div><div id="prompt"></div><div id="bottom"></div><div id="team"></div><div id="pack"></div><div id="log"></div><div id="stats"></div></div><div id="panel"></div>'
     net.onError = (k) => {
+      ready()
       this.sound.stop()
       this.voice.close()
       this.error = term(k)
@@ -269,6 +271,8 @@ export class UI {
     if (!g) return
     const p = g.players[this.net.id]
     if (!p) return
+    if (g.phase === 'play' && (this.panel === 'connecting' || this.panel === 'lobby'))
+      loading(85, 'Preparing departure', 'Ruošiamasi išvykti')
     const packOpen = this.panel === 'inventory' || this.panel === 'store'
     const sig = [
       this.panel === 'wallet' ? [p.marks, unavailable(g, p, this.ticket)].join() : '',
@@ -470,6 +474,7 @@ export class UI {
         }
         this.error = ''
         this.last = ''
+        if (op !== 'connect') loading(38, 'Opening the shift', 'Pradedama pamaina', () => this.cmd('quit'))
         this.show('connecting')
         n.connect(
           op === 'continue'
@@ -503,6 +508,7 @@ export class UI {
         this.show('')
         break
       case 'quit':
+        ready()
         this.voice.close()
         this.sound.stop()
         n.close()

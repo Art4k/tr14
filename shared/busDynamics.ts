@@ -4,6 +4,7 @@ import { clamp, world } from './route.ts'
 import { comZ, integrateSuspension, sampleSuspension, wheelX, wheelZ } from './suspension.ts'
 import { solveTyre } from './tyre.ts'
 import type { Bus, Input } from './vehicle.ts'
+import type { Snowpack } from './snowpack.ts'
 import type { RoadProbe } from './winterRoad.ts'
 import type { Upgrades } from './career.ts'
 
@@ -94,10 +95,11 @@ export function advanceChassis(
   up: Upgrades,
   guide?: Guidance,
   probe?: RoadProbe,
+  bed?: Snowpack,
 ) {
   const m = C.chassis[b.model],
     d = b.dynamics
-  const grade = sampleSuspension(b, storm, up.tyres, probe)
+  const grade = sampleSuspension(b, storm, up.tyres, probe, bed)
   steering(b, h.right, guide)
   const reverse = h.reverse && b.v < D.reverseEngage
   const automatic = guide ? clamp((b.v - guide.speed) * S.speedGain, 0, D.service) : 0
@@ -155,13 +157,25 @@ export function advanceChassis(
       Math.max(0, w.pressure - peak * dt * (w.abs ? A.absDumpRate : D.brakeRelease)),
       w.pressure + peak * dt * rise,
     )
+    w.drag = 0
     if (hold) continue
     const tyre = solveTyre(w, axle, vx, vy, axle ? drive : 0, w.pressure)
     // Rolling loss is speed-regularised and cannot reverse a creeping vehicle.
     const loss = C.surfaces[w.surface].resistance + (w.deep ? C.road.deepSnowDrag : 0)
-    const fx = tyre.long - loss * w.load * clamp(vx, -1, 1)
-    const long = fx * c - tyre.lateral * s,
-      lateral = fx * s + tyre.lateral * c
+    // Ploughing resistance depends on unbroken snow ahead of the tyre.
+    // Viscous drag grows with immersion and speed. Both oppose motion
+    // independently of axle torque and vanish continuously at zero speed.
+    const snow = C.snow
+    const loose = Math.max(0, w.depth - w.sink) / snow.shoulderDepth
+    const immersed = (w.sink + w.wet * w.depth) / snow.shoulderDepth
+    const plough = snow.plough * loose ** 2 * Math.tanh(vx / snow.creep)
+    const viscous = snow.viscosity * immersed * Math.tanh(vx / snow.viscousSpeed)
+    const wall = snow.lateralDrag * immersed * Math.tanh(vy / snow.creep)
+    w.drag = w.load * Math.hypot(plough + viscous, wall)
+    const fx = tyre.long - w.load * (loss * clamp(vx, -1, 1) + plough + viscous)
+    const fy = tyre.lateral - w.load * wall
+    const long = fx * c - fy * s,
+      lateral = fx * s + fy * c
     forward += long
     right += lateral
     moment += f * lateral - x * long

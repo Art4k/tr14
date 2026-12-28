@@ -696,7 +696,7 @@ body {
   position: absolute;
   right: 1vw;
   top: 43%;
-  width: min(96vw, 34em);
+  width: min(96vw, 39em);
   background: #04121cf0;
   border-left: 2px solid var(--gold);
   padding: 0.8em 1em;
@@ -719,7 +719,7 @@ body {
 #tyres .columns {
   display: grid;
   align-items: center;
-  grid-template-columns: 7% 20% 19% 13% 12% 16% 13%;
+  grid-template-columns: 6% 17% 16% 11% 11% 13% 11% 15%;
   padding: 0.14em 0;
 }
 #tyres span:nth-child(n + 4) {

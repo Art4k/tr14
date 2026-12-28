@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { BUS_PHYSICS_CONFIG } from '../shared/busPhysicsConfig.ts'
 import { snowGrid, grain, noise, openKerb, bankPoint, plowRow, plowHeight } from './baltSnow.ts'
 import { powder, footSnow, glaze, grittedSnow, wornYard } from './baltWinter.ts'
 import { pref } from './text.ts'
@@ -33,7 +34,19 @@ class Surface {
   uv: number[] = []
   rgb: number[] = []
   idx: number[] = []
-  vertex(x: number, z: number, y: number, u: number, v: number, tint = 1, green = tint, blue = tint) {
+  deck: number[] = []
+  vertex(
+    x: number,
+    z: number,
+    y: number,
+    u: number,
+    v: number,
+    tint = 1,
+    green = tint,
+    blue = tint,
+    upper = false,
+  ) {
+    this.deck.push(Number(upper))
     this.p.push(x, ground(x, z) + y, z)
     this.uv.push(u, v)
     this.rgb.push(tint, green, blue)
@@ -57,6 +70,7 @@ class Surface {
     g.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2))
     if ((m as T.MeshStandardMaterial).vertexColors)
       g.setAttribute('color', new T.Float32BufferAttribute(this.rgb, 3))
+    g.setAttribute('snowDeck', new T.Uint8BufferAttribute(this.deck, 1))
     g.setIndex(this.idx)
     g.computeVertexNormals()
     const o = new T.Mesh(g, m)
@@ -278,8 +292,8 @@ export function streets(
       width = w[4],
       extend = Math.min(width * 0.23, 1.05)
     s.grid(
-      Math.ceil(width / (lod === 2 ? (walk ? 0.48 : 0.93) : 1.45)),
-      Math.ceil(l.length / (lod === 2 ? 1.09 : 1.85)),
+      Math.ceil(width / (lod === 2 ? (walk ? 0.48 : 0.22) : 1.45)),
+      Math.ceil(l.length / (lod === 2 && !walk ? 0.38 : lod === 2 ? 1.09 : 1.85)),
       (u, v) => {
         const d = (l.length + 2 * extend) * v - extend,
           { x, z } = legPoint(l, d, (u - 0.5) * width)
@@ -307,6 +321,7 @@ export function streets(
           1 - grit * 0.21,
           1 - grit * 0.34,
           1 - grit * 0.42,
+          bridgeRise(w, x, z) > BUS_PHYSICS_CONFIG.road.bridgeTolerance,
         )
       },
     )

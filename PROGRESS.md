@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-28 · Wet snow and loading
+
+The four suspension contacts now compact a shared snow surface. Load and tyre area determine how far each wheel sinks. A spinning wheel digs through the packed layer and leaves wet slush. Raised edges catch a tyre crossing a rut. The [in-game F3 view](screenshots/snow/ruts.jpg) shows individual sinkage and snow drag. In the [repeat-pass test](PERFORMANCE.md) the Škoda with traction control made more progress in its own ruts. With the wheels spinning, the churned surface slowed the next pass.
+
+The [loading screen](screenshots/snow/loading.jpg) uses an existing in-game view of Baltupio Street. The browser prepares the first playable street view before exposing the menu, using a local preview outside the shift clock. The cover returns when entering a game. Connecting can still be cancelled. A waiting lobby holds the rendered backdrop while room information continues to update.
+
+All 84 tests and the production build passed. The added tests cover load-dependent settling, displaced snow, spin, a soft shoulder, deck isolation, prediction, save round-tripping, removal of old tracks on long drives and identical ruts at 30, 60 and 144 Hz. A production drive reached 14.3 cm of sinkage. Continue restored 9,782 samples. After a restart only fresh impressions under the parked tyres were present. Four WebSocket clients agreed on the displaced surface after driving and reconnecting.
+
+A first Classic test missed the reconnect deadline while warming the starting street. An interrupted crew member can now select Continue over the still artwork and render the crew’s actual location. Two independent clients completed the delivery, handover, reconnect and restart. The browser test waits for both players to see both boarding actions and for the returning HUD before issuing restart. It retains the 35-second menu deadline and checks player identity and inventory on rejoin.
+
+The independent Ikarus clients in Baltupiai completed boarding, both route selections, driving, reconnect and restart in Screen print. The driver controls test checked the expanded tyre panel, rear retarder, braking and aid toggles. The development server also passed the delayed vehicle download, drive, save, Continue and restart test.
+
+The runtime road meshes gained additional vertices for snow displacement. A separate Blender 5.3.1 rebuild and daylight inspection covered both vehicles, the crew and the Škoda reference comparison. The Ikarus and crew exports matched the shipped files byte for byte. The regenerated Škoda kept all 25 node names and transforms. Its mesh data varied only in texture coordinates, by at most 0.00000024. The shipped models were retained.
+
 ## 2026-12-27 · Winter road physics
 
 The 11.6 t Škoda and 10.9 t Ikarus share a 60 Hz simulation. Four suspension rays read height and surface independently. Changing wheel loads affect how hard the bus can turn or brake. Rear drive, wheel lock, electric retardation, split-surface braking and slides feed back into the body pose and existing wheel pivots. On Classic the Škoda can lose a pole in a slide and coast to a stop. Baltupiai keeps the auxiliary drive.

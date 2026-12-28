@@ -1,3 +1,6 @@
+import { deformSnow } from './snowTracks.ts'
+import { footSnow, grittedSnow, powder, wornYard } from './baltWinter.ts'
+import { snowfield } from './nature.ts'
 import { screenPrint } from './edition.ts'
 import { loadCrew } from './worker.ts'
 import * as T from 'three'
@@ -6,7 +9,7 @@ import { fleetView } from './vehicle.ts'
 import { modelOf } from '../shared/fleet.ts'
 import { loadWorldAssets } from './worldAssets.ts'
 import { Winter } from './winter.ts'
-import { City, glow } from './city.ts'
+import { asphalt, City, glow } from './city.ts'
 import { V, canvas } from './art.ts'
 import { elevation, line } from '../shared/route.ts'
 import { BaltCity, readSurvey } from './baltCity.ts'
@@ -58,7 +61,8 @@ function makeWinterEnvironment(renderer: T.WebGLRenderer) {
   return envRT.texture
 }
 
-export async function makeScene() {
+export async function makeScene(loaded: () => void = () => {}) {
+  for (const m of [asphalt.material, powder, grittedSnow, footSnow, wornYard, snowfield]) deformSnow(m)
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(54, 1, 0.038, 380)
   const renderer = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })
@@ -72,11 +76,15 @@ export async function makeScene() {
   scene.environment = makeWinterEnvironment(renderer)
   scene.environmentIntensity = 0.42
   document.body.prepend(renderer.domElement)
+  const report = <T>(asset: T) => {
+    loaded()
+    return asset
+  }
   const [bus, worldAssets] = await Promise.all([
-    fleetView(modelOf(pref.model)),
-    loadWorldAssets(),
-    readSurvey(),
-    loadCrew(),
+    fleetView(modelOf(pref.model)).then(report),
+    loadWorldAssets().then(report),
+    readSurvey().then(report),
+    loadCrew().then(report),
   ])
   const city = new City(scene, worldAssets),
     balt = new BaltCity(city),

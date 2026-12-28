@@ -1,3 +1,4 @@
+import { snowpack } from './snowpack.ts'
 import { stationary } from './busDynamics.ts'
 import { newWallet, stamp } from './tickets.ts'
 import { fleet, type Model } from './fleet.ts'
@@ -70,6 +71,7 @@ export const fresh = () => ({
   phase: 'lobby' as 'lobby' | 'play' | 'won' | 'lost',
   time: 0,
   bus: newBus(),
+  bed: snowpack(),
   players: {} as Record<string, Player>,
   // Both wire sections start live. Repair rooms are optional warm shelters.
   grid: [true, true],
@@ -527,7 +529,7 @@ export function step(
   g.time += dt
   const b = g.bus
   const body = b.body
-  vehicleStep(b, inputs[b.driver] ?? idle(), g.grid, dt, g.storm, g.career.up)
+  vehicleStep(b, inputs[b.driver] ?? idle(), g.grid, dt, g.storm, g.career.up, g.bed)
   // A knock unsettles everyone aboard.
   if (b.body < body) for (const r of g.riders) r.mood = Math.max(0, r.mood - 0.35)
   traffic(

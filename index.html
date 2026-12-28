@@ -3,11 +3,22 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="/client/loading.css" />
     <title>PASKUTINIS REISAS · The Last Trolleybus</title>
     <link rel="icon" href="data:," />
   </head>
   <body style="margin: 0; background: #0a1018; color: #eee">
-    <div id="ui"></div>
+    <div id="departure" role="status" aria-live="polite">
+      <img src="/departure.jpg" fetchpriority="high" alt="" />
+      <section>
+        <header><b>02</b> Vilnius</header>
+        <strong>Paskutinis<br /><span>Reisas</span></strong>
+        <div class="line"><i></i></div>
+        <footer><span>Vilnius · LT</span><output>5%</output></footer>
+        <button type="button" hidden></button>
+      </section>
+    </div>
+    <div id="ui" inert></div>
     <script type="module" src="/client/main.ts"></script>
   </body>
 </html>

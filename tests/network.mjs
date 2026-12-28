@@ -6,12 +6,19 @@ const url = (process.env.BASE || 'http://127.0.0.1:1615').replace('http', 'ws') 
 const clients = []
 async function join(data) {
   const ws = new WebSocket(url),
-    c = { ws, count: 0, send: (m) => ws.send(JSON.stringify(m)) }
+    c = { ws, count: 0, snow: new Map(), send: (m) => ws.send(JSON.stringify(m)) }
   clients.push(c)
   await once(ws, 'open')
   ws.on('message', (raw) => {
     const m = JSON.parse(raw.toString())
     if (m.state) {
+      if (m.freshSnow) c.snow.clear()
+      for (let k = 0; k < m.snow.length; k += 2) {
+        const key = m.snow[k],
+          value = m.snow[k + 1]
+        if (value) c.snow.set(key, value)
+        else c.snow.delete(key)
+      }
       c.count++
       c.host = m.host
       c.g = m.state
@@ -132,6 +139,37 @@ async function run() {
   console.log(
     'Capacity, private resume, validation, authority, shared kit, host succession and reconnect passed',
   )
+  if (process.env.SNOW) {
+    const peers = [re, ...team.slice(1)]
+    act(re, 'interact')
+    act(re, 'power')
+    act(re, 'doors')
+    await untilState(() => re.g.bus.driver === re.id && !re.g.bus.open, 'driver')
+    const began = Date.now(),
+      bytes = re.ws._socket.bytesRead
+    let seq = 0
+    while ((re.g.bus.district ? re.g.bus.s : -re.g.bus.z) < 30 && seq < 420) {
+      re.send({ type: 'input', seq: ++seq, forward: 1, right: 0, yaw: 0 })
+      await delay(33)
+    }
+    const rate = (re.ws._socket.bytesRead - bytes) / (Date.now() - began)
+    re.send({ type: 'input', seq: ++seq, forward: 0, brake: true, right: 0, yaw: 0 })
+    await untilState(() => peers.every((c) => c.g.bus.v === 0 && c.snow.size > 400), 'tracks')
+    await delay(1300)
+    for (const other of peers.slice(1)) assert.deepEqual(other.snow, re.snow)
+    const passenger = peers.at(-1)
+    passenger.ws.close()
+    await delay(250)
+    const returned = await join({ type: 'resume', code, token: passenger.token })
+    await untilState(() => returned.count > 1, 'restored bed')
+    assert.deepEqual(returned.snow, re.snow)
+    console.log(
+      'Matching snow cells after driving and reconnect',
+      re.snow.size,
+      rate.toFixed(1),
+      'kB/s',
+    )
+  }
   if (process.env.OUTAGE) {
     const observer = team[1]
     const before = [...re.g.store]

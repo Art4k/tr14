@@ -1,3 +1,4 @@
+import { readSnow, snowpack } from '../shared/snowpack.ts'
 import { BUS_PHYSICS_CONFIG } from '../shared/busPhysicsConfig.ts'
 import { copyBus, interpolateBus } from './vehicleSample.ts'
 import { slot } from './edition.ts'
@@ -85,12 +86,15 @@ export class Link {
         this.resume = { type: 'resume', code: m.code, token: m.token }
         const resume = JSON.stringify(this.resume)
         sessionStorage[slot('rejoin')] = resume
+        if (!m.solo) sessionStorage[slot('crewActive')] = '1'
         localStorage[slot('lastRoom')] = resume
       }
       if (m.state) {
         this.lastState = performance.now()
         this.host = m.host
         this.tickMs = m.tickMs
+        const bed = m.freshSnow || !this.current ? snowpack() : this.current.bed
+        m.state.bed = readSnow(bed, m.snow ?? [])
         this.receive(m.state, m.ack?.[this.id] ?? 0, performance.now())
         this.onChange()
       }
@@ -120,6 +124,7 @@ export class Link {
     }
   }
   close() {
+    delete sessionStorage[slot('crewActive')]
     const old = this.ws
     this.ws = undefined
     old?.close()
@@ -239,6 +244,7 @@ export class Link {
   }
   private predicted(g: Game, now: number) {
     const b = copyBus(g.bus)
+    const terrain = snowpack(g.bed.cells)
     const dt = BUS_PHYSICS_CONFIG.step
     const elapsed = clamp(now / 1000 - this.ahead - g.time, 0, 0.6)
     // Only the presentation interpolates a fractional final tick. Never
@@ -247,7 +253,7 @@ export class Link {
       const end = (i + 1) * dt
       const input = this.history.findLast((h) => h.t <= g.time + end)?.input
       const before = end > elapsed ? copyBus(b) : undefined
-      vehicleStep(b, input ?? idle(), g.grid, dt, g.storm, g.career?.up)
+      vehicleStep(b, input ?? idle(), g.grid, dt, g.storm, g.career?.up, terrain)
       if (before) return interpolateBus(before, b, (elapsed - i * dt) / dt)
     }
     return b
