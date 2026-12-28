@@ -1,4 +1,23 @@
-import * as T from 'three'
+import {
+  cos,
+  dot,
+  floor,
+  fract,
+  materialColor,
+  materialRoughness,
+  mix,
+  normalMap,
+  positionGeometry,
+  sin,
+  smoothstep,
+  texture,
+  uv,
+  varying,
+  vec2,
+  vec3,
+} from 'three/tsl'
+import { instanceOrigin } from './instanceNodes.ts'
+import * as T from 'three/webgpu'
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
 import { frostGlass } from './transit.ts'
 import { snowNormalMap, weatheredConcreteMat } from './nature.ts'
@@ -77,31 +96,19 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
     raw.side = T.FrontSide
     // Shift ONLY U (column) by whole 1/8 steps per instanced building so apartment rows (0..2)
     // and the stairwell fluorescent-green row (3) never cross!
-    raw.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <uv_vertex>',
-        `
-        #include <uv_vertex>
-        #ifdef USE_INSTANCING
-          float winShiftX = floor(8.0 * fract(dot(instanceMatrix[3].xz, vec2(0.137, 0.041)))) / 8.0;
-          #ifdef USE_MAP
-            vMapUv.x += winShiftX;
-          #endif
-          #ifdef USE_EMISSIVEMAP
-            vEmissiveMapUv.x += winShiftX;
-          #endif
-          #ifdef USE_ROUGHNESSMAP
-            vRoughnessMapUv.x += winShiftX;
-          #endif
-          #ifdef USE_NORMALMAP
-            vNormalMapUv.x += winShiftX;
-          #endif
-        #endif
-        `,
+    const windows = new T.MeshStandardNodeMaterial().copy(raw)
+    const shift = varying(floor(fract(dot(instanceOrigin.xz, vec2(0.137, 0.041))).mul(8)).div(8))
+    const sample = uv().add(vec2(shift, 0))
+    if (raw.map) windows.colorNode = texture(raw.map, sample)
+    if (raw.emissiveMap)
+      windows.emissiveNode = texture(raw.emissiveMap, sample).rgb.mul(raw.emissiveIntensity)
+    if (raw.roughnessMap) windows.roughnessNode = texture(raw.roughnessMap, sample).g.mul(raw.roughness)
+    if (raw.normalMap)
+      windows.normalNode = normalMap(
+        texture(raw.normalMap, sample),
+        vec2(raw.normalScale.x, raw.normalScale.y),
       )
-    }
-    raw.customProgramCacheKey = () => 'panel-windows-pbr-v4'
-    return raw
+    return windows
   }
 
   if (name === 'BarkMat') {
@@ -191,40 +198,24 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
     raw.envMapIntensity = 1.25
     raw.side = T.FrontSide
     // Realistic matte grey-white winter road-salt grime & slush spray on lower 0.48 m + subtle frost patina
-    raw.onBeforeCompile = (shader) => {
-      shader.vertexShader =
-        'varying vec3 vObjPos;\n' +
-        shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          `
-          #include <begin_vertex>
-          vObjPos = position;
-          `,
-        )
-      shader.fragmentShader =
-        'varying vec3 vObjPos;\n' +
-        shader.fragmentShader
-          .replace(
-            '#include <color_fragment>',
-            `
-            #include <color_fragment>
-            float grimeNoise = 0.5 + 0.3 * sin(vObjPos.z * 9.0 + vObjPos.x * 5.0) + 0.2 * cos(vObjPos.z * 21.0 - vObjPos.y * 14.0);
-            float saltSpray = (1.0 - smoothstep(0.18, 0.52, vObjPos.y)) * (0.48 + 0.52 * grimeNoise);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.55, 0.53), clamp(saltSpray * 0.68, 0.0, 0.68));
-            float frostPatina = smoothstep(0.65, 1.15, vObjPos.y) * smoothstep(0.35, 0.85, grimeNoise) * 0.14;
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.83, 0.90), frostPatina);
-            `,
-          )
-          .replace(
-            '#include <roughnessmap_fragment>',
-            `
-            #include <roughnessmap_fragment>
-            float rSalt = (1.0 - smoothstep(0.18, 0.52, vObjPos.y));
-            roughnessFactor = mix(roughnessFactor, 0.80, rSalt * 0.72);
-            `,
-          )
-    }
-    raw.customProgramCacheKey = () => 'car-paint-winter-grime-v1'
+    const car = new T.MeshStandardNodeMaterial().copy(raw)
+    const p = positionGeometry
+    const grit = sin(p.z.mul(9).add(p.x.mul(5)))
+      .mul(0.3)
+      .add(cos(p.z.mul(21).sub(p.y.mul(14))).mul(0.2))
+      .add(0.5)
+    const skirt = smoothstep(0.18, 0.52, p.y).oneMinus()
+    const salt = skirt.mul(grit.mul(0.52).add(0.48)).mul(0.68)
+    const frost = smoothstep(0.65, 1.15, p.y)
+      .mul(smoothstep(0.35, 0.85, grit))
+      .mul(0.14)
+    car.colorNode = mix(
+      mix(materialColor.rgb, vec3(0.56, 0.55, 0.53), salt),
+      vec3(0.78, 0.83, 0.9),
+      frost,
+    )
+    car.roughnessNode = mix(materialRoughness, 0.8, skirt.mul(0.72))
+    return car
   } else if (name === 'CarTrim') {
     raw.emissive.setHex(0x000000)
     raw.emissiveIntensity = 0.0

@@ -1,4 +1,5 @@
-import * as T from 'three'
+import * as N from 'three/tsl'
+import * as T from 'three/webgpu'
 import { canvas, rng } from './art.ts'
 import { sidewalkSnowMat, snowVergeMat, trinkelesMap, parkingAsphalt } from './nature.ts'
 import { noise as textureNoise } from './road.ts'
@@ -31,71 +32,44 @@ function windMap() {
   return map
 }
 const wind = windMap()
-export const powder = snowVergeMat.clone()
+export const powder = new T.MeshStandardNodeMaterial().copy(snowVergeMat)
 powder.normalScale.setScalar(0.82)
-powder.onBeforeCompile = (shader) => {
-  shader.uniforms.windDetail = { value: wind }
-  shader.fragmentShader =
-    'uniform sampler2D windDetail;\n' +
-    shader.fragmentShader
-      .replace(
-        '#include <map_fragment>',
-        `
-      #include <map_fragment>
-      vec3 drift=texture2D(windDetail,vMapUv*0.52).rgb;
-      float fluting=drift.r*0.54+texture2D(windDetail,vMapUv*1.54).r*0.46;
-      float crust=smoothstep(.22,.74,fluting);
-      diffuseColor.rgb *= mix(vec3(.64,.74,.85),vec3(1.13,1.10,1.04),crust);
-      diffuseColor.rgb *= .91 + .2*drift.g;
-    `,
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `
-      #include <roughnessmap_fragment>
-      float melt=1.-smoothstep(.10,.51,vColor.b);
-      roughnessFactor=mix(roughnessFactor, .24+.14*drift.g,melt);
-    `,
-      )
-}
+const drift = N.texture(wind, N.uv().mul(0.52))
+const fluting = N.mix(drift.r, N.texture(wind, N.uv().mul(1.54)).r, 0.46)
+const frost = N.mix(
+  N.vec3(0.64, 0.74, 0.85),
+  N.vec3(1.13, 1.1, 1.04),
+  N.smoothstep(0.22, 0.74, fluting),
+)
+const tint = N.attribute('color', 'vec3')
+powder.colorNode = N.materialColor.rgb.mul(frost).mul(drift.g.mul(0.2).add(0.91))
+powder.roughnessNode = N.mix(
+  N.materialRoughness,
+  drift.g.mul(0.14).add(0.24),
+  N.smoothstep(0.1, 0.51, tint.b).oneMinus(),
+)
 
-// Use the original boot sole relief. A second UV set in metre coordinates
-// exposes the paving through compacted patches independently of path direction.
-export const footSnow = sidewalkSnowMat.clone()
-footSnow.onBeforeCompile = (shader) => {
-  shader.uniforms.grit = { value: wind }
-  shader.uniforms.pavers = { value: trinkelesMap }
-  shader.vertexShader =
-    'varying vec2 yard;\n' +
-    shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      '#include <begin_vertex>\n yard=position.xz;',
-    )
-  shader.fragmentShader =
-    'varying vec2 yard; uniform sampler2D grit, pavers;\n' +
-    shader.fragmentShader
-      .replace(
-        '#include <map_fragment>',
-        `
-      #include <map_fragment>
-      vec3 pebble=texture2D(grit,yard*.13).rgb;
-      float dirty=pebble.g*.55+texture2D(grit,yard*.52).g*.28+pebble.b*.17;
-      float track=1.-smoothstep(.05,.21,abs(vMapUv.x-.51+.12*(pebble.r-.5)));
-      float shoveled=smoothstep(.50,.67,dirty-.14+.18*track);
-      vec3 stones=texture2D(pavers,yard*.23).rgb;
-      vec3 boots=diffuseColor.rgb;
-      diffuseColor.rgb=mix(boots,stones*vec3(.79,.73,.68)+.34*boots,shoveled);
-      diffuseColor.rgb*=mix(vec3(1.),vec3(.84,.78,.70),track*dirty);
-    `,
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `
-      #include <roughnessmap_fragment>
-      roughnessFactor=mix(roughnessFactor,.24+.26*pebble.g,shoveled);
-    `,
-      )
-}
+// Boot sole relief follows the path. Pavers are sampled in world metres.
+export const footSnow = new T.MeshStandardNodeMaterial().copy(sidewalkSnowMat)
+const yard = N.positionGeometry.xz,
+  pebble = N.texture(wind, yard.mul(0.13))
+const dirty = pebble.g
+  .mul(0.55)
+  .add(N.texture(wind, yard.mul(0.52)).g.mul(0.28))
+  .add(pebble.b.mul(0.17))
+const track = N.smoothstep(
+  0.05,
+  0.21,
+  N.uv().x.sub(0.51).add(pebble.r.sub(0.5).mul(0.12)).abs(),
+).oneMinus()
+const shoveled = N.smoothstep(0.5, 0.67, dirty.sub(0.14).add(track.mul(0.18)))
+const stones = N.texture(trinkelesMap, yard.mul(0.23)).rgb
+footSnow.colorNode = N.mix(
+  N.materialColor.rgb,
+  stones.mul(N.vec3(0.79, 0.73, 0.68)).add(N.materialColor.rgb.mul(0.34)),
+  shoveled,
+).mul(N.mix(N.vec3(1), N.vec3(0.84, 0.78, 0.7), track.mul(dirty)))
+footSnow.roughnessNode = N.mix(N.materialRoughness, pebble.g.mul(0.26).add(0.24), shoveled)
 
 // A feathered brine fringe, milky ice crystals and branching hairline fractures
 // surround a smoother centre. Instanced quads follow the local road grade.
@@ -170,38 +144,19 @@ function thawMaterial(frozen: boolean) {
 export const glaze = thawMaterial(true)
 export const brine = thawMaterial(false)
 
-export const grittedSnow = snowVergeMat.clone()
-grittedSnow.onBeforeCompile = (shader) => {
-  shader.uniforms.sand = { value: wind }
-  shader.fragmentShader =
-    'uniform sampler2D sand;\n' +
-    shader.fragmentShader.replace(
-      '#include <color_fragment>',
-      `
-      #include <color_fragment>
-      vec3 grains=texture2D(sand,vMapUv*1.57).rgb;
-      float exposed=1.-smoothstep(.27,.90,vColor.b+.65*(grains.g-.5));
-      float gravel=smoothstep(.45,.83,grains.g*.7+grains.b*.3);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.07,.053,.041)+vec3(.16,.104,.082)*gravel,
-                            exposed*(.38+.58*gravel));
-    `,
-    )
-}
+export const grittedSnow = new T.MeshStandardNodeMaterial().copy(snowVergeMat)
+const grains = N.texture(wind, N.uv().mul(1.57))
+const exposed = N.smoothstep(0.27, 0.9, tint.b.add(grains.g.sub(0.5).mul(0.65))).oneMinus()
+const gravel = N.smoothstep(0.45, 0.83, N.mix(grains.g, grains.b, 0.3))
+grittedSnow.colorNode = N.mix(
+  N.materialColor.rgb,
+  N.vec3(0.07, 0.053, 0.041).add(N.vec3(0.16, 0.104, 0.082).mul(gravel)),
+  exposed.mul(gravel.mul(0.58).add(0.38)),
+)
 
-// Break up the old high-contrast repeating car park texture on service lanes.
-export const wornYard = parkingAsphalt.clone()
-wornYard.onBeforeCompile = (shader) => {
-  shader.uniforms.roadSalt = { value: wind }
-  shader.fragmentShader =
-    'uniform sampler2D roadSalt;\n' +
-    shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      `
-      #include <map_fragment>
-      vec3 salt=texture2D(roadSalt,vMapUv*.41).rgb;
-      float crust=smoothstep(.34,.72,salt.g*.8+salt.r*.2);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.125,.127,.13),.44)
-        + vec3(.08,.091,.099)*crust;
-    `,
-    )
-}
+export const wornYard = new T.MeshStandardNodeMaterial().copy(parkingAsphalt)
+const salt = N.texture(wind, N.uv().mul(0.41))
+const crust = N.smoothstep(0.34, 0.72, N.mix(salt.g, salt.r, 0.2))
+wornYard.colorNode = N.mix(N.materialColor.rgb, N.vec3(0.125, 0.127, 0.13), 0.44).add(
+  N.vec3(0.08, 0.091, 0.099).mul(crust),
+)

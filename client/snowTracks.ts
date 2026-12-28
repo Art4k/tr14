@@ -1,4 +1,5 @@
-import * as T from 'three'
+import * as N from 'three/tsl'
+import * as T from 'three/webgpu'
 import { BUS_PHYSICS_CONFIG as C } from '../shared/busPhysicsConfig.ts'
 import { relief, slurry, snowNode, type Snowpack } from '../shared/snowpack.ts'
 import type { Point } from '../shared/route.ts'
@@ -13,8 +14,8 @@ const pixels = new Uint8Array(n * n * 2 * 4)
 const texture = new T.DataTexture(pixels, n, 2 * n)
 texture.magFilter = texture.minFilter = T.LinearFilter
 texture.needsUpdate = true
-const origin = { value: new T.Vector2() }
-const active = { value: false }
+const origin = N.uniform(new T.Vector2())
+const active = N.uniform(false)
 let current: Snowpack | undefined
 let left = 0,
   top = 0
@@ -34,7 +35,6 @@ export function updateTracks(bed?: Snowpack, focus?: Point) {
     left = i - n / 2
     top = j - n / 2
     origin.value.set(left - 0.5, top - 0.5)
-    texture.clearUpdateRanges()
     pixels.fill(0)
   }
   let changed = rebuild
@@ -49,79 +49,58 @@ export function updateTracks(bed?: Snowpack, focus?: Point) {
     pixels[k] = Math.max(0, -mm)
     pixels[k + 1] = Math.max(0, mm)
     pixels[k + 2] = Math.round(slurry(value) * 255)
-    if (!rebuild) texture.addUpdateRange(k, 4)
     changed = true
   }
   bed.dirty.clear()
+  // The common renderer uploads this compact texture as a whole. It does
+  // not drain per-texel update ranges, which would accumulate while parked.
   if (changed) texture.needsUpdate = true
 }
 
-const sampling = `
-uniform sampler2D rutMap;
-uniform vec2 rutOrigin;
-uniform bool rutsActive;
-varying vec3 rutCoord;
-vec3 snowRead(vec3 p) {
-  vec2 edge = min(p.xy,1.-p.xy);
-  if (!rutsActive || min(edge.x,edge.y)<.006) return vec3(0.);
-  return texture2D(rutMap, vec2(p.x,(p.y+step(.5,p.z))*.5)).rgb *
-    smoothstep(.006,.09,min(edge.x,edge.y));
-}
-float rutY(vec3 p){
-  vec3 snow = snowRead(p);
-  return (snow.g - snow.r) * .255;
-}
-`
-
-// Share the displacement between the real street, the exposed snow below it
-// and the shoulder. Reconstruct slopes at grid resolution even on a coarse LOD.
-export function deformSnow(material: T.MeshStandardMaterial) {
-  const prior = material.onBeforeCompile
-  const key = material.customProgramCacheKey()
-  material.customProgramCacheKey = () => 'deform-' + key
-  material.onBeforeCompile = function (shader, renderer) {
-    prior.call(this, shader, renderer)
-    Object.assign(shader.uniforms, {
-      rutMap: { value: texture },
-      rutOrigin: origin,
-      rutsActive: active,
-    })
-    shader.vertexShader =
-      sampling +
-      'attribute float snowDeck;\n' +
-      shader.vertexShader.replace(
-        '#include <project_vertex>',
-        `
-      rutCoord = vec3((position.xz / ${scale} - rutOrigin) / ${n}., snowDeck);
-      transformed.y += rutY(rutCoord);
-      #include <project_vertex>
-      `,
-      )
-    shader.fragmentShader =
-      sampling +
-      shader.fragmentShader.replace(
-        '#include <normal_fragment_maps>',
-        `
-      #include <normal_fragment_maps>
-      vec3 rut = snowRead(rutCoord);
-      if (dot(rut,vec3(1.)) > 0.) {
-        vec3 dxRut=vec3(1./${n}.,0.,0.);
-        vec3 dzRut=vec3(0.,1./${n}.,0.);
-        vec3 slope=vec3(rutY(rutCoord-dxRut)-rutY(rutCoord+dxRut),0.,
-                        rutY(rutCoord-dzRut)-rutY(rutCoord+dzRut));
-        normal=normalize(normal+mat3(viewMatrix)*slope / ${2 * scale});
-        float grain=fract(sin(dot(floor(rutCoord.xy*1900.),vec2(12.9898,78.233)))*43758.55);
-        float cut=smoothstep(.003,.136,rut.r);
-        float berm=smoothstep(.003,.115,rut.g);
-        // Dark, glossy packed channels, granular edges of displaced snow.
-        diffuseColor.rgb=mix(diffuseColor.rgb, diffuseColor.rgb*.24+vec3(.014,.017,.021),
-                             cut*(.76+.18*grain));
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.035,.033,.031),rut.b*.72);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.49,.53,.58)*(.68+.48*grain),berm*.82);
-        roughnessFactor=mix(roughnessFactor,.41-.24*rut.b,max(cut,rut.b));
-        roughnessFactor=mix(roughnessFactor,.89,berm);
-      }
-      `,
-      )
+// Signed relief in metres. Clamp each deck separately so bilinear filtering
+// near the moving window boundary never samples the neighbouring level.
+export function deformSnow(m: T.MeshStandardNodeMaterial) {
+  const deck = N.Fn((builder) =>
+    builder.geometry?.hasAttribute('snowDeck') ? N.attribute('snowDeck', 'float') : N.float(0),
+  )()
+  const coord = N.positionGeometry.xz.div(scale).sub(origin).div(n)
+  function read(p: T.Node<'vec2'>) {
+    const edge = N.min(p, p.oneMinus())
+    const blend = N.smoothstep(0.006, 0.09, N.min(edge.x, edge.y)).mul(active.select(N.float(1), 0))
+    return N.texture(texture, N.vec2(p.x, p.y.add(deck).mul(0.5)))
+      .level(N.float(0))
+      .rgb.mul(blend)
   }
+  function height(p: T.Node<'vec2'>) {
+    const value = read(p)
+    return value.g.sub(value.r).mul(0.255)
+  }
+  m.positionNode = N.positionGeometry.add(N.vec3(0, height(coord), 0))
+  const dx = N.vec2(1 / n, 0),
+    dz = N.vec2(0, 1 / n)
+  const slope = N.vec3(
+    height(coord.sub(dx)).sub(height(coord.add(dx))),
+    0,
+    height(coord.sub(dz)).sub(height(coord.add(dz))),
+  ).div(2 * scale)
+  m.normalNode = N.materialNormal.add(N.cameraViewMatrix.mul(N.vec4(slope, 0)).xyz).normalize()
+
+  const rut = read(coord),
+    cut = N.smoothstep(0.003, 0.136, rut.r),
+    berm = N.smoothstep(0.003, 0.115, rut.g)
+  const grain = N.fract(N.sin(coord.mul(1900).floor().dot(N.vec2(12.9898, 78.233))).mul(43758.55))
+  const base = (m.colorNode as T.Node<'vec3'> | null) ?? N.materialColor.rgb
+  const channel = N.mix(
+    base,
+    base.mul(0.24).add(N.vec3(0.014, 0.017, 0.021)),
+    cut.mul(grain.mul(0.18).add(0.76)),
+  )
+  const packed = N.mix(channel, N.vec3(0.035, 0.033, 0.031), rut.b.mul(0.72))
+  m.colorNode = N.mix(packed, N.vec3(0.49, 0.53, 0.58).mul(grain.mul(0.48).add(0.68)), berm.mul(0.82))
+  const rough = (m.roughnessNode as T.Node<'float'> | null) ?? N.materialRoughness
+  m.roughnessNode = N.mix(
+    N.mix(rough, N.float(0.41).sub(rut.b.mul(0.24)), N.max(cut, rut.b)),
+    0.89,
+    berm,
+  )
 }

@@ -1,4 +1,5 @@
-import * as T from 'three'
+import * as N from 'three/tsl'
+import * as T from 'three/webgpu'
 import { canvas, rng } from './art.ts'
 import { noise } from './road.ts'
 import { river } from '../shared/obstacles.ts'
@@ -6,7 +7,7 @@ import { river } from '../shared/obstacles.ts'
 // The bank lanterns and their reflected streaks share a phase in world metres.
 export const spacing = 14
 export const centre = (river[0] + river[1]) / 2
-export const current = { value: 0 }
+export const current = N.uniform(0)
 export function riverSurface() {
   const random = rng(618)
   const w = 1024,
@@ -46,47 +47,44 @@ export function riverSurface() {
   })
   map.wrapS = map.wrapT = T.RepeatWrapping
   map.colorSpace = T.NoColorSpace
-  const mat = new T.ShaderMaterial({
-    uniforms: { sheet: { value: map }, clock: current, spacing: { value: spacing } },
-    vertexShader: `
-      varying vec3 at;
-      void main(){
-        at=(modelMatrix*vec4(position,1.)).xyz;
-        gl_Position=projectionMatrix*viewMatrix*vec4(at,1.);
-      }
-    `,
-    fragmentShader: `
-      uniform sampler2D sheet;
-      uniform float clock,spacing;
-      varying vec3 at;
-      void main(){
-        vec2 p=at.xz;
-        vec2 uv=vec2(p.x/137.,(p.y+${centre.toFixed(1)})/84.+.5);
-        vec2 ripples=vec2(p.x*.033,p.y*.19);
-        float choppy=texture2D(sheet,ripples-vec2(clock*.013,clock*.019)).g-.5;
-        float small=texture2D(sheet,ripples*1.77-vec2(clock*.024,0.)).g-.5;
-        vec3 ice=texture2D(sheet,uv+vec2(.007,.009)*texture2D(sheet,uv*6.).gb).rgb;
-        float frozen=smoothstep(.19,.62,ice.r);
-        vec3 eye=normalize(cameraPosition-at);
-        float grazing=pow(max(0.,1.-eye.y),3.);
-        vec3 water=vec3(.011,.026,.041)*(.51+grazing*1.6+choppy+small*.43);
-        // Intersect the reflected view direction with the row of embankment lights.
-        float bank=eye.z>0.?-${(river[1] - 2).toFixed(1)}:-${(river[0] + 2).toFixed(1)};
-        float dz=abs(bank-p.y);
-        float hit=p.x-dz*eye.x/max(.1,abs(eye.z))+choppy*4.2+small*2.9;
-        float gap=abs(fract(hit/spacing+.5)-.5)*spacing;
-        float altitude=dz*eye.y/max(.1,abs(eye.z));
-        float shimmer=exp(-gap*1.35-abs(altitude-7.5+small*13.)*.36);
-        water+=vec3(.94,.44,.109)*shimmer*(.26+ice.b);
-        vec3 snow=vec3(.125,.179,.235)*ice.r*(.28+ice.g+.46*ice.b);
-        vec3 color=mix(water,snow,frozen);
-        float haze=length(cameraPosition-at)*.022;
-        gl_FragColor=vec4(mix(color,vec3(.045,.067,.103),1.-exp(-haze*haze)),1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
-  })
+  const mat = new T.MeshBasicNodeMaterial({ fog: false })
+  const p = N.positionWorld.xz
+  const uv = N.vec2(p.x.div(137), p.y.add(centre).div(84).add(0.5))
+  const ripples = p.mul(N.vec2(0.033, 0.19))
+  const choppy = N.texture(map, ripples.sub(N.vec2(0.013, 0.019).mul(current))).g.sub(0.5)
+  const small = N.texture(map, ripples.mul(1.77).sub(N.vec2(0.024, 0).mul(current))).g.sub(0.5)
+  const ice = N.texture(map, uv.add(N.texture(map, uv.mul(6)).gb.mul(N.vec2(0.007, 0.009))))
+  const ray = N.cameraPosition.sub(N.positionWorld),
+    eye = ray.normalize()
+  const grazing = eye.y.oneMinus().max(0).pow(3)
+  const water = N.vec3(0.011, 0.026, 0.041).mul(
+    grazing.mul(1.6).add(0.51).add(choppy).add(small.mul(0.43)),
+  )
+  // Intersect the reflected view direction with the row of embankment lights.
+  const bank = eye.z.greaterThan(0).select(N.float(2 - river[1]), -river[0] - 2)
+  const reach = bank.sub(p.y).abs().div(eye.z.abs().max(0.1))
+  const hit = p.x.sub(reach.mul(eye.x)).add(choppy.mul(4.2)).add(small.mul(2.9))
+  const gap = hit.div(spacing).add(0.5).fract().sub(0.5).abs().mul(spacing)
+  const shimmer = gap
+    .mul(-1.35)
+    .sub(reach.mul(eye.y).sub(7.5).add(small.mul(13)).abs().mul(0.36))
+    .exp()
+  const streaks = N.vec3(0.94, 0.44, 0.109).mul(shimmer).mul(ice.b.add(0.26))
+  const snow = N.vec3(0.125, 0.179, 0.235)
+    .mul(ice.r)
+    .mul(ice.g.add(0.28).add(ice.b.mul(0.46)))
+  const color = N.mix(water.add(streaks), snow, N.smoothstep(0.19, 0.62, ice.r))
+  mat.fragmentNode = N.vec4(
+    N.mix(
+      N.vec3(0.045, 0.067, 0.103),
+      color,
+      ray
+        .dot(ray)
+        .mul(-0.022 * 0.022)
+        .exp(),
+    ),
+    1,
+  )
   const mesh = new T.Mesh(new T.PlaneGeometry(660, 84), mat)
   mesh.rotation.x = -Math.PI / 2
   mesh.position.set(0, -4.3, -centre)

@@ -1,4 +1,6 @@
-import * as T from 'three'
+import { dot, floor, fract, texture, uv, varying, vec2 } from 'three/tsl'
+import { instanceOrigin } from './instanceNodes.ts'
+import * as T from 'three/webgpu'
 import { canvas, rng } from './art.ts'
 import { trodden, buildNormalFromHeight, buildGrayTexture } from './nature.ts'
 import type { Box } from '../shared/obstacles.ts'
@@ -92,7 +94,7 @@ function facade(
   const normalMap = buildNormalFromHeight(heightField, w, h, 3.2)
   const roughnessMap = buildGrayTexture(roughField, w, h)
   // Full PBR weathered post-Soviet facade material (roughnessMap drives matte walls vs glossy glass)
-  const mat = new T.MeshStandardMaterial({
+  const mat = new T.MeshStandardNodeMaterial({
     map,
     normalMap,
     normalScale: new T.Vector2(1.15, 1.15),
@@ -103,17 +105,9 @@ function facade(
     roughness: 1.0,
     metalness: 0.0,
   })
-  const n = cols.toFixed(1)
-  mat.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <uv_vertex>',
-      `
-      #include <uv_vertex>
-      vEmissiveMapUv.x += floor(${n}*fract(dot(instanceMatrix[3].xz,vec2(.13,.027))))/${n};
-    `,
-    )
-  }
-  mat.customProgramCacheKey = () => 'facade-std-pbr-' + n
+  // Shift only whole columns, keeping apartment and stairwell rows intact.
+  const shift = varying(floor(fract(dot(instanceOrigin.xz, vec2(0.13, 0.027))).mul(cols)).div(cols))
+  mat.emissiveNode = texture(emissiveMap, uv().add(vec2(shift, 0))).rgb.mul(1.45)
   return mat
 }
 // Naturalistic late-night window mix: mostly warm tungsten, occasional TV blue & hallway fluorescent green

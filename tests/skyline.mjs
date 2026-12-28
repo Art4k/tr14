@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { launch } from './launch.mjs'
+import { launch, assertRenderer, graphicsError } from './launch.mjs'
 
 // Looking along Didlaukio g. from behind the Ikarus. The upper floors of
 // number 19 used to turn into a uniformly bright rectangle during a gust.
@@ -13,7 +13,7 @@ try {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
-    if (m.type() === 'error' || /INVALID_OPERATION|context lost/i.test(m.text())) errors.push(m.text())
+    if (graphicsError(m)) errors.push(m.text())
   })
   await page.addInitScript(
     (quality) => {
@@ -27,13 +27,18 @@ try {
     ['whiteout', 1],
   ]) {
     const camera = '128.3,434.7,-59,4,0,90,119.9,425.8,-59.5,' + gust
-    if (!clear) await page.goto(base + '/?balt=' + camera)
-    else await page.evaluate((pose) => (location.hash = pose), camera)
+    if (!clear) {
+      const url = new URL(base)
+      url.searchParams.set('balt', camera)
+      if (process.env.WEBGL) url.searchParams.set('webgl', '')
+      await page.goto(url.href)
+    } else await page.evaluate((pose) => (location.hash = pose), camera)
     await page.waitForFunction(
       (pose) => document.body.dataset.ready && document.body.dataset.camera === pose,
       camera,
       { timeout: 85000 },
     )
+    if (!clear) await assertRenderer(page)
     const shot = await page.screenshot({ path: out + '/' + name + '.jpg', quality: 94 })
     const sample = await page.evaluate(async (jpg) => {
       const img = new Image()

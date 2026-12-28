@@ -1,75 +1,116 @@
-import * as T from 'three'
+import {
+  abs,
+  asin,
+  attribute,
+  clamp,
+  dot,
+  float,
+  floor,
+  fract,
+  length,
+  max,
+  min,
+  mix,
+  positionGeometry,
+  sin,
+  smoothstep,
+  sqrt,
+  step,
+  uniform,
+  uv,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
+import * as T from 'three/webgpu'
 import { bladeSweep, type Bus } from '../shared/vehicle.ts'
 export function windscreen(root: T.Object3D, diesel = false) {
   // Snow and ice on the two raked front panes. The wipers only reach the area their blades sweep.
-  const ice = new T.ShaderMaterial({
+  const ice = new T.MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
-    uniforms: {
-      snow: { value: 0 },
-      frost: { value: 0 },
-      light: { value: 0 },
-      sweep: { value: 0 },
-      water: { value: 0 },
-      heat: { value: 0 },
-      clock: { value: 0 },
-    },
-    vertexShader: `
- attribute float pane;
- varying vec3 at;
- varying vec2 coord;
- void main(){
- coord=uv;
- at=vec3(position.xy,pane);
- gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
- }`,
-    fragmentShader: `
- uniform float snow, frost, light, sweep, water, heat, clock;
- varying vec3 at;
- varying vec2 coord;
- float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
- float noise(vec2 p){
- vec2 i=floor(p),f=fract(p);
- f=f*f*(3.-2.*f);
- return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
- }
- void main(){
- // Blade path: a vertical blade carried by a .634 m parallel arm.
- float u=at.x-at.z*${diesel ? '.672' : '.528'};
- float y=at.y-${diesel ? '1.493' : '1.467'}-sqrt(max(0.,${diesel ? '.494' : '.402'}-u*u));
- float swept=${diesel ? 'smoothstep(-.393,-.365,u*at.z)*(1.-smoothstep(.39,.42,u*at.z))' : 'smoothstep(-.385,-.36,u)*(1.-smoothstep(.39,.415,u))'}
- *smoothstep(-.335,-.31,y)*(1.-smoothstep(.335,.36,y));
- float fine=noise(at.xy*95.),grain=noise(at.xy*21.)*.6+noise(at.xy*47.)*.4;
- // Invert the crank used for the animated pantograph. On the first
- // outbound stroke, keep accumulated snow ahead of the actual blade.
- float path=${diesel ? '(asin(clamp(u*at.z/.703,-1.,1.))+.585)/1.214' : '(.693-asin(clamp(u/.634,-1.,1.)))/1.323'};
- float wiped=swept*(1.-smoothstep(sweep-.008,sweep+.008,path));
- float warm=heat*(1.-smoothstep(.0,.82,coord.y+abs(coord.x-.5)*.49));
- float level=mix(max(snow,.32*(1.-warm)),snow,swept)*(1.-wiped);
- float flakes=smoothstep(1.-level,1.25-level,grain*.75+fine*.25)*min(1.,level*3.);
- vec2 e=min(coord,1.-coord)*vec2(1.02,1.35);
- float edge=min(min(e.x,e.y)/.5,1.);
- float ferns=noise(at.xy*vec2(13.,9.)+noise(at.xy*34.)*2.6);
- float rime=smoothstep(0.,.45,frost*1.75-edge*.8-ferns*.5-warm*.47)*(.8+.2*fine);
- float a=max(flakes*.86,rime*.93);
- vec3 c=mix(vec3(.5,.59,.68),vec3(.72,.77,.8),fine)*(.085+.13*light);
- // Meltwater beads collect on the glass. Vary their size, lane and
- // speed independently of frame rate. The rubber leaves fine arcing lines.
- vec2 cell=at.xy*vec2(65.,43.);
- cell.y+=clock*(.12+1.6*pow(hash(vec2(floor(cell.x),2.)),4.));
- float seed=hash(floor(cell));
- vec2 drop=fract(cell)-.5+.47*(vec2(seed,fract(seed*37.))-.5);
- float size=mix(.055,.185,fract(seed*17.));
- float bead=(1.-smoothstep(size-.04,size+.04,length(drop)))*step(.6,seed);
- float streak=swept*noise(vec2(path*2.,y*260.))*(1.-smoothstep(.0,.20,abs(path-sweep)));
- float film=min(1.,water*3.)*(bead*(1.-.78*wiped)+.29*streak);
- c=mix(c,vec3(.29,.32,.34)*(.25+.75*smoothstep(-size,size,drop.y)),film);
- gl_FragColor=vec4(c,max(a,film*.49));
- #include <tonemapping_fragment>
- #include <colorspace_fragment>
- }`,
+    fog: false,
   })
+  const snowLevel = uniform(0),
+    rimIce = uniform(0),
+    light = uniform(0),
+    sweep = uniform(0)
+  const water = uniform(0),
+    heat = uniform(0),
+    clock = uniform(0)
+  const at = positionGeometry.xy,
+    pane = attribute('pane', 'float')
+  const hash = (p: T.Node<'vec2'>) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453))
+  const noise = (p: T.Node<'vec2'>) => {
+    const i = floor(p),
+      f = smoothstep(0, 1, fract(p))
+    return mix(
+      mix(hash(i), hash(i.add(vec2(1, 0))), f.x),
+      mix(hash(i.add(vec2(0, 1))), hash(i.add(1)), f.x),
+      f.y,
+    )
+  }
+  // Invert the crank used by the physical pantographs. Snow is cleared
+  // only behind the moving edge on the first outbound stroke.
+  const u = at.x.sub(pane.mul(diesel ? 0.672 : 0.528))
+  const y = at.y
+    .sub(diesel ? 1.493 : 1.467)
+    .sub(sqrt(max(0, float(diesel ? 0.494 : 0.402).sub(u.mul(u)))))
+  const x = diesel ? u.mul(pane) : u
+  const path = diesel
+    ? asin(clamp(x.div(0.703), -1, 1))
+        .add(0.585)
+        .div(1.214)
+    : float(0.693)
+        .sub(asin(clamp(x.div(0.634), -1, 1)))
+        .div(1.323)
+  const swept = smoothstep(-0.39, -0.36, x)
+    .mul(smoothstep(0.39, 0.42, x).oneMinus())
+    .mul(smoothstep(-0.335, -0.31, y))
+    .mul(smoothstep(0.335, 0.36, y).oneMinus())
+  const wiped = swept.mul(smoothstep(sweep.sub(0.008), sweep.add(0.008), path).oneMinus())
+  const warm = heat.mul(smoothstep(0, 0.82, uv().y.add(abs(uv().x.sub(0.5)).mul(0.49))).oneMinus())
+  const fine = noise(at.mul(95)),
+    grain = mix(noise(at.mul(47)), noise(at.mul(21)), 0.6)
+  const level = mix(max(snowLevel, warm.oneMinus().mul(0.32)), snowLevel, swept).mul(wiped.oneMinus())
+  const flakes = smoothstep(level.oneMinus(), float(1.25).sub(level), mix(grain, fine, 0.25)).mul(
+    min(1, level.mul(3)),
+  )
+  const e = min(uv(), uv().oneMinus()).mul(vec2(1.02, 1.35))
+  const edge = min(1, min(e.x, e.y).mul(2))
+  const ferns = noise(at.mul(vec2(13, 9)).add(noise(at.mul(34)).mul(2.6)))
+  const rime = smoothstep(
+    0,
+    0.45,
+    rimIce.mul(1.75).sub(edge.mul(0.8)).sub(ferns.mul(0.5)).sub(warm.mul(0.47)),
+  ).mul(fine.mul(0.2).add(0.8))
+  const tint = mix(vec3(0.5, 0.59, 0.68), vec3(0.72, 0.77, 0.8), fine).mul(light.mul(0.13).add(0.085))
+  const lane = at.x.mul(65)
+  const speed = hash(vec2(floor(lane), 2))
+    .pow(4)
+    .mul(1.6)
+    .add(0.12)
+  const cell = vec2(lane, at.y.mul(43).add(clock.mul(speed)))
+  const seed = hash(floor(cell))
+  const drop = fract(cell)
+    .sub(0.5)
+    .add(
+      vec2(seed, fract(seed.mul(37)))
+        .sub(0.5)
+        .mul(0.47),
+    )
+  const size = mix(0.055, 0.185, fract(seed.mul(17)))
+  const bead = smoothstep(size.sub(0.04), size.add(0.04), length(drop)).oneMinus().mul(step(0.6, seed))
+  const streak = swept
+    .mul(noise(vec2(path.mul(2), y.mul(260))))
+    .mul(smoothstep(0, 0.2, abs(path.sub(sweep))).oneMinus())
+  const film = min(1, water.mul(3)).mul(bead.mul(wiped.mul(0.78).oneMinus()).add(streak.mul(0.29)))
+  const glint = vec3(0.29, 0.32, 0.34).mul(smoothstep(size.negate(), size, drop.y).mul(0.75).add(0.25))
+  ice.fragmentNode = vec4(
+    mix(tint, glint, film),
+    max(max(flakes.mul(0.86), rime.mul(0.93)), film.mul(0.49)),
+  )
   const panes = [-1, 1].map((s) => {
     const geo = new T.PlaneGeometry(diesel ? 1.13 : 1.03, diesel ? 1.278 : 1.35, diesel ? 16 : 1),
       at = geo.getAttribute('position')
@@ -94,12 +135,12 @@ export function windscreen(root: T.Object3D, diesel = false) {
   })
   return (snow: number, frost: number, cabin: boolean, visible: boolean, bus?: Bus, time = 0) => {
     panes.forEach((m) => (m.visible = visible))
-    ice.uniforms.snow.value = snow
-    ice.uniforms.frost.value = frost
-    ice.uniforms.light.value = +cabin
-    ice.uniforms.sweep.value = bladeSweep(bus?.wipePhase ?? 0)
-    ice.uniforms.heat.value = bus?.glassHeat ?? 0
-    ice.uniforms.water.value = bus?.water ?? 0
-    ice.uniforms.clock.value = time
+    snowLevel.value = snow
+    rimIce.value = frost
+    light.value = +cabin
+    sweep.value = bladeSweep(bus?.wipePhase ?? 0)
+    heat.value = bus?.glassHeat ?? 0
+    water.value = bus?.water ?? 0
+    clock.value = time
   }
 }

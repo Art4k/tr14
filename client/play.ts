@@ -1,12 +1,12 @@
 import { nearestPunch } from '../shared/tickets.ts'
 import { fleet } from '../shared/fleet.ts'
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import { ground, blockedAt } from '../shared/baltGeo.ts'
 import { haltsAt, track } from '../shared/baltRoute.ts'
 import { kitAt, phoneAt } from '../shared/game.ts'
 import { coord } from '../shared/expedition.ts'
 import { tilt } from './baltRoads.ts'
-import { makeScene } from './scene.ts'
+import type { makeScene } from './scene.ts'
 import { V, fade } from './art.ts'
 import { cloth, figure, hands, worker } from './worker.ts'
 import { depotKit } from './kit.ts'
@@ -47,9 +47,9 @@ export class Playing {
   ray = new T.Raycaster()
   trails: T.Mesh[] = []
   cursor = 0
-  mirror = new T.WebGLRenderTarget(240, 128, { type: T.HalfFloatType })
+  mirror = new T.RenderTarget(240, 128, { type: T.HalfFloatType })
   rear = new T.PerspectiveCamera(66, 240 / 128, 0.12, 115)
-  side = new T.WebGLRenderTarget(128, 256, { type: T.HalfFloatType })
+  side = new T.RenderTarget(128, 256, { type: T.HalfFloatType })
   sideCam = new T.PerspectiveCamera(54, 0.5, 0.08, 140)
   mirrorPlane: T.Mesh
   sidePlane: T.Mesh
@@ -212,7 +212,7 @@ export class Playing {
     this.torch.intensity = 0
     lights(true)
     bus.screen(0, 0, true, false)
-    if (!districtMode()) city.update(0, 0, 2)
+    if (!districtMode()) city.update(0, 0, pref.quality === 0 ? 1 : 2)
     this.lastMode = ''
     this.external = false
   }

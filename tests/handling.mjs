@@ -1,4 +1,4 @@
-import { launch } from './launch.mjs'
+import { launch, assertRenderer, graphicsError } from './launch.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 
@@ -16,7 +16,7 @@ try {
   )
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('console', (m) => {
-    if (m.type() === 'error' || /INVALID_OPERATION|context lost/i.test(m.text())) errors.push(m.text())
+    if (graphicsError(m)) errors.push(m.text())
   })
   await p.addInitScript(
     (quality) => {
@@ -32,6 +32,7 @@ try {
   if (process.env.ULTRA) url.searchParams.set('ultra', '')
   await p.goto(url.href)
   await p.waitForSelector('body[data-ready]', { state: 'attached', timeout: 85000 })
+  await assertRenderer(p)
   const cmd = (k) => p.locator('[data-cmd="' + k + '"]').click()
   const key = async (k) => {
     await p.keyboard.press(k)

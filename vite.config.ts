@@ -3,6 +3,9 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
+  // GLTFLoader and other addons import the bare specifier. Resolve it to
+  // the same build as the node renderer in both dev and production.
+  resolve: { alias: [{ find: /^three$/, replacement: 'three/webgpu' }] },
   plugins: [
     {
       name: 'district-compression',
@@ -30,7 +33,7 @@ export default defineConfig({
             },
             {
               name: 'three-render',
-              test: /node_modules\/three\/build\/three\.module\.js/,
+              test: /node_modules\/three\/build\/three\.(webgpu|tsl)\.js/,
               priority: 25,
             },
             {

@@ -4,7 +4,7 @@ import { punches } from './punch.ts'
 import { wheelRig } from './worker.ts'
 import { ikarusInstruments, ikarusMarkings } from './ikarus.ts'
 import type { Model } from '../shared/fleet.ts'
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -60,24 +60,18 @@ export async function vehicle(model: Model = 'skoda', shadow = makeShadow()) {
   ).scene
   root.userData.model = model
   const get = (name: string) => root.getObjectByName(name)!
-  const mats: Record<string, T.MeshStandardMaterial> = {}
+  // Convert once per GLB material so rigid batches and moving parts share
+  // both the original PBR maps and their mutable node uniforms.
+  const mats: Record<string, T.MeshStandardNodeMaterial> = {}
   root.traverse((o) => {
     if (!(o instanceof T.Mesh)) return
-    let m = o.material as T.MeshStandardMaterial
-    if (['Ivory', 'Skirt', 'Scarlet'].includes(m.name)) {
-      // Preserve GLTF maps, vertex colours and batching for each enamel.
-      if (!mats[m.name]) {
-        const coat = new T.MeshPhysicalMaterial()
-        T.MeshStandardMaterial.prototype.copy.call(coat, m)
-        coat.defines = { STANDARD: '', PHYSICAL: '' }
-        coat.clearcoat = 0.36
-        coat.clearcoatRoughness = 0.25
-        mats[m.name] = coat
-      }
-      o.material = m = mats[m.name]
-    }
-    mats[m.name] = m
-    o.castShadow = m.name != 'Glass'
+    const source = o.material as T.MeshStandardMaterial
+    const name = source.name
+    const paint = ['Ivory', 'Skirt', 'Scarlet'].includes(name)
+    o.material = mats[name] ??= (
+      paint ? new T.MeshPhysicalNodeMaterial() : new T.MeshStandardNodeMaterial()
+    ).copy(source)
+    o.castShadow = name !== 'Glass'
     o.receiveShadow = true
   })
   const { night, lens } = surfaces(mats, diesel)

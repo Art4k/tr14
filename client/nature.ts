@@ -1,5 +1,7 @@
+import { turbulence } from './haze.ts'
+import * as N from 'three/tsl'
 import { screenPrint } from './edition.ts'
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import { canvas, fade, rng } from './art.ts'
 import { noise } from './road.ts'
 // Full PBR winter terrain & urban ground surfaces:
@@ -264,7 +266,7 @@ const fieldSnowNormal = snowNormalMap.clone()
 fieldSnowNormal.repeat.set(68, 320)
 fieldSnowNormal.needsUpdate = true
 
-export const snowfield = new T.MeshStandardMaterial({
+export const snowfield = new T.MeshStandardNodeMaterial({
   map: fieldSnowMap,
   normalMap: fieldSnowNormal,
   normalScale: new T.Vector2(1.15, 1.15),
@@ -274,15 +276,8 @@ export const snowfield = new T.MeshStandardMaterial({
   polygonOffsetFactor: 1,
   polygonOffsetUnits: 16,
 })
-snowfield.onBeforeCompile = (shader) => {
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <map_fragment>',
-    `
-    vec3 near = texture2D(map,vMapUv).rgb, wide = texture2D(map,vMapUv*.117+.31).rgb;
-    diffuseColor.rgb *= near*mix(vec3(1.),wide/.50,.54);
-  `,
-  )
-}
+const wideSnow = N.texture(fieldSnowMap, N.uv().mul(N.vec2(68, 320)).mul(0.117).add(0.31))
+snowfield.colorNode = N.materialColor.rgb.mul(N.mix(N.vec3(1), wideSnow.rgb.mul(2), 0.54))
 
 // Unified normal-mapped sculpted snow material for courtyard snow hills & roadside verges
 export const snowVergeMat = new T.MeshStandardMaterial({
@@ -984,179 +979,60 @@ export const weatheredConcreteMat = new T.MeshStandardMaterial({
 // - Subtle cold moonlight (#3a5075) & restrained Vilnius sodium urban skyglow on low cloud bellies
 export function sky() {
   const uniforms = {
-    uTime: { value: 0 },
-    uStorm: { value: 0.38 },
-    uFogColor: { value: new T.Color(0x0b101b) },
-    uInk: screenPrint,
-    uMoonDir: { value: new T.Vector3(-16.0, 23.0, -42.0).normalize() },
+    uTime: N.uniform(0),
+    uStorm: N.uniform(0.38),
+    uFogColor: N.uniform(new T.Color(0x0b101b)),
+    uMoonDir: N.uniform(new T.Vector3(-16, 23, -42).normalize()),
   }
-
-  const mat = new T.ShaderMaterial({
-    uniforms,
-    side: T.BackSide,
-    depthTest: true,
-    depthWrite: false,
-    fog: false,
-    vertexShader: `
-      varying vec3 vDir;
-      void main() {
-        vDir = normalize(position);
-        vec4 clip = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0);
-        gl_Position = vec4(clip.xy, clip.w * 0.999995, clip.w);
-      }
-    `,
-    fragmentShader: `
-      uniform float uTime;
-      uniform float uStorm;
-      uniform vec3 uFogColor;
-      uniform vec3 uMoonDir;
-      uniform bool uInk;
-      varying vec3 vDir;
-
-      // Smooth 2D value noise with quintic Hermite curve & rotated octaves (zero grid artifacts)
-      float hash21(vec2 p) {
-        p = fract(p * vec2(123.34, 456.21));
-        p += dot(p, p + 45.32);
-        return fract(p.x * p.y);
-      }
-
-      float vnoise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-        float a = hash21(i);
-        float b = hash21(i + vec2(1.0, 0.0));
-        float c = hash21(i + vec2(0.0, 1.0));
-        float d = hash21(i + vec2(1.0, 1.0));
-        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-      }
-
-      const mat2 ROT = mat2(0.80, -0.60, 0.60, 0.80);
-
-      float fbm3(vec2 p) {
-        float v = 0.0, a = 0.52;
-        for (int i = 0; i < 3; i++) {
-          v += a * vnoise(p);
-          p = ROT * p * 2.03 + vec2(17.1, 31.7);
-          a *= 0.5;
-        }
-        return v;
-      }
-
-      float fbm6(vec2 p) {
-        float v = 0.0, a = 0.50;
-        for (int i = 0; i < 6; i++) {
-          v += a * vnoise(p);
-          p = ROT * p * 2.04 + vec2(11.3, 27.9);
-          a *= 0.50;
-        }
-        return v;
-      }
-
-      void main() {
-        vec3 d = normalize(vDir);
-        float elev = max(d.y, 0.0);
-
-        // 1. Deep desaturated navy-charcoal night base gradient (#070b14 zenith -> #0b101b fog)
-        vec3 zenithCol = vec3(0.0018, 0.0030, 0.0068);
-        vec3 midSkyCol = vec3(0.0040, 0.0064, 0.0130);
-        vec3 baseSky = mix(uFogColor, midSkyCol, smoothstep(0.0, 0.30, elev));
-        baseSky = mix(baseSky, zenithCol, smoothstep(0.24, 0.90, elev));
-
-        // 2. Curved spherical-shell cloud projection for true 3D perspective foreshortening
-        float shellCurve = elev + 0.14 * (1.0 - elev) * (1.0 - elev);
-        vec2 uvLow = d.xz / (shellCurve + 0.175) * 1.32;
-        vec2 uvHigh = d.xz / (shellCurve + 0.38) * 1.05;
-
-        vec2 driftLow = uTime * vec2(0.011, 0.006) * (1.0 + uStorm * 0.45);
-        vec2 driftHigh = uTime * vec2(0.005, 0.0028);
-
-        // High wispy winter cirrostratus veil
-        vec2 warpH = vec2(
-          fbm3(uvHigh * 0.65 + driftHigh),
-          fbm3(uvHigh * 0.65 + vec2(4.7, 2.1) - driftHigh * 0.7)
-        );
-        float highRaw = fbm6(uvHigh + warpH * 0.85 + driftHigh);
-        float highCloud = smoothstep(0.30, 0.82, highRaw);
-
-        // Lower heavy snow-bearing nimbostratus & stratocumulus deck with fibrous wind-torn edges
-        vec2 warpL = vec2(
-          fbm3(uvLow * 0.58 + driftLow * 0.65),
-          fbm3(uvLow * 0.58 + vec2(6.3, 1.9) - driftLow * 0.45)
-        );
-        vec2 pL = uvLow + warpL * 0.92 + driftLow;
-        float rawLow = fbm6(pL);
-        float detailWisp = fbm3(pL * 2.65 - driftLow * 1.1);
-        float cloudField = rawLow * 0.82 + detailWisp * 0.18;
-        float coverShift = 0.08 * uStorm;
-        float lowCloud = smoothstep(0.28 - coverShift, 0.76 - coverShift * 0.4, cloudField);
-
-        // Use the cloud silhouette as the second ink plate. The print
-        // pass turns the transition into a screen of teal dots.
-        if (uInk) {
-          float coverage = smoothstep(.52,.79,cloudField+.04*highCloud);
-          gl_FragColor = vec4(mix(vec3(.002,.006,.009),vec3(.01,.038,.045),coverage),1.);
-          return;
-        }
-
-        // Directional density gradient toward moon for sculpted 3D cloud edges & silver lining
-        vec2 moonStep = normalize(uMoonDir.xz + vec2(1e-4)) * 0.14;
-        float litSample = fbm6(pL + moonStep);
-        float cloudSlope = clamp((rawLow - litSample) * 2.8 + 0.45, 0.0, 1.0);
-
-        // 3. Restrained cold moonlight (#3a5075 linear tint) attenuated through cloud cover
-        float moonDot = max(dot(d, uMoonDir), 0.0);
-        float opticalDepth = lowCloud * 2.6 + highCloud * 0.75 + uStorm * 0.55;
-        float trans = exp(-opticalDepth);
-        float wideScatter = pow(moonDot, 4.5) * 0.012 * (0.35 + 0.65 * trans);
-        float rimScatter = pow(moonDot, 14.0) * 0.028 * smoothstep(0.08, 0.58, 1.0 - lowCloud) * (0.4 + 0.6 * cloudSlope);
-        float moonCore = smoothstep(0.9945, 0.9994, moonDot) * 0.10 * trans;
-        vec3 moonCol = vec3(0.24, 0.36, 0.56);
-
-        // 4. Grounded Vilnius winter sodium skyglow on low overcast cloud bellies
-        float azim = atan(d.x, -d.z);
-        float cityBias = 0.72 + 0.28 * cos(azim + 0.35) + 0.14 * sin(azim * 2.0 - 0.65);
-        float lowBelt = exp(-elev * 3.1) * smoothstep(-0.02, 0.08, d.y);
-        vec3 urbanBounce = vec3(0.026, 0.014, 0.006) * cityBias * (0.34 + 0.66 * lowBelt) * (0.88 + 0.28 * uStorm);
-        vec3 cloudDarkBelly = vec3(0.0028, 0.0044, 0.0086) + urbanBounce * 0.72;
-        vec3 cloudLitEdge = vec3(0.0095, 0.0145, 0.0255) + urbanBounce * 0.32 + moonCol * rimScatter;
-
-        // Composite high wispy cloud layer
-        vec3 highCol = vec3(0.0075, 0.0115, 0.0210) + moonCol * (pow(moonDot, 6.0) * 0.018) + urbanBounce * 0.18;
-        vec3 col = mix(baseSky, highCol, highCloud * 0.56 * smoothstep(0.02, 0.28, elev));
-        col += moonCol * (wideScatter + moonCore);
-
-        // Composite lower volumetric snow clouds (dark charcoal-slate bellies, faint sodium underside)
-        float bellyMask = smoothstep(0.18, 0.84, lowCloud);
-        vec3 lowCol = mix(cloudLitEdge, cloudDarkBelly, bellyMask);
-        lowCol *= 0.86 + 0.26 * (1.0 - bellyMask * 0.55) * cloudSlope;
-        float cloudVis = lowCloud * smoothstep(0.015, 0.16, elev);
-        col = mix(col, lowCol, cloudVis * (0.86 + 0.10 * uStorm));
-
-        // Light reflected from the street into the underside of low snow clouds.
-        col += uFogColor * (.23 + .49*lowCloud) * (1.-.72*elev);
-        col += urbanBounce * lowCloud * .72;
-
-        vec3 horizonGlow = uFogColor + vec3(0.010, 0.0055, 0.0025) * cityBias * (0.72 + 0.28 * uStorm);
-        float mistBand = exp(-elev * (7.2 + uStorm * 3.0));
-        col = mix(col, horizonGlow, clamp(mistBand, 0.0, 1.0));
-        col = mix(col, uFogColor, exp(-elev * 22.0) * 0.88);
-
-        // Smooth sub-horizon fill for elevated/aerial camera angles & reflections
-        if (d.y < 0.0) {
-          col = mix(uFogColor, uFogColor * 0.45, smoothstep(0.0, 0.32, -d.y));
-        }
-
-        // Interleaved gradient noise dithering to eliminate dark-sky 8-bit contour banding
-        float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
-        col = max(col + dither * (0.65 / 255.0), vec3(0.0));
-
-        gl_FragColor = vec4(col, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
-  })
+  const { uTime: time, uStorm: storm, uFogColor: fog, uMoonDir: moon } = uniforms
+  const mat = new T.MeshBasicNodeMaterial({ side: T.BackSide, depthWrite: false, fog: false })
+  // Ignore camera translation and pin the sphere just inside the far plane.
+  const clip = N.cameraProjectionMatrix.mul(N.cameraViewMatrix.mul(N.vec4(N.positionGeometry, 0)))
+  mat.vertexNode = N.vec4(clip.xy, clip.w.mul(0.999995), clip.w)
+  const d = N.positionGeometry.normalize(),
+    elevation = d.y.max(0)
+  const field = (at: T.Node<'vec2'>) => N.texture(turbulence, at).r
+  const patch = d.xz.div(elevation.add(0.22))
+  const drift = N.vec2(0.011, 0.006).mul(time).mul(storm.mul(0.45).add(1))
+  const high = field(patch.mul(0.51).add(drift.mul(0.47)))
+  const low = patch.mul(N.vec2(0.44, 0.67)).add(drift).add(high.mul(0.22))
+  const raw = N.mix(field(low), field(low.mul(2.65).sub(drift)), 0.18)
+  const cover = N.smoothstep(0.28, 0.76, raw.add(storm.mul(0.08)))
+  const shade = raw
+    .sub(field(low.add(moon.xz.mul(0.14))))
+    .mul(2.8)
+    .add(0.45)
+    .saturate()
+  const alignment = d.dot(moon).max(0)
+  const transmission = cover.mul(2.6).add(high.mul(0.75)).add(storm.mul(0.55)).negate().exp()
+  const halo = alignment
+    .pow(4.5)
+    .mul(0.012)
+    .add(N.smoothstep(0.9945, 0.9994, alignment).mul(0.1))
+    .mul(transmission)
+  const silver = alignment.pow(14).mul(0.028).mul(shade).mul(cover.oneMinus())
+  const moonlight = N.vec3(0.24, 0.36, 0.56).mul(halo.add(silver))
+  // Light from the district reflects off the underside of the storm front.
+  const sodium = N.vec3(0.026, 0.014, 0.006)
+    .mul(elevation.mul(-3.1).exp().mul(0.66).add(0.34))
+    .mul(d.z.mul(-0.28).add(0.72))
+    .mul(cover)
+    .mul(storm.mul(0.28).add(0.88))
+  const clouds = N.mix(N.vec3(0.0095, 0.0145, 0.0255), N.vec3(0.0028, 0.0044, 0.0086), cover).mul(
+    shade.mul(0.26).add(0.86),
+  )
+  const sky = clouds
+    .add(sodium)
+    .add(moonlight)
+    .add(fog.rgb.mul(cover.mul(0.49).add(0.23)).mul(elevation.mul(-0.72).add(1)))
+  const horizon = fog.rgb.mul(N.smoothstep(0, 0.32, d.y.negate()).mul(-0.55).add(1))
+  const natural = N.mix(sky, horizon, elevation.mul(storm.mul(-3).sub(7.2)).exp())
+  const ink = N.mix(
+    N.vec3(0.002, 0.006, 0.009),
+    N.vec3(0.01, 0.038, 0.045),
+    N.smoothstep(0.52, 0.79, raw.add(high.mul(0.04))),
+  )
+  mat.fragmentNode = N.vec4(screenPrint.select(ink, natural), 1)
 
   const mesh = new T.Mesh(new T.SphereGeometry(1, 48, 28), mat)
   mesh.frustumCulled = false
@@ -1191,7 +1067,7 @@ export const shade = new T.MeshBasicMaterial({
 
 // Warm ground light pools for distant streetlamps, apartment entrances, and kiosks.
 function light(far: boolean) {
-  const mat = new T.MeshBasicMaterial({
+  const mat = new T.MeshBasicNodeMaterial({
     map: fade(),
     transparent: true,
     blending: T.AdditiveBlending,
@@ -1201,21 +1077,10 @@ function light(far: boolean) {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -12,
   })
-  mat.onBeforeCompile = (shader) => {
-    shader.vertexShader =
-      'varying float away;\n' +
-      shader.vertexShader.replace(
-        '#include <project_vertex>',
-        '#include <project_vertex>\n away = length(mvPosition.xyz);',
-      )
-    shader.fragmentShader =
-      'varying float away;\n' +
-      shader.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        `diffuseColor.a *= ${far ? 'smoothstep(34.,62.,away)' : '1.'} * (1.-smoothstep(86.,168.,away)) * ${far ? '.46' : '.42'};
-        #include <opaque_fragment>`,
-      )
-  }
+  const away = N.positionView.length()
+  mat.opacityNode = N.smoothstep(86, 168, away)
+    .oneMinus()
+    .mul(far ? N.smoothstep(34, 62, away).mul(0.46) : 0.42)
   return mat
 }
 export const pool = light(true),

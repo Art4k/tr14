@@ -1,6 +1,7 @@
+import { uniform } from 'three/tsl'
 // Home-screen selection is local to this tab. The URL also works as a direct
 // launch link. Never pass an art direction or a storage key to the simulation.
-export const screenPrint = { value: false }
+export const screenPrint = uniform(false)
 
 export function selectEdition(print: boolean) {
   screenPrint.value = print

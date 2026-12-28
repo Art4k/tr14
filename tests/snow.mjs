@@ -1,4 +1,4 @@
-import { launch } from './launch.mjs'
+import { launch, assertRenderer, graphicsError } from './launch.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 
@@ -13,7 +13,7 @@ try {
     console.error(e.message)
   })
   page.on('console', (m) => {
-    if (m.type() === 'error' || /INVALID_OPERATION|context lost/i.test(m.text())) {
+    if (graphicsError(m)) {
       errors.push(m.text())
       console.error(m.text().slice(-800))
     }
@@ -87,6 +87,7 @@ try {
   assert(await page.locator('#ui').evaluate((node) => node.inert))
   release()
   await page.waitForSelector('body[data-ready]', { state: 'attached', timeout: 85000 })
+  await assertRenderer(page)
   await page.evaluate(() => {
     document.addEventListener(
       'click',

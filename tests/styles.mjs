@@ -1,4 +1,4 @@
-import { launch } from './launch.mjs'
+import { launch, assertRenderer, graphicsError } from './launch.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 
@@ -12,7 +12,7 @@ try {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
-    if (m.type() === 'error' || /INVALID_OPERATION|context lost/i.test(m.text())) {
+    if (graphicsError(m)) {
       errors.push(m.text())
       console.error(m.text().slice(-1100))
     }
@@ -69,6 +69,7 @@ try {
   )
   await page.goto(base)
   await ready()
+  await assertRenderer(page)
   const rooms = {}
   for (const edition of ['winter', 'print']) {
     if (edition === 'print') {
@@ -104,6 +105,7 @@ try {
   )
   await page.reload()
   await ready()
+  await assertRenderer(page)
   assert(await page.locator('body.screen-print').count())
   await start('continue')
   assert.equal(room, rooms.print)

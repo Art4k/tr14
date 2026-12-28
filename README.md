@@ -20,7 +20,9 @@ npm ci
 npm run dev
 ```
 
-Open [the game](http://127.0.0.1:1615) in a WebGL 2 desktop browser. Choose **New Game** to play alone. **Continue** resumes the most recent session from this browser. The room code and private resume token are stored locally. A private window has its own identity. **Create Lobby** gives a five-character invitation. Crew members open the same server address and choose **Join Lobby**. Everyone clicks Ready and the host clicks Start. A disconnected player has 45 seconds of active play to return with their gear. After that, supplies go to the central locker and any mail they were carrying returns to its kiosk. The host can remove lobby occupants or restart a run.
+Open [the game](http://127.0.0.1:1615) in a desktop browser with WebGPU or WebGL 2. Choose **New Game** to play alone. **Continue** resumes the most recent session from this browser. The room code and private resume token are stored locally. A private window has its own identity. **Create Lobby** gives a five-character invitation. Crew members open the same server address and choose **Join Lobby**. Everyone clicks Ready and the host clicks Start. A disconnected player has 45 seconds of active play to return with their gear. After that, supplies go to the central locker and any mail they were carrying returns to its kiosk. The host can remove lobby occupants or restart a run.
+
+The game and vehicle inspector use [Three.js WebGPURenderer](https://threejs.org/manual/pages/webgpurenderer). Open the game on localhost or HTTPS for WebGPU. Press **F3** during play to see the active backend. If the browser offers no WebGPU adapter, Three uses WebGL 2 automatically. To check the compatibility path explicitly, open [the WebGL 2 view](http://127.0.0.1:1615/?webgl).
 
 [Start in Ultra](http://127.0.0.1:1615/?ultra) or choose **Settings → Quality → Ultra** for a fixed 122% render scale. New browsers start in Ultra. Opening the normal URL keeps existing settings. For lower power hardware, try **Low** with **Adaptive scale**. Adjust **View distance** and **Snowfall** independently.
 
@@ -35,7 +37,7 @@ Pick a style in the top right of the main menu before starting or continuing a s
 | [Winter squall](http://127.0.0.1:1615/) · default | [Cab](screenshots/winter/winter-cab.jpg) | [Chase camera](screenshots/winter/winter-drive.jpg) |
 | [Screen print](http://127.0.0.1:1615/?style=print) · playtest | [Cab](screenshots/winter/print-cab.jpg) | [Chase camera](screenshots/winter/print-drive.jpg) |
 
-**Winter squall** keeps existing saves. Snow blows across the road from the start of the shift. Gusts shorten the view to a [near whiteout](screenshots/winter/whiteout.jpg). Medium and higher add lamp bloom and low drifting powder. High and Ultra add two ranges of moon shadows, shadowed headlights, contact shading, nearby light bounce and live reflections on wet tyre tracks. Compare the same [Baltupiai bend](screenshots/realism/snow.jpg) in a [gust](screenshots/realism/whiteout.jpg).
+**Winter squall** keeps existing saves. Snow blows across the road from the start of the shift. Gusts shorten the view to a [near whiteout](screenshots/winter/whiteout.jpg). Medium and higher add lamp bloom and low drifting powder. High and Ultra add two ranges of moon shadows, shadowed headlights, contact shading and live reflections on wet tyre tracks. WebGPU adds nearby light bounce and calculates snow motion with a compute shader. See the [WebGPU view from the cab](screenshots/webgpu/winter-cab.jpg) or compare the same Baltupiai bend in [snow](screenshots/webgpu/snow.jpg) and a [whiteout](screenshots/webgpu/whiteout.jpg).
 
 Press **L** for the [dipped lights](screenshots/realism/dipped.jpg) and **Y** to switch to [high beams](screenshots/realism/main-beam.jpg). The blue indicator shows when high beams are on. They reach further and also light up more falling snow. **K** clears loose snow along the blades' paths. When switched off, the wipers finish their stroke. **J** warms the glass over several seconds and melts frost into droplets.
 
@@ -153,6 +155,15 @@ To serve on a private LAN use `HOST=0.0.0.0 PORT=1615 npm start`. Other players 
 Voice is optional. It requests microphone access only after **B** or the menu voice action. Use HTTPS or localhost. Direct peer connections use empty ICE server configuration by default. To support peers separated by NAT, configure VITE_ICE_SERVERS as a JSON array of RTCIceServer entries at build time with your own STUN and TURN service. Browser build variables are visible to clients, so avoid embedding permanent private credentials. Text and pings remain available.
 
 ## Verification and authoring
+
+The regular browser checks use the available backend. With the local Linux Brave installation, `WEBGPU=1` starts an isolated test browser with Vulkan enabled and requires WebGPU. `WEBGL=1` forces the compatibility backend in the skyline test. The tests leave the desktop browser configuration unchanged.
+
+```sh
+WEBGPU=1 QUALITY=3 sh tests/server-run.sh node tests/skyline.mjs
+WEBGL=1 QUALITY=3 sh tests/server-run.sh node tests/skyline.mjs
+WEBGPU=1 sh tests/server-run.sh node tests/styles.mjs
+WEBGPU=1 sh tests/server-run.sh node tests/reconnect.mjs
+```
 
 ```sh
 npm test

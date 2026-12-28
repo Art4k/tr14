@@ -1,12 +1,13 @@
+import { exp, materialOpacity, positionView, smoothstep, texture, uniform } from 'three/tsl'
 import { mail } from '../shared/expedition.ts'
 import { screenPrint } from './edition.ts'
 import { collection } from './post.ts'
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import { V, canvas, plane, sign, rng, fade } from './art.ts'
 import { road, roadSnowProfile } from './road.ts'
 import { station, shutter } from './stops.ts'
 import { workshopGlass, depotSign } from './transit.ts'
-import { air, veil } from './haze.ts'
+import { air, veil, airTime, airWind } from './haze.ts'
 import { riverSurface, current, spacing } from './neris.ts'
 import {
   courtyardWalkMat,
@@ -31,6 +32,13 @@ import { column, cottage, tower, town, type Prop } from './buildings.ts'
 import type { WorldAssets } from './worldAssets.ts'
 
 const glowMap = fade()
+export const haloDensity = uniform(0.0185)
+// All streamed lamps use the same graph with their own opacity uniform.
+// Additive billboards fade to zero as optical depth increases.
+const core = smoothstep(0.47, 0.97, texture(glowMap).a).mul(0.68)
+const haloOpacity = materialOpacity
+  .mul(screenPrint.select(core, 1))
+  .mul(exp(positionView.z.mul(haloDensity).pow2().mul(-0.48)))
 export function glow(
   parent: T.Object3D,
   x: number,
@@ -40,33 +48,17 @@ export function glow(
   color: number,
   intensity: number,
 ) {
-  const s = new T.Sprite(
-    new T.SpriteMaterial({
-      map: glowMap,
-      color,
-      transparent: true,
-      opacity: intensity,
-      blending: T.AdditiveBlending,
-      depthWrite: false,
-      fog: true,
-    }),
-  )
-  // Fade additive halos with distance. On paper only keep a small lamp core.
-  s.material.onBeforeCompile = (shader) => {
-    shader.uniforms.ink = screenPrint
-    shader.fragmentShader =
-      'uniform bool ink;\n' +
-      shader.fragmentShader.replace(
-        '#include <fog_fragment>',
-        `
-      if (ink) gl_FragColor.a *= smoothstep(.47,.97,texture2D(map,vMapUv).a)*.68;
-      #ifdef FOG_EXP2
-        float opticalDepth = fogDensity * vFogDepth;
-        gl_FragColor.a *= exp(-.48*opticalDepth*opticalDepth);
-      #endif
-      `,
-      )
-  }
+  const mat = new T.SpriteNodeMaterial({
+    map: glowMap,
+    color,
+    transparent: true,
+    opacity: intensity,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+  })
+  mat.opacityNode = haloOpacity
+  const s = new T.Sprite(mat)
   s.userData.halo = intensity
   s.position.set(x, y, z)
   s.scale.setScalar(r)
@@ -234,7 +226,9 @@ export class Batch {
       d,
       a,
       undefined,
-      m instanceof T.MeshStandardMaterial && !m.transparent && h > 0.25,
+      (m instanceof T.MeshStandardMaterial || m instanceof T.MeshStandardNodeMaterial) &&
+        !m.transparent &&
+        h > 0.25,
     )
   }
   rod(c: number, a: T.Vector3, b: T.Vector3, r: number) {
@@ -1994,7 +1988,7 @@ export class City {
   ground = new T.Mesh(terrain(), snowfield)
   water = riverSurface()
 
-  reflect(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, time = -1) {
+  reflect(renderer: T.WebGPURenderer, camera: T.PerspectiveCamera, time = -1) {
     asphalt.reflect(renderer, this.scene, camera, this.ground, time)
   }
 
@@ -2018,8 +2012,8 @@ export class City {
       305 * stride,
     )
     current.value = t
-    air.uniforms.time.value = t
-    air.uniforms.wind.value = storm
+    airTime.value = t
+    airWind.value = storm
     this.far.position.x = px
     this.far.position.z = pz
     this.far.position.y = elevation(s)

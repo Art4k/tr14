@@ -1,5 +1,7 @@
+import { instanceOrigin, placement } from './instanceNodes.ts'
+import * as N from 'three/tsl'
 import { screenPrint } from './edition.ts'
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import { rng } from './art.ts'
 import { noise } from './road.ts'
 
@@ -17,75 +19,72 @@ turbulence.wrapS = turbulence.wrapT = T.RepeatWrapping
 turbulence.magFilter = turbulence.minFilter = T.LinearFilter
 turbulence.needsUpdate = true
 export const veil = new T.PlaneGeometry()
-export const air = new T.ShaderMaterial({
+export const airTime = N.uniform(0),
+  airWind = N.uniform(0)
+export const air = new T.MeshBasicNodeMaterial({
   transparent: true,
   depthWrite: false,
   blending: T.AdditiveBlending,
   side: T.DoubleSide,
   forceSinglePass: true,
-  uniforms: {
-    ink: screenPrint,
-    turbulence: { value: turbulence },
-    time: { value: 0 },
-    wind: { value: 0 },
-  },
-  vertexShader: `
-    varying vec2 local;
-    varying vec3 tint;
-    varying float distanceXZ,phase,shaft;
-    void main(){
-      vec3 center = instanceMatrix[3].xyz;
-      vec2 view = cameraPosition.xz - center.xz;
-      distanceXZ = length(view);
-      vec2 axis = vec2(view.y,-view.x)/max(.01,distanceXZ);
-      vec3 point = center;
-      point.xz += axis * position.x * instanceMatrix[0].x;
-      point.y += position.y * instanceMatrix[1].y;
-      local = uv;
-      tint = instanceColor;
-      shaft = step(5.,instanceMatrix[1].y);
-      phase = center.x*.32+center.z*.07;
-      gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
-    }`,
-  fragmentShader: `
-    uniform sampler2D turbulence;
-    uniform float time, wind;
-    uniform bool ink;
-    varying vec2 local;
-    varying vec3 tint;
-    varying float distanceXZ,phase,shaft;
-    void main(){
-      float y=local.y;
-      float x=local.x-.5;
-      float alpha;
-      if(shaft>.5){
-        float depth=1.-y;
-        float width=.055+.32*depth;
-        float lobe=exp(-2.8*x*x/(width*width));
-        float dust=texture2D(turbulence,vec2(x*.27+time*.08+phase,y*.43+time*.1)).r;
-        alpha=lobe*smoothstep(.0,.032,depth)*pow(y,.99)*(.20+.14*wind)*(.56+.88*dust);
-        if(ink) {
-          // A tapered screen of dots keeps the wall and windows visible
-          // through the cone, even when the lamp is close to the camera.
-          vec2 px=gl_FragCoord.xy;
-          vec2 cell=fract(vec2(px.x+px.y,px.x-px.y)/6.)-.5;
-          float dots=1.-smoothstep(.48*y,.48*y+.13,length(cell));
-          float cone=1.-smoothstep(.63,.76,abs(x)/width);
-          alpha=cone*dots*smoothstep(.04,.11,depth)*smoothstep(.28,.92,y)*.52;
-        }
-        alpha*=smoothstep(1.,6.,distanceXZ)*(1.-smoothstep(19.,76.,distanceXZ));
-      }else{
-        float a=texture2D(turbulence, vec2(x*.39+phase, y*.38-time*.11)).r;
-        float curl=sin(time*1.14+phase+4.*y)*.055;
-        x-=(curl+.22*wind)*y+(a-.5)*(.07+.35*y);
-        float b=texture2D(turbulence,vec2(x*.42, y*.48-time*.14+phase)).r;
-        float width=.057+.21*y;
-        alpha=exp(-2.7*x*x/(width*width))*smoothstep(.0,.08,y)*(1.-smoothstep(.11,.98,y));
-        alpha*=smoothstep(.21,.82,a*.4+b*.6)*.24*(1.-smoothstep(12.,38.,distanceXZ));
-      }
-      alpha*=1.-smoothstep(.36,.495,abs(local.x-.5));
-      gl_FragColor=vec4(ink && shaft>.5 ? vec3(1.,.51,.03) : tint,alpha);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`,
+  fog: false,
 })
+const view = N.cameraPosition.xz.sub(instanceOrigin.xz)
+const axis = N.vec2(view.y, view.x.negate()).div(view.length().max(0.01))
+const offset = placement.mul(N.vec4(N.positionGeometry, 0))
+const point = instanceOrigin.add(N.vec3(axis.x.mul(offset.x), offset.y, axis.y.mul(offset.x)))
+air.vertexNode = N.cameraProjectionMatrix.mul(N.cameraViewMatrix.mul(N.vec4(point, 1)))
+const distance = N.varying(view.length())
+const shaft = N.varying(placement.mul(N.vec4(0, 1, 0, 0)).y).greaterThanEqual(5)
+const phase = N.varying(instanceOrigin.x.mul(0.32).add(instanceOrigin.z.mul(0.07)))
+const tint = N.varying(N.referenceAttribute('instanceColor', 'vec3') as unknown as T.Node<'vec3'>)
+const y = N.uv().y,
+  x = N.uv().x.sub(0.5),
+  depth = y.oneMinus()
+const width = depth.mul(0.32).add(0.055)
+const dust = N.texture(
+  turbulence,
+  N.vec2(x.mul(0.27).add(airTime.mul(0.08)).add(phase), y.mul(0.43).add(airTime.mul(0.1))),
+).r
+const lobe = x
+  .div(width)
+  .pow2()
+  .mul(-2.8)
+  .exp()
+  .mul(N.smoothstep(0, 0.032, depth))
+  .mul(y)
+  .mul(airWind.mul(0.14).add(0.2))
+  .mul(dust.mul(0.88).add(0.56))
+const px = N.screenCoordinate.xy
+const cell = N.vec2(px.x.add(px.y), px.x.sub(px.y)).div(6).fract().sub(0.5)
+const dots = N.smoothstep(0, 0.13, cell.length().sub(y.mul(0.48))).oneMinus()
+const cone = N.smoothstep(0.63, 0.76, x.abs().div(width))
+  .oneMinus()
+  .mul(dots)
+  .mul(N.smoothstep(0.04, 0.11, depth))
+  .mul(N.smoothstep(0.28, 0.92, y))
+  .mul(0.52)
+const shaftAlpha = screenPrint
+  .select(cone, lobe)
+  .mul(N.smoothstep(1, 6, distance))
+  .mul(N.smoothstep(19, 76, distance).oneMinus())
+
+const a = N.texture(turbulence, N.vec2(x.mul(0.39).add(phase), y.mul(0.38).sub(airTime.mul(0.11)))).r
+const curl = airTime.mul(1.14).add(phase).add(y.mul(4)).sin().mul(0.055)
+const steamX = x.sub(curl.add(airWind.mul(0.22)).mul(y)).sub(a.sub(0.5).mul(y.mul(0.35).add(0.07)))
+const b = N.texture(
+  turbulence,
+  N.vec2(steamX.mul(0.42), y.mul(0.48).sub(airTime.mul(0.14)).add(phase)),
+).r
+const steam = steamX
+  .div(y.mul(0.21).add(0.057))
+  .pow2()
+  .mul(-2.7)
+  .exp()
+  .mul(N.smoothstep(0, 0.08, y))
+  .mul(N.smoothstep(0.11, 0.98, y).oneMinus())
+  .mul(N.smoothstep(0.21, 0.82, N.mix(a, b, 0.6)))
+  .mul(0.24)
+  .mul(N.smoothstep(12, 38, distance).oneMinus())
+const alpha = shaft.select(shaftAlpha, steam).mul(N.smoothstep(0.36, 0.495, x.abs()).oneMinus())
+air.fragmentNode = N.vec4(screenPrint.and(shaft).select(N.vec3(1, 0.51, 0.03), tint), alpha)

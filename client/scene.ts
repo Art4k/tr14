@@ -3,7 +3,7 @@ import { footSnow, grittedSnow, powder, wornYard } from './baltWinter.ts'
 import { snowfield } from './nature.ts'
 import { screenPrint } from './edition.ts'
 import { loadCrew } from './worker.ts'
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import { SunLight } from 'three/addons/lights/SunLight.js'
 import { headlamps } from './headlamps.ts'
 import { finish } from './finish.ts'
@@ -11,10 +11,10 @@ import { fleetView } from './vehicle.ts'
 import { modelOf } from '../shared/fleet.ts'
 import { loadWorldAssets } from './worldAssets.ts'
 import { Winter } from './winter.ts'
-import { asphalt, City, glow } from './city.ts'
+import { asphalt, City, glow, haloDensity } from './city.ts'
 import { V, canvas } from './art.ts'
 import { elevation, line } from '../shared/route.ts'
-import { BaltCity, readSurvey } from './baltCity.ts'
+import { BaltCity } from './baltCity.ts'
 import { ground } from '../shared/baltGeo.ts'
 import { attitude, newBus } from '../shared/vehicle.ts'
 import { track } from '../shared/baltRoute.ts'
@@ -23,7 +23,7 @@ import { districtMode, pref } from './text.ts'
 
 // Procedural Baltic winter night sky + veiled cold moon + muted Vilnius sodium horizon IBL map.
 // Wet puddles (roughness ~0.15) sample this PMREM map for natural night sky & sodium reflections.
-function makeWinterEnvironment(renderer: T.WebGLRenderer) {
+function makeWinterEnvironment(renderer: T.WebGPURenderer) {
   const tex = canvas(512, 256, (g) => {
     const grad = g.createLinearGradient(0, 0, 0, 256)
     grad.addColorStop(0.0, '#070b14') // deep desaturated navy-charcoal zenith
@@ -63,13 +63,12 @@ function makeWinterEnvironment(renderer: T.WebGLRenderer) {
   return envRT.texture
 }
 
-export async function makeScene(loaded: () => void = () => {}) {
+export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) {
   for (const m of [asphalt.material, powder, grittedSnow, footSnow, wornYard, snowfield]) deformSnow(m)
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(54, 1, 0.038, 380)
-  const renderer = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })
+  camera.coordinateSystem = renderer.coordinateSystem
   // ACES Filmic tone mapping + explicit sRGB color space output + soft PCF shadows.
-  // Three.js r187 removed the PCFSoftShadowMap alias; PCFShadowMap provides soft PCF filtering with no warning.
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.05
   renderer.outputColorSpace = T.SRGBColorSpace
@@ -85,12 +84,11 @@ export async function makeScene(loaded: () => void = () => {}) {
   const [bus, worldAssets] = await Promise.all([
     fleetView(modelOf(pref.model)).then(report),
     loadWorldAssets().then(report),
-    readSurvey().then(report),
     loadCrew().then(report),
   ])
   const city = new City(scene, worldAssets),
     balt = new BaltCity(city),
-    winter = new Winter(scene)
+    winter = new Winter(scene, renderer)
   city.sky.userData.skyUniforms.uFogColor.value = winter.fog.color
   const draw = finish(renderer, scene, camera, winter, bus.root)
 
@@ -134,6 +132,7 @@ export async function makeScene(loaded: () => void = () => {}) {
     lastQuality = -1
   let door = bus.active.root.getObjectByName('Door0_1')!
   const updateShadows = (s: number, b: number, focus?: { x: number; z: number }) => {
+    haloDensity.value = winter.fog.density
     const replacement = lastModel !== bus.active
     if (replacement) {
       lastModel = bus.active
@@ -157,7 +156,7 @@ export async function makeScene(loaded: () => void = () => {}) {
     const y = focus ? ground(px, pz) : elevation(-pz)
     // A static depth pass on Low keeps the skyline and tree shadows.
     // The existing tyre and underbody contact map follows the moving bus.
-    const low = !!focus && pref.quality === 0
+    const low = pref.quality === 0
     const swapped = simple !== low || replacement
     if (swapped) {
       simple = low
@@ -199,7 +198,7 @@ export async function makeScene(loaded: () => void = () => {}) {
     renderer.setSize(innerWidth, innerHeight)
   }
   size(0.84)
-  if (!districtMode()) city.update(0, 0, 2)
+  if (!districtMode()) city.update(0, 0, pref.quality === 0 ? 1 : 2)
   bus.pose(0, 0, 0, 0, 0, { power: true, lights: true, cabin: true }, 100)
   const params = new URLSearchParams(location.search)
   const survey = params.get('balt')
@@ -252,7 +251,15 @@ export async function makeScene(loaded: () => void = () => {}) {
         // camera would magnify rooftops and shift their edges away from the footprints.
         const top = daylight && pitch === -90
         if (top) {
-          camera.projectionMatrix.makeOrthographic(-eye, eye, eye, -eye, 0.1, 520)
+          camera.projectionMatrix.makeOrthographic(
+            -eye,
+            eye,
+            eye,
+            -eye,
+            0.1,
+            520,
+            renderer.coordinateSystem,
+          )
           camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
         }
         districtLight(true)
@@ -283,7 +290,7 @@ export async function makeScene(loaded: () => void = () => {}) {
         const dataset = document.body.dataset
         dataset.camera = fixedCam.join(',')
         dataset.sections = String(balt.chunks.size)
-        dataset.draws = String(renderer.info.render.calls)
+        dataset.draws = String(renderer.info.render.drawCalls)
         dataset.tris = String(renderer.info.render.triangles)
         return
       }
@@ -365,7 +372,7 @@ export async function makeScene(loaded: () => void = () => {}) {
     camera.lookAt(new V(2.56, 1.985, -2.73))
     camera.fov = Math.min(87, Math.max(36, 61 / camera.aspect))
     camera.updateProjectionMatrix()
-    city.update(0, 0, 2, t, 0.5)
+    city.update(0, 0, pref.quality === 0 ? 1 : 2, t, 0.5)
     winter.update(
       t,
       0.5,
@@ -374,7 +381,7 @@ export async function makeScene(loaded: () => void = () => {}) {
       bus.root,
       true,
       renderer.domElement.height,
-      2,
+      pref.quality,
       city.lamps,
       renderer.domElement.width,
     )

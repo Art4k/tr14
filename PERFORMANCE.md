@@ -1,5 +1,20 @@
 # Performance
 
+## 2026-12-28 · WebGPU and WebGL 2 verification
+
+The production build includes one Three.js renderer module for both backends, about 653 kB minified and 182 kB gzip. Vite reports its standard large-chunk advisory. The previous renderer measurements below are historical. This migration was checked for visual correctness without a new frame-rate benchmark.
+
+WebGPU uses a compute dispatch for the active portion of a 62,000-flake pool. Two aligned four-component output buffers feed the cameras with no CPU readback. The WebGL 2 path computes the same wind and velocity in the vertex stage. Both sample a 384 × 768 RGBA8 displacement map, uploaded only when the visible snow data changes. Low uses the shorter neighbourhood radius and static moon shadows in Classic as well as a reduced lighting setup in Baltupiai.
+
+On High and Ultra, native SSGI uses 3 × 8 and 4 × 12 steps per side respectively. The compatibility renderer uses 12 and 24 ambient occlusion samples. The skyline regression samples the same 48 × 38 pixel areas for both backends. Values below are 8-bit luma medians except for the lit windows, which use the 95th percentile.
+
+Ultra · Didlaukio Street | Sky | Wall | Lit windows | Street
+---|---:|---:|---:|---:
+WebGPU · snow | 47 | 50 | 125 | 70
+WebGPU · whiteout | 79 | 78 | 133 | 145
+WebGL 2 · snow | 43 | 49 | 135 | 77
+WebGL 2 · whiteout | 82 | 81 | 119 | 145
+
 ## 2026-12-28 · Passenger load and pneumatic brakes
 
 Run `node_modules/.bin/tsx tests/handlingBench.ts` for the simulation comparisons. The driver occupies the cab in every row. The second run fills all passenger seats. The chassis settles for three seconds on level cleared pavement before full throttle. At 30 km/h the test matches chassis and wheel speeds and applies the service brake. Both tests start with a full air tank, no upgrades, no gusts and steering assist off. Each stop leaves 8.16 bar in the tank.
@@ -13,7 +28,7 @@ Ikarus | 22 | 12,694 | 7.50 s | 12.07 m
 
 The [vehicle system tests](tests/vehicleSystems.test.ts) compare axle loads against static equilibrium, check load transfer across the aisle, and compare the rear tracks on a fresh 24 cm snow bed. Replaying a six-second drive at 30, 60 and 144 Hz gives matching vehicle, reservoir, glass and wiper states after 360 simulation ticks.
 
-High and Ultra use two moon shadow cascades, two projected headlight shadows, linear SMAA and a local lighting pass with 12 and 24 samples respectively. The wet road reflects a half-float scene with filtered mip levels. The target follows the viewport up to 1024 pixels wide on High or 1920 on Ultra. Medium retains the slower refresh, Low omits this view. The earlier frame timings below describe older builds. This update was checked for image quality and control behaviour without a GPU benchmark.
+The previous WebGL renderer used two moon shadow cascades, two projected headlight shadows, linear SMAA and a local lighting pass with 12 and 24 samples respectively. The wet road reflects a half-float scene with filtered mip levels. The target follows the viewport up to 1024 pixels wide on High or 1920 on Ultra. Medium retains the slower refresh, Low omits this view. The earlier frame timings below describe older builds. This update was checked for image quality and control behaviour without a GPU benchmark.
 
 ## 2026-12-28 · Skyline visibility
 

@@ -1,4 +1,4 @@
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import { grain, snowLift, bankLift, type Cover } from './baltSnow.ts'
 import { glaze, brine } from './baltWinter.ts'
 import { world, type Point, type Pose } from '../shared/route.ts'
@@ -14,7 +14,6 @@ import {
   path,
   ground,
   legPoint,
-  useDistrict,
   wardKey,
   blockedAt,
   type Cell,
@@ -35,7 +34,7 @@ import {
 } from './city.ts'
 import { V, plane, sign, canvas } from './art.ts'
 import { pool, shade } from './nature.ts'
-import { air, veil } from './haze.ts'
+import { air, veil, airTime, airWind } from './haze.ts'
 import { buildings } from './baltBuildings.ts'
 import { streets, stripes, decal, tilt } from './baltRoads.ts'
 import { tree } from './baltTrees.ts'
@@ -46,17 +45,6 @@ type Tier = 0 | 1 | 2
 type Chunk = { group: T.Group; spots: LightSpot[]; lod: Tier; grid: Cover }
 const snow = 0xdbdfe3
 const pi = Math.PI
-export async function readSurvey() {
-  const [map, dem] = await Promise.all(
-    ['map', 'height'].map(async (name) => {
-      const r = await fetch('/baltupiai/' + name + '.json')
-      if (!r.ok) throw Error('Baltupiai ' + name + ' ' + r.status)
-      return r.json()
-    }),
-  )
-  useDistrict(map, dem)
-}
-
 function signal(B: Batch, p: Pose, green: boolean, label: string) {
   const y = ground(p.x, p.z)
   const at = (d: number) => world(p, 0, d)
@@ -646,7 +634,7 @@ export class BaltCity {
       this.chunks.clear()
     }
   }
-  reflect(renderer: T.WebGLRenderer, camera: T.PerspectiveCamera, time: number) {
+  reflect(renderer: T.WebGPURenderer, camera: T.PerspectiveCamera, time: number) {
     asphalt.reflect(
       renderer,
       this.city.scene,
@@ -670,8 +658,8 @@ export class BaltCity {
     const sky = c.sky.userData.skyUniforms
     sky.uTime.value = time
     sky.uStorm.value = storm
-    air.uniforms.time.value = time
-    air.uniforms.wind.value = storm
+    airTime.value = time
+    airWind.value = storm
     const keep = new Set<number>(),
       candidates: (LightSpot & { d: number })[] = []
     for (

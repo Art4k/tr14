@@ -1,5 +1,20 @@
+import {
+  abs,
+  floor,
+  fract,
+  fwidth,
+  materialColor,
+  max,
+  min,
+  mix,
+  smoothstep,
+  texture,
+  uv,
+  vec2,
+  vec3,
+} from 'three/tsl'
 import { screenPrint } from './edition.ts'
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import { rng } from './art.ts'
 
 // 8×8 sheets. The last row holds signs. RGB is sRGB reflectance, A is a
@@ -36,7 +51,7 @@ export const surface = {
 export const letters = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZĄČĘĖĮŠŲŪŽ-. /'
 const sz = 128
 const side = sz * 8
-let shared: T.MeshStandardMaterial | undefined
+let shared: T.MeshStandardNodeMaterial | undefined
 
 function paint() {
   const rand = rng(527852)
@@ -376,49 +391,36 @@ function paint() {
     tex.magFilter = T.LinearFilter
     tex.anisotropy = 4
   }
-  const material = new T.MeshStandardMaterial({ map, normalMap, vertexColors: true, roughness: 1 })
+  const material = new T.MeshStandardNodeMaterial({ map, normalMap, vertexColors: true, roughness: 1 })
   material.name = 'Baltupiai • precast, brick and glazing'
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.ink = screenPrint
-    shader.fragmentShader =
-      'uniform bool ink;\n' +
-      shader.fragmentShader
-        .replace(
-          '#include <roughnessmap_fragment>',
-          'float roughnessFactor = texture2D(normalMap,vNormalMapUv).a;',
-        )
-        .replace(
-          '#include <emissivemap_fragment>',
-          `
-        // Ambient bounce on walls, shaded rooms behind the glass and dark window frames.
-        float lit = smoothstep(.14,.41,diffuseColor.a);
-        vec3 bulb = mix(vec3(1.),vec3(1.42,.97,.56),lit);
-        totalEmissiveRadiance += diffuseColor.rgb * (vec3(.032,.039,.051) + 2.3 * bulb * diffuseColor.a);
-        if (ink) {
-          vec2 cell = vec2(vMapUv.x,1.-vMapUv.y)*8.;
-          float tile = floor(cell.x) + 8.*floor(cell.y);
-          if (tile<=2. && diffuseColor.r>1.38*diffuseColor.g) {
-            diffuseColor.rgb = vec3(.68,.054,.014);
-          }
-          if (tile==4.) diffuseColor.rgb = vec3(.52,.044,.014);
-          if (tile>=8. && tile<40.) {
-            // Give the loggias a continuous ivory frame. A pixel footprint
-            // softens the fine divisions as the bus leaves the building.
-            vec2 uv = fract(cell);
-            float panes = tile < 16. ? 2. : 4.;
-            float dist = abs(fract(uv.x*panes+.5)-.5)/panes;
-            float w = min(.085,fwidth(cell.x));
-            float frame = 1.-smoothstep(.009,.02+w,dist);
-            frame = max(frame,1.-smoothstep(.018,.056,min(uv.y,1.-uv.y)));
-            vec3 glass = mix(vec3(.002,.006,.009),vec3(.93,.43,.015),lit);
-            diffuseColor.rgb *= .06;
-            totalEmissiveRadiance = mix(glass,vec3(.24,.205,.15),frame);
-          }
-        }
-      `,
-        )
-  }
-  material.customProgramCacheKey = () => 'baltupiai-masonry-v1'
+  // The atlas alpha carries room lighting, independent of surface opacity.
+  // Read it before the opaque material forces fragment alpha to one.
+  const atlas = texture(map, uv())
+  const lit = smoothstep(0.14, 0.41, atlas.a)
+  const bulb = mix(vec3(1), vec3(1.42, 0.97, 0.56), lit)
+  const bounce = atlas.rgb.mul(vec3(0.032, 0.039, 0.051).add(bulb.mul(atlas.a).mul(2.3)))
+  material.roughnessNode = texture(normalMap, uv()).a
+  const cell = vec2(uv().x, uv().y.oneMinus()).mul(8)
+  const tile = floor(cell.x).add(floor(cell.y).mul(8))
+  const printWindows = screenPrint.and(tile.greaterThanEqual(8)).and(tile.lessThan(40))
+  const pane = fract(cell)
+  const panes = tile.lessThan(16).select(2, 4)
+  const dist = abs(fract(pane.x.mul(panes).add(0.5)).sub(0.5)).div(panes)
+  const frame = max(
+    smoothstep(0.009, min(0.085, fwidth(cell.x)).add(0.02), dist).oneMinus(),
+    smoothstep(0.018, 0.056, min(pane.y, pane.y.oneMinus())).oneMinus(),
+  )
+  const glass = mix(vec3(0.002, 0.006, 0.009), vec3(0.93, 0.43, 0.015), lit)
+  material.emissiveNode = printWindows.select(mix(glass, vec3(0.24, 0.205, 0.15), frame), bounce)
+  const red = tile.lessThanEqual(2).and(atlas.r.greaterThan(atlas.g.mul(1.38)))
+  const ink = red.select(
+    vec3(0.68, 0.054, 0.014),
+    tile.equal(4).select(vec3(0.52, 0.044, 0.014), atlas.rgb),
+  )
+  material.colorNode = printWindows.select(
+    atlas.rgb.mul(0.06),
+    screenPrint.select(ink, materialColor.rgb),
+  )
   return material
 }
 export function masonry() {

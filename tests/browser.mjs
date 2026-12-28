@@ -1,6 +1,6 @@
 import { mail, outpost } from '../shared/expedition.ts'
 import { world, site } from '../shared/route.ts'
-import { launch } from './launch.mjs'
+import { launch, assertRenderer, graphicsError } from './launch.mjs'
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 const b = await launch(),
@@ -56,7 +56,7 @@ async function client(width = 1100, height = 660) {
     console.error(e.message)
   })
   p.on('console', (m) => {
-    if (m.type() === 'error' || m.text().includes('GL_INVALID_OPERATION')) errors.push(m.text())
+    if (graphicsError(m)) errors.push(m.text())
   })
   p.on('websocket', (ws) => {
     if (!ws.url().endsWith('/room')) return
@@ -72,6 +72,7 @@ async function client(width = 1100, height = 660) {
   })
   await p.goto(url)
   await p.waitForSelector('body[data-ready]', { state: 'attached', timeout: 45000 })
+  await assertRenderer(p)
   p.setDefaultTimeout(15000)
   p.setDefaultNavigationTimeout(65000)
   const cmd = async (cmd) => {
@@ -521,6 +522,7 @@ try {
     await wait(() => !driver.g.players[original].online, 'disconnect')
     await other.p.goto(url)
     await other.p.waitForSelector('body[data-ready]', { state: 'attached', timeout: 35000 })
+    await assertRenderer(other.p)
     await other.cmd('continue')
     await wait(() => driver.g.players[original].online, 'reconnected')
     assert.equal(other.id, original)

@@ -4,15 +4,26 @@ import { tyreHud } from './tyreHud.ts'
 import { selectEdition, slot } from './edition.ts'
 import { modelOf } from '../shared/fleet.ts'
 import './style.css'
-import { makeScene } from './scene.ts'
+import { createRenderer } from './renderer.ts'
 import { Link, Voice } from './net.ts'
 import { Sound } from './audio.ts'
-import { Playing } from './play.ts'
+import { useDistrict } from '../shared/baltGeo.ts'
 import { UI, by } from './ui.ts'
 import { districtMode, pref, save, setQuality, tr } from './text.ts'
 import { clamp } from '../shared/route.ts'
 import { context, driving, districtSpawn, fresh, newPlayer } from '../shared/game.ts'
 import type { Input } from '../shared/vehicle.ts'
+
+async function readSurvey() {
+  const [map, dem] = await Promise.all(
+    ['map', 'height'].map(async (name) => {
+      const r = await fetch('/baltupiai/' + name + '.json')
+      if (!r.ok) throw Error('Baltupiai ' + name + ' ' + r.status)
+      return r.json()
+    }),
+  )
+  useDistrict(map, dem)
+}
 
 async function boot() {
   if (location.search.includes('inspect')) {
@@ -31,24 +42,32 @@ async function boot() {
   if (/[?&](world|balt)=/.test(location.search)) by('ui').style.display = 'none'
   loading(12, 'Preparing the city', 'Ruošiamas miestas')
   await paint()
-  let assets = 0
-  const v = await makeScene(() =>
-      loading(12 + 13 * ++assets, 'Loading streets and vehicles', 'Įkeliamos gatvės ir transportas'),
-    ),
-    game = new Playing(v)
-  v.size(pref.scale)
-  loading(72, 'Preparing the route', 'Ruošiamas maršrutas')
-  await paint()
-  game.reset()
-  // Render the actual starting camera once, while loading. This warms the
-  // street shaders, character rigs, shadows and post targets before anyone
-  // starts a timed shift. The local preview never connects to a server.
   const inspecting = params.has('world') || params.has('balt')
-  // An interrupted crew member has 45 seconds to claim their seat. Give
-  // them an interactive menu over the still artwork as soon as assets are
-  // ready. Their actual stop may be kilometres away from the first view.
+  // An interrupted crew member has 45 seconds to reclaim their seat. Bring
+  // up the networked menu before importing the procedural world. Keep the
+  // surveyed road data ready for district snapshots while art loads.
   let returning =
     !inspecting && !!sessionStorage[slot('crewActive')] && !!sessionStorage[slot('rejoin')]
+  const [renderer] = await Promise.all([createRenderer(), readSurvey()])
+  if (returning) {
+    by('ui').classList.add('returning')
+    ready()
+    document.body.dataset.ready = 'true'
+  } else loading(25, 'Loading streets and vehicles', 'Įkeliamos gatvės ir transportas')
+  await paint()
+  const [{ makeScene }, { Playing }] = await Promise.all([import('./scene.ts'), import('./play.ts')])
+  let assets = 0
+  const v = await makeScene(renderer, () => {
+    if (!returning)
+      loading(25 + 13 * ++assets, 'Loading streets and vehicles', 'Įkeliamos gatvės ir transportas')
+  })
+  const game = new Playing(v)
+  v.size(pref.scale)
+  if (!returning) loading(72, 'Preparing the route', 'Ruošiamas maršrutas')
+  await paint()
+  game.reset()
+  // Warm the actual starting camera before enabling a new shift. The
+  // local preview never connects to a server.
   if (!inspecting && !returning) {
     const preview = fresh()
     const player = (preview.players.preview = newPlayer('preview', '', 0))
@@ -65,17 +84,10 @@ async function boot() {
   if (!returning) {
     loading(91, 'Lighting the streets', 'Įjungiamas gatvių apšvietimas')
     await paint()
-    // Finish the menu pass while the loading artwork is still visible.
-    // A non-blocking fence lets the browser composite the loader during GPU work.
+    // Present the first frame behind the loading artwork before enabling input.
     v.menu(performance.now() / 1000)
-    const gl = v.renderer.getContext() as WebGL2RenderingContext
-    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
-    if (fence) {
-      gl.flush()
-      while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await paint()
-      gl.deleteSync(fence)
-    }
-  } else by('ui').classList.add('returning')
+    await paint()
+  }
   const held = new Set<string>(),
     down = (k: string) => +held.has(k)
   let input = 0,
@@ -299,16 +311,12 @@ async function boot() {
     }
     pump()
   }, 1000 / 30)
-  v.renderer.domElement.addEventListener('webglcontextlost', (e) => {
-    e.preventDefault()
-    location.reload()
-  })
   let wasDriver = false,
     pendingScale: number | null = null,
     lastResizeAt = 0
   let entering = false
   let lobbyPreview = false
-  v.renderer.setAnimationLoop((now) => {
+  await v.renderer.setAnimationLoop((now) => {
     // Keep a still backdrop behind the lobby. Its roster and ready state
     // update from socket messages, even while another client warms its GPU.
     const lobby = net.current?.phase === 'lobby'
@@ -413,8 +421,15 @@ async function boot() {
         }
       }
       const stats = [
-        fps + ' FPS   ' + frameTime.toFixed(1) + ' ms   ' + Math.round(scale * 100) + '%',
-        info.render.calls + ' draws   ' + info.render.triangles + ' tris',
+        document.body.dataset.renderer?.toUpperCase() +
+          '   ' +
+          fps +
+          ' FPS   ' +
+          frameTime.toFixed(1) +
+          ' ms   ' +
+          Math.round(scale * 100) +
+          '%',
+        info.render.drawCalls + ' draws   ' + info.render.triangles + ' tris',
         info.memory.textures + ' tex   ' + Object.keys(g?.players || {}).length + ' crew',
         net.latency + ' ms RTT   ' + net.delay + ' ms buffer   ' + net.tickMs.toFixed(2) + ' ms tick',
       ].join('\n')
@@ -433,5 +448,8 @@ boot().catch((e) => {
   ready()
   console.error(e)
   by('ui').textContent =
-    tr('Could not load WebGL 2 or the vehicle. ', 'Nepavyko įkelti WebGL 2 arba modelio. ') + e.message
+    tr(
+      'Could not load the graphics renderer or vehicle. ',
+      'Nepavyko įkelti grafikos variklio arba modelio. ',
+    ) + e.message
 })

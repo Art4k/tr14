@@ -1,5 +1,32 @@
+import {
+  abs,
+  clamp,
+  dot,
+  equirectUV,
+  exp,
+  float,
+  materialAO,
+  materialColor,
+  max,
+  min,
+  mix,
+  normalGeometry,
+  normalView,
+  output,
+  positionGeometry,
+  positionViewDirection,
+  reflectVector,
+  smoothstep,
+  step,
+  texture,
+  uniform,
+  uv,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import { screenPrint } from './edition.ts'
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import { canvas, grit, rng } from './art.ts'
 
 // A distant reflection probe for the winter skyline. Windows and overhead
@@ -82,11 +109,11 @@ function lampLens() {
   })
 }
 
-export function surfaces(mats: Record<string, T.MeshStandardMaterial>, diesel = false) {
+export function surfaces(mats: Record<string, T.MeshStandardNodeMaterial>, diesel = false) {
   const paint = grit('cream'),
     metal = grit('metal'),
     glass = grit('glass')
-  const night = { value: 1 }
+  const night = uniform(1)
   const probe = skyline()
   const bodyInk = diesel ? new T.Vector3(0.69, 0.32, 0.022) : new T.Vector3(0.32, 0.29, 0.23)
   const trimInk = diesel ? new T.Vector3(0.031, 0.051, 0.097) : new T.Vector3(0.51, 0.037, 0.019)
@@ -94,60 +121,36 @@ export function surfaces(mats: Record<string, T.MeshStandardMaterial>, diesel = 
     const m = mats[name]
     Object.assign(m, paint)
     m.roughness = 0.49
-    m.onBeforeCompile = (shader) => {
-      shader.uniforms.night = night
-      shader.uniforms.ink = screenPrint
-      shader.uniforms.enamel = { value: name === 'Ivory' ? bodyInk : trimInk }
-      shader.vertexShader =
-        'varying vec2 exposed;\n' +
-        shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          '#include <begin_vertex>\n exposed=vec2(position.y, normal.y);',
-        )
-      shader.fragmentShader =
-        'varying vec2 exposed; uniform float night; uniform vec3 enamel; uniform bool ink;\n' +
-        shader.fragmentShader
-          .replace(
-            '#include <map_fragment>',
-            `
-        vec3 pigment = texture2D(map,vMapUv).rgb;
-        // The authoring UVs are planar projections at two metres per tile.
-        float y = exposed.x;
-        float soil = 1.0 - texture2D(map, vMapUv*vec2(.61,.33)).g;
-        float runoff = exp(-12.*abs(1.76-y)) + exp(-15.*abs(.84-y));
-        float splash = (1.0-smoothstep(.31,1.05,y)) * step(.26,y);
-        diffuseColor.rgb *= mix(vec3(1.),pigment,.29+.23*splash+.17*runoff);
-        diffuseColor.rgb *= max(vec3(.29),1.-vec3(.52,.73,.92)*(soil*(runoff*2.13+splash*.88)+splash*.17));
-        // Wind strips the crown irregularly and leaves crust on the gutters.
-        float roof = smoothstep(3.04,3.13,y + .08*soil);
-        float ledge = 1.-smoothstep(.0,.034,abs(y-1.55));
-        float rime = smoothstep(.1,.83,exposed.y + soil*.66) * max(roof,ledge);
-        rime = max(rime,roof*smoothstep(.03,.29,soil));
-        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.77,.8,.83)*pigment,night*rime);
-      `,
-          )
-          .replace(
-            '#include <lights_physical_fragment>',
-            `
-            #include <lights_physical_fragment>
-            #ifdef USE_CLEARCOAT
-              // Salt, road spray and accumulated rime break the top reflection.
-              material.clearcoat *= 1.-clamp(rime+splash*.62+runoff*soil,0.,1.);
-              material.clearcoatRoughness += .19*soil;
-            #endif
-          `,
-          )
-          .replace(
-            '#include <opaque_fragment>',
-            `
-        if (ink) {
-          vec3 plate = mix(enamel,vec3(.62,.67,.72),rime);
-          outgoingLight = mix(plate,outgoingLight,.13);
-        }
-        #include <opaque_fragment>
-      `,
-          )
+    const pigment = texture(paint.map).rgb
+    const y = positionGeometry.y
+    const soil = texture(paint.map, uv().mul(vec2(0.61, 0.33))).g.oneMinus()
+    const runoff = exp(abs(y.sub(1.76)).mul(-12)).add(exp(abs(y.sub(0.84)).mul(-15)))
+    const splash = smoothstep(0.31, 1.05, y).oneMinus().mul(step(0.26, y))
+    const roof = smoothstep(3.04, 3.13, y.add(soil.mul(0.08)))
+    const ledge = smoothstep(0, 0.034, abs(y.sub(1.55))).oneMinus()
+    const rime = max(
+      smoothstep(0.1, 0.83, normalGeometry.y.add(soil.mul(0.66))).mul(max(roof, ledge)),
+      roof.mul(smoothstep(0.03, 0.29, soil)),
+    )
+    const grime = soil.mul(runoff.mul(2.13).add(splash.mul(0.88))).add(splash.mul(0.17))
+    const base = uniform(m.color).rgb.mul(
+      mix(vec3(1), pigment, splash.mul(0.23).add(runoff.mul(0.17)).add(0.29)),
+    )
+    m.colorNode = mix(
+      base.mul(max(vec3(0.29), vec3(0.52, 0.73, 0.92).mul(grime).oneMinus())),
+      vec3(0.77, 0.8, 0.83).mul(pigment),
+      night.mul(rime),
+    )
+    if (m instanceof T.MeshPhysicalNodeMaterial) {
+      // Salt and rime interrupt the top specular lobe.
+      m.clearcoat = 0.36
+      m.clearcoatNode = clamp(rime.add(splash.mul(0.62)).add(runoff.mul(soil)))
+        .oneMinus()
+        .mul(0.36)
+      m.clearcoatRoughnessNode = soil.mul(0.19).add(0.25)
     }
+    const plate = mix(uniform(name === 'Ivory' ? bodyInk : trimInk), vec3(0.62, 0.67, 0.72), rime)
+    m.outputNode = screenPrint.select(vec4(mix(plate, output.rgb, 0.13), output.a), output)
   }
   for (const name of [
     'Steel',
@@ -175,22 +178,11 @@ export function surfaces(mats: Record<string, T.MeshStandardMaterial>, diesel = 
     // and flaked paint also contain open strips and need both sides.
     if (!['Tire', 'Rim', 'Salt', 'Rust', 'Scarlet'].includes(m.name)) m.side = T.FrontSide
     if (!m.aoMap) continue
-    const base = m.onBeforeCompile
-    m.onBeforeCompile = function (shader, renderer) {
-      base.call(this, shader, renderer)
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <aomap_fragment>',
-        `
-        #include <aomap_fragment>
-        reflectedLight.directDiffuse *= mix(1.,ambientOcclusion,.79);
-        reflectedLight.directSpecular *= ambientOcclusion;
-      `,
-      )
-    }
-    m.customProgramCacheKey = () => base.toString()
+    m.colorNode = (m.colorNode ? vec4(m.colorNode as T.Node<'vec3'>, 1) : materialColor).mul(
+      vec4(vec3(mix(1, materialAO, 0.65)), 1),
+    )
   }
   const m = mats.Glass
-  m.customProgramCacheKey = () => (diesel ? 'ikarus-glass' : 'skoda-glass')
   Object.assign(m, glass)
   m.depthWrite = false
   m.transparent = true
@@ -201,53 +193,44 @@ export function surfaces(mats: Record<string, T.MeshStandardMaterial>, diesel = 
   m.color.set(0x263336)
   // A noisy normal at this scale makes the reflected skyline shimmer.
   m.normalMap = null
-  m.onBeforeCompile = (shader) => {
-    shader.uniforms.skyline = { value: probe }
-    shader.uniforms.night = night
-    shader.vertexShader =
-      'varying vec3 pane; varying float outside;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `
-      #include <begin_vertex>
-      pane = position;
-      outside = step(.0, dot(position.xz,normal.xz));
-    `,
+  const pane = positionGeometry
+  const outside = step(0, dot(pane.xz, normalGeometry.xz))
+  const rim = clamp(dot(normalView, positionViewDirection)).oneMinus().pow(3)
+  const dirt = texture(glass.map).g.oneMinus().saturate()
+  const frost = smoothstep(0, 0.185, min(abs(pane.y.sub(1.785)), abs(pane.y.sub(2.89)))).oneMinus()
+  const front = step(diesel ? -5.2 : -5.4, pane.z).oneMinus()
+  const edge = outside
+    .mul(night)
+    .mul(smoothstep(0, dirt.mul(0.065).add(0.043), abs(pane.y.sub(1.755))).oneMinus())
+  const film = clamp(dirt.mul(0.4).add(frost.mul(dirt.mul(0.78).add(0.12))))
+    .mul(front.mul(0.86).oneMinus())
+    .add(edge.mul(dirt.mul(0.48).add(0.34)))
+  const visor = front.mul(smoothstep(2.67, 2.69, pane.y))
+  const reflection = mix(rim.mul(0.48).add(0.29), rim.mul(0.34).add(0.34), front).mul(
+    mix(0.26, 1, outside),
+  )
+  const image = texture(probe, equirectUV(reflectVector)).rgb.mul(visor.mul(0.73).oneMinus())
+  const tint = mix(vec3(0.94, 0.94, 1), vec3(0.14, 0.2, 0.33), night)
+  const light = output.rgb
+    .mul(0.43)
+    .add(tint.mul(image.mul(reflection).add(vec3(0.39, 0.42, 0.44).mul(film))))
+    .add(vec3(0.16, 0.18, 0.19).mul(edge))
+  const alpha = clamp(
+    float(0.31)
+      .add(outside.mul(0.19))
+      .sub(front.mul(0.16))
+      .add(rim.mul(0.39))
+      .add(film)
+      .add(visor.mul(0.25)),
+    0.14,
+    0.87,
+  )
+  m.outputNode = diesel
+    ? vec4(
+        light.mul(outside.mul(front.mul(0.12).add(0.28)).oneMinus()),
+        mix(alpha, rim.mul(0.25).add(0.52).add(visor.mul(0.12)), outside.mul(front)),
       )
-    shader.fragmentShader =
-      'uniform sampler2D skyline; uniform float night; varying vec3 pane; varying float outside;\n' +
-      shader.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        `
-      vec3 eye = normalize(vViewPosition);
-      vec3 ray = transformDirectionByInverseViewMatrix(reflect(-eye,normal),viewMatrix);
-      float rim = pow(1.-clamp(dot(normal,eye),0.,1.),3.);
-      vec3 image = texture2D(skyline,equirectUv(ray)).rgb;
-      float dirt = clamp(1.-texture2D(map,vMapUv).g,0.,1.);
-      float frost = 1.-smoothstep(.0,.185,min(abs(pane.y-1.785),abs(pane.y-2.89)));
-      float windscreen = 1.-step(${diesel ? '-5.2' : '-5.4'},pane.z);
-      float film = clamp(dirt*.4+frost*(.12+.78*dirt),0.,1.)*(1.-.86*windscreen);
-      // Keep the near-normal view down the road clear for the driver.
-      float reflection = mix(.29+.48*rim,.34+.34*rim,windscreen)*mix(.26,1.,outside);
-      float edge = outside*night*(1.-smoothstep(.0,.043+.065*dirt,abs(pane.y-1.755)));
-      film += edge*(.34+.48*dirt);
-      float visor = windscreen * smoothstep(2.67,2.69,pane.y);
-      image *= 1.-.73*visor;
-      vec3 tint = mix(vec3(.94,.94,1.),vec3(.14,.20,.33),night);
-      outgoingLight = outgoingLight*.43 + tint * (image*reflection+vec3(.39,.42,.44)*film);
-      outgoingLight += vec3(.16,.18,.19)*edge;
-      diffuseColor.a = clamp(.31+.19*outside-.16*windscreen+.39*rim+film+.25*visor,.14,.87);
-      ${
-        diesel
-          ? `// Curved front panes have a darker exterior reflection.
-      diffuseColor.a = mix(diffuseColor.a, .52+.25*rim+.12*visor, outside*windscreen);
-      outgoingLight *= 1.-outside*(.28+.12*windscreen);`
-          : ''
-      }
-      #include <opaque_fragment>
-    `,
-      )
-  }
+    : vec4(light, alpha)
   return { night, lens: lampLens() }
 }
 

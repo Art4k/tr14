@@ -1,4 +1,5 @@
-import * as T from 'three'
+import { diffuseColor, normalView, vec3 } from 'three/tsl'
+import * as T from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -157,7 +158,7 @@ const grain = canvas(256, 256, (g) => {
 })
 grain.colorSpace = T.NoColorSpace
 grain.wrapS = grain.wrapT = T.RepeatWrapping
-const leather = new T.MeshStandardMaterial({
+const leather = new T.MeshStandardNodeMaterial({
   vertexColors: true,
   color: 0xd9e4e6,
   map: grain,
@@ -167,12 +168,9 @@ const leather = new T.MeshStandardMaterial({
   envMapIntensity: 1.3,
 })
 // Soft reflected snow light keeps the baked finger shadows readable in the saloon.
-leather.onBeforeCompile = (shader) => {
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <emissivemap_fragment>',
-    'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.13,0.16,0.21) * (0.85 + 0.25 * normal.y);',
-  )
-}
+leather.emissiveNode = diffuseColor.rgb
+  .mul(vec3(0.13, 0.16, 0.21))
+  .mul(normalView.y.mul(0.25).add(0.85))
 // Local Z is the wheel normal. The glove origins straddle the leather rim.
 export const wheelRig = {
   skoda: { y: 1.536, z: -4.892, r: 0.258, tilt: Math.atan2(0.7725, 0.635) },

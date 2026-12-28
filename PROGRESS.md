@@ -1,8 +1,24 @@
 # Development log
 
+## 2026-12-28 · WebGPU renderer and winter effects
+
+Both maps and the vehicle inspector now start through [WebGPURenderer](https://threejs.org/manual/pages/webgpurenderer) in Three.js r188. Vite resolves the core imports used by the GLTF loaders to the same module. The city, vehicle surfaces, windows, windscreen, atmosphere, river, snow relief and [Screen print](screenshots/webgpu/print-drive.jpg) use Three.js Shading Language. The old GLSL patches and EffectComposer passes have been removed.
+
+A [RenderPipeline](https://threejs.org/docs/pages/RenderPipeline.html) combines HDR colour, scene depth, soft bloom, anti-aliasing, headlight scattering and the film curve. High and Ultra use [SSGI](https://threejs.org/docs/pages/SSGINode.html) on WebGPU and ground-truth ambient occlusion on WebGL 2. Compare [Didlaukio Street](screenshots/webgpu/snow.jpg) with the [same view in a whiteout](screenshots/webgpu/whiteout.jpg).
+
+WebGPU computes particle motion into instanced buffers once per weather update. The fallback evaluates the same analytic motion in its vertex shader. Both project the velocity for each camera. The server still owns the snowpack, tyres, vehicle and multiplayer state. The browser reads the two decks of the snowpack separately to shade displaced berms, wet channels and [ruts](screenshots/webgpu/tracks.jpg).
+
+On reload, the client initializes its renderer and fetches the survey before importing the scene and driving modules. Interrupted crews can open Continue while assets load. A new shift still renders the starting camera and menu before releasing the loading screen.
+
+All 91 simulation and data tests passed, as did the production build. The WebGPU snow run observed 606 terrain updates, 14.32 cm peak tyre sinkage and 5,599 restored cells. Reset left only the initial tyre contacts. The High preset driving test verified the [beams and windscreen](screenshots/webgpu/winter-cab.jpg), live tyre telemetry, driver aids, brake lights and rear retarder. Winter squall and Screen print drove and resumed independently on WebGPU. The two Ultra skyline checks passed on WebGPU and WebGL 2.
+
+The [reconnection test](tests/reconnect.mjs) uses a WebGPU browser and an independent WebSocket host. With the Škoda model deliberately held back, the host observed the same player return aboard with their inventory before vehicle loading finished. Once the model was released, the browser rendered the HUD. The four-client Baltupiai run matched 3,022 snow cells after driving and reconnecting.
+
+The full two-window Classic run remains unverified. WebGPU runs timed out on the walk back or overshot the stop under memory pressure. A WebGL 2 run completed the delivery, handover and meal before timing out on reload. This prompted the earlier Continue screen and the separate reconnect check. Later two-window retries terminated, including a WebGL 2 run with a 4,300 MiB memory limit. The original driving inputs and time limits remain in the full test.
+
 ## 2026-12-28 · Three.js r188, visibility and loaded vehicles
 
-Upgraded Three.js and its types to [r188](https://github.com/mrdoob/three.js/releases/tag/r188). The winter renderer stays on WebGL2 to keep the custom road, snow, glass and post-processing shaders. [Three's WebGPU migration notes](https://threejs.org/manual/pages/webgpurenderer) describe the material changes that a backend switch would require.
+Upgraded Three.js and its types to [r188](https://github.com/mrdoob/three.js/releases/tag/r188). Before the WebGPU migration, the winter renderer stayed on WebGL2 to keep the custom road, snow, glass and post-processing shaders. [Three's WebGPU migration notes](https://threejs.org/manual/pages/webgpurenderer) describe the material changes that a backend switch would require.
 
 High and Ultra use [SunLight shadows](https://threejs.org/docs/pages/SunLightShadow.html) for two ranges of parallel moonlight, two [projected headlamps](https://threejs.org/docs/pages/SpotLight.html), and [SMAA](https://threejs.org/docs/pages/SMAAPass.html) in linear colour before film output. A custom shader reconstructs nearby surfaces from depth and estimates contact shading and reflected colour. Salt, splash and rime vary the paint's clear coat. Wet tracks use the displaced road position and local roughness to reflect a filtered HDR view. The side and cabin mirrors have higher resolution. Cab motion follows acceleration and respects reduced-motion preferences.
 

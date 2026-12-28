@@ -1,6 +1,7 @@
+import * as N from 'three/tsl'
 import { screenPrint } from './edition.ts'
 import { squall } from './squall.ts'
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import { ground } from '../shared/baltGeo.ts'
 import { pref } from './text.ts'
 import { rng } from './art.ts'
@@ -12,18 +13,35 @@ export class Winter {
   private windTime = 0
   fog = new T.FogExp2(0x0b101b, 0.0185)
   mist = 0
-  snow: T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial>
+  snow: T.Mesh<T.InstancedBufferGeometry, T.MeshBasicNodeMaterial>
   amount = 0
   drift = new T.Vector2()
   private lampVecs = Array.from({ length: 8 }, () => new T.Vector4(0, -100, 0, 0))
-  private lampCols = Array.from({ length: 8 }, () => new T.Color(0xff9a3c))
+  private lampCols = Array.from({ length: 8 }, () => new T.Vector3())
   private lastBusPos = new T.Vector3()
   private lastTime = -1
   private moveVel = new T.Vector3()
   private resolution = new T.Vector2(1280, 720)
   private total = 62000
 
-  constructor(scene: T.Scene) {
+  private advance?: (count: number) => void
+  readonly uniforms = {
+    t: N.uniform(0),
+    wind: N.uniform(0),
+    drift: N.uniform(this.drift),
+    ground: N.uniform(0),
+    bus: N.uniform(new T.Matrix4()),
+    hut: N.uniform(new T.Vector3()),
+    light: N.uniform(0),
+    mainBeam: N.uniform(0),
+    spacing: N.uniform(0.712),
+    motion: N.uniform(this.moveVel),
+    resolution: N.uniform(this.resolution),
+    lampPos: N.uniformArray(this.lampVecs, 'vec4' as const),
+    lampCol: N.uniformArray(this.lampCols, 'vec3' as const),
+  }
+
+  constructor(scene: T.Scene, renderer: T.WebGPURenderer) {
     scene.fog = this.fog
     scene.background = this.fog.color
 
@@ -37,229 +55,196 @@ export class Winter {
     g.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2))
     g.setIndex([0, 1, 2, 0, 2, 3])
 
-    const aPos = new Float32Array(this.total * 3)
+    const aPos = new Float32Array(this.total * 4)
     const aSeed = new Float32Array(this.total * 4)
     for (let i = 0; i < this.total; i++) {
-      aPos[i * 3] = r()
-      aPos[i * 3 + 1] = r()
-      aPos[i * 3 + 2] = r()
+      aPos[i * 4] = r()
+      aPos[i * 4 + 1] = r()
+      aPos[i * 4 + 2] = r()
       aSeed[i * 4] = r() // layer
       aSeed[i * 4 + 1] = r() // size / speed
       aSeed[i * 4 + 2] = r() // phase
       aSeed[i * 4 + 3] = r() // irregular wispy shape seed
     }
-    g.setAttribute('aPos', new T.InstancedBufferAttribute(aPos, 3))
     g.setAttribute('aSeed', new T.InstancedBufferAttribute(aSeed, 4))
     g.instanceCount = this.total
-
-    const snowMat = new T.ShaderMaterial({
+    const u = this.uniforms
+    // Analytic advection is deterministic across variable render rates, pause,
+    // and changes of view. Differentiate the gusts for shutter-length streaks.
+    function advect(pos: T.Node<'vec4'>, seed: T.Node<'vec4'>) {
+      const size = N.float(4.5)
+        .add(seed.x.min(0.28).mul(7 / 0.28))
+        .add(
+          seed.x
+            .sub(0.28)
+            .clamp(0, 0.44)
+            .mul(12.5 / 0.44),
+        )
+        .add(
+          seed.x
+            .sub(0.72)
+            .max(0)
+            .mul(18 / 0.28),
+        )
+      const phase = pos.z.mul(117).add(seed.z.mul(2 * Math.PI))
+      const fall = N.mix(1.24, 2.53, seed.y).negate()
+      const a = phase.add(u.t.mul(0.96)),
+        b = u.t.mul(0.42).add(pos.y.mul(5.2)).add(seed.x.mul(9))
+      const c = phase.mul(1.19).add(u.t.mul(0.78))
+      const ax = u.wind.mul(0.45).add(0.72),
+        az = u.wind.mul(0.36).add(0.56)
+      const shift = N.vec3(
+        u.drift.x.add(a.sin().mul(ax)).add(b.sin().mul(1.1)),
+        u.t.mul(fall),
+        u.drift.y.add(c.cos().mul(az)),
+      )
+      const velocity = N.vec3(
+        u.wind.mul(5.3).add(0.47).add(a.cos().mul(ax).mul(0.96)).add(b.cos().mul(0.462)),
+        fall,
+        u.wind.mul(1.48).add(0.16).sub(c.sin().mul(az).mul(0.78)),
+      )
+      return { location: N.vec4(pos.xyz.mul(size).add(shift), size), velocity }
+    }
+    const seed = N.attribute('aSeed', 'vec4')
+    let state: { location: T.Node<'vec4'>; velocity: T.Node<'vec3'> }
+    if (renderer.coordinateSystem === T.WebGPUCoordinateSystem) {
+      // A single dispatch feeds all cameras. Use aligned storage and bind
+      // the output directly as instanced vertex data, without CPU readback.
+      const positions = N.instancedArray(aPos, 'vec4'),
+        seeds = N.instancedArray(aSeed, 'vec4')
+      const locations = N.instancedArray(this.total, 'vec4'),
+        velocities = N.instancedArray(this.total, 'vec4')
+      const move = N.Fn(() => {
+        const i = N.instanceIndex
+        const flake = advect(positions.element(i), seeds.element(i))
+        locations.element(i).assign(flake.location)
+        velocities.element(i).assign(N.vec4(flake.velocity, 0))
+      })().compute(this.total)
+      this.advance = (count) => {
+        move.count = count
+        renderer.compute(move)
+      }
+      g.setAttribute('aLocation', locations.value)
+      g.setAttribute('aVelocity', velocities.value)
+      state = {
+        location: N.attribute('aLocation', 'vec4'),
+        velocity: N.attribute('aVelocity', 'vec4').xyz,
+      }
+    } else {
+      g.setAttribute('aPos', new T.InstancedBufferAttribute(aPos, 4))
+      state = advect(N.attribute('aPos', 'vec4'), seed)
+    }
+    const snowMat = new T.MeshBasicNodeMaterial({
       transparent: true,
       depthWrite: false,
       side: T.DoubleSide,
       forceSinglePass: true,
-      uniforms: {
-        t: { value: 0 },
-        ink: screenPrint,
-        drift: { value: this.drift },
-        ground: { value: 0 },
-        bus: { value: new T.Matrix4() },
-        hut: { value: new T.Vector3() },
-        light: { value: 0 },
-        mainBeam: { value: 0 },
-        spacing: { value: 0.712 },
-        wind: { value: 0 },
-        uMoveVel: { value: this.moveVel },
-        uResolution: { value: this.resolution },
-        lampPos: { value: this.lampVecs },
-        lampCol: { value: this.lampCols },
-      },
-      vertexShader: `
-        attribute vec3 aPos;
-        attribute vec4 aSeed;
-        uniform float t, ground, light, wind, mainBeam, spacing;
-        uniform vec2 drift;
-        uniform bool ink;
-        uniform mat4 bus;
-        uniform vec3 hut;
-        uniform vec3 uMoveVel;
-        uniform vec2 uResolution;
-        uniform vec4 lampPos[8];
-        uniform vec3 lampCol[8];
-        varying vec2 vUv;
-        varying float vAlpha;
-        varying float vStretch;
-        varying float vBokeh;
-        varying vec4 vSeed;
-        varying vec3 vTint;
-
-        void main() {
-          vUv = uv;
-          vSeed = aSeed;
-
-          // 3 overlapping depth curtains: near (4.5–11.5 m, 28%), mid (11.5–24.0 m, 44%), far (24.0–42.0 m, 28%)
-          float layer = aSeed.x;
-          float size = layer < 0.28
-            ? mix(4.5, 11.5, layer / 0.28)
-            : layer < 0.72
-              ? mix(11.5, 24.0, (layer - 0.28) / 0.44)
-              : mix(24.0, 42.0, (layer - 0.72) / 0.28);
-
-          float phase = aPos.z * 117.0 + aSeed.z * 6.2831;
-          float speedSeed = aSeed.y;
-          float fallSpeed = mix(1.24, 2.53, speedSeed);
-          float baseWindX = 0.47 + wind * 5.3;
-          float baseWindZ = 0.16 + wind * 1.48;
-          float freqA = 0.96;
-          float freqB = 0.42;
-          float ampA = 0.72 + wind * 0.45;
-          float ampB = 1.10;
-          float freqZ = 0.78;
-          float ampZ = 0.56 + wind * 0.36;
-
-          float driftX = drift.x
-            + sin(phase + t * freqA) * ampA
-            + sin(t * freqB + aPos.y * 5.2 + layer * 9.0) * ampB;
-          float driftZ = drift.y
-            + cos(phase * 1.19 + t * freqZ) * ampZ;
-          float fallY = -t * fallSpeed;
-
-          // Analytical 3D velocity matching the exact position derivatives
-          vec3 vel = vec3(
-            baseWindX + cos(phase + t * freqA) * ampA * freqA + cos(t * freqB + aPos.y * 5.2 + layer * 9.0) * ampB * freqB,
-            -fallSpeed,
-            baseWindZ - sin(phase * 1.19 + t * freqZ) * ampZ * freqZ
-          );
-
-          vec3 camFocus = vec3(cameraPosition.x, max(cameraPosition.y + 1.4, size * 0.42 + ground), cameraPosition.z);
-          vec3 p = aPos * size + vec3(driftX, fallY, driftZ);
-          p = mod(p - camFocus + size * 0.5, size) - size * 0.5;
-          vec3 v = p + camFocus;
-          vec3 rel = v - cameraPosition;
-
-          // Skip the per-lamp work outside the view. Leave a margin for
-          // streaks and defocused flakes overlapping the screen edges.
-          vec4 clip0 = projectionMatrix * viewMatrix * vec4(v, 1.0);
-          vec3 b = (bus * vec4(v, 1.0)).xyz;
-          if (clip0.w <= 0.15 || any(greaterThan(abs(clip0.xy), vec2(clip0.w * 1.15)))
-            || v.y < ground - 0.8
-            || (abs(b.x) < 1.26 && abs(b.z) < 5.56 && b.y < 3.22)
-            || (abs(v.x - hut.x) < 3.15 && abs(v.z - hut.z) < 4.1 && v.y < hut.y + 3.59)) {
-            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-            vAlpha = 0.0;
-            return;
-          }
-
-          float distCam = length(rel);
-          float edgeFade = (1.0 - smoothstep(0.28, 0.50, distCam / size)) * smoothstep(0.22, 0.95, distCam);
-          if (edgeFade < 0.015) {
-            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-            vAlpha = 0.0;
-            return;
-          }
-
-          // Smooth sky-height attenuation so dark upper night sky isn't peppered with bright dots
-          float skyAtten = 1.0 - smoothstep(5.0, 18.0, v.y - ground);
-
-          // Only flakes in front of the bulbs catch the light. The higher
-          // beam lights up a longer swathe of windblown snow.
-          float reach = max(0.,-b.z-5.7);
-          vec2 fromLamp = vec2(abs(b.x)-spacing,b.y-.83+reach*mix(.062,.016,mainBeam));
-          float edge = length(fromLamp*vec2(1.,1.98))/(.21+.53*reach);
-          float headBeam = light*smoothstep(.0,.48,reach)*(1.-smoothstep(.3,1.,edge))
-                         * exp(-reach*mix(.111,.055,mainBeam));
-
-          // Muted cool mist-blue in dark sky; warm amber-gold shimmer inside streetlamp & kiosk cones
-          vec3 litColor = vec3(0.26, 0.31, 0.39);
-          float lampBoost = 0.0;
-          for (int i = 0; i < 8; i++) {
-            float power = lampPos[i].w;
-            if (power > 0.01) {
-              vec3 d = v - lampPos[i].xyz;
-              float distSq = dot(d, d);
-              float below = 1.0 - smoothstep(-1.0, 2.2, d.y);
-              float cone = below * power / (1.0 + distSq * 0.052 + dot(d.xz,d.xz) * 0.07);
-              litColor += lampCol[i] * cone * 1.27;
-              lampBoost += cone * 1.05;
-            }
-          }
-          litColor = mix(litColor, vec3(1.0, 0.91, 0.74), clamp(headBeam * 1.8, 0.0, 0.96));
-          vTint = clamp(litColor, 0.0, 1.75);
-
-          // Low translucent opacity in darkness; rich glowing whirls inside lamp/headlight pools
-          float baseAlpha = mix(0.135, 0.32, pow(speedSeed, 0.85)) * mix(0.42, 1.0, skyAtten);
-          float lightGain = min(0.34, lampBoost * 0.30 + headBeam * 0.27);
-          vAlpha = edgeFade * (baseAlpha + lightGain * (0.68 + 0.32 * speedSeed)) * (0.85 + 0.35 * wind);
-
-          // Project position and velocity-shifted endpoint to compute true screen-space motion streak
-          vec3 relVel = vel - uMoveVel;
-          float shutter = mix(0.011, 0.029, wind);
-          vec4 clip1 = projectionMatrix * viewMatrix * vec4(v + relVel * shutter, 1.0);
-          if (clip1.w <= 0.15) {
-            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-            vAlpha = 0.0;
-            return;
-          }
-
-          vec2 ndc0 = clip0.xy / clip0.w;
-          vec2 ndc1 = clip1.xy / clip1.w;
-          vec2 pxVel = (ndc1 - ndc0) * uResolution * 0.5;
-          float velLen = length(pxVel);
-          vec2 dir = velLen > 0.01 ? pxVel / velLen : normalize(vec2(0.28 + wind * 0.25, -1.0));
-          vec2 perp = vec2(-dir.y, dir.x);
-
-          float nearBokeh = 1.0 - smoothstep(0.6, 3.6, distCam);
-          float resScale = clamp(uResolution.y / 720.0, 0.65, 1.85);
-          float fine = pow(speedSeed, 2.1);
-          float widthPx = mix(1.08, 2.45, fine) * resScale * (1.0 + nearBokeh * .9);
-          widthPx *= 1.0 - .34 * smoothstep(4., 17., distCam);
-          float lenPx = widthPx + min(velLen, widthPx * (1.65 + 4.35 * wind));
-          if (ink) {
-            // Small, solid chips of unprinted paper against the petrol sky.
-            widthPx = resScale * (1.55 + 3.9 * fine + nearBokeh * 1.8);
-            lenPx = widthPx * 1.25;
-            vTint = vec3(1.,.92,.78);
-            vAlpha = edgeFade;
-          }
-
-          vStretch = clamp((lenPx / max(widthPx, 0.1) - 1.5) / 4.0, 0.0, 1.0);
-          vBokeh = nearBokeh;
-
-          vec2 quadOffsetPx = perp * (position.x * widthPx * 1.85) + dir * (position.y * lenPx * 1.35);
-          vec2 finalNdc = ndc0 + quadOffsetPx * 2.0 / max(uResolution, vec2(1.0));
-          gl_Position = vec4(finalNdc * clip0.w, clip0.z, clip0.w);
-        }
-      `,
-      fragmentShader: `
-        uniform bool ink;
-        varying vec2 vUv;
-        varying float vAlpha;
-        varying float vStretch;
-        varying float vBokeh;
-        varying vec4 vSeed;
-        varying vec3 vTint;
-
-        void main() {
-          if (vAlpha < 0.008) discard;
-          vec2 p = (vUv - 0.5) * 2.0; // [-1, 1], y along motion streak direction
-
-          float d2 = dot(p,p);
-          if (d2 > 1.) discard;
-          if (ink) {
-            float chip = dot(abs(p),vec2(.34,.21)) + d2;
-            gl_FragColor = vec4(vTint, vAlpha * (1.-smoothstep(.59,.84,chip)));
-            return;
-          }
-          // Motion softens the ends. Nearby flakes have broad, translucent edges.
-          float taper = 1.0 - p.y*p.y;
-          float d = p.x*p.x / (.66 + .33*taper) + p.y*p.y;
-          float grain = .87 + .13 * sin(7.*p.y + vSeed.w * 6.28);
-          float a = vAlpha * (1.-smoothstep(.0,.8,d)) * grain;
-          a *= (1.-.48*vBokeh) * mix(1.,taper,.45*vStretch);
-          if (a < 0.005) discard;
-          gl_FragColor = vec4(vTint, clamp(a, 0.0, 0.82));
-        }
-      `,
+      fog: false,
     })
+    const size = state.location.w
+    const camera = N.cameraPosition
+    const focus = N.vec3(camera.x, camera.y.add(1.4).max(size.mul(0.42).add(u.ground)), camera.z)
+    const world = state.location.xyz.sub(focus).div(size).add(0.5).fract().sub(0.5).mul(size).add(focus)
+    const project = (point: T.Node<'vec3'>) =>
+      N.cameraProjectionMatrix.mul(N.cameraViewMatrix.mul(N.vec4(point, 1)))
+    const clip = project(world)
+    const end = project(world.add(state.velocity.sub(u.motion).mul(N.mix(0.011, 0.029, u.wind))))
+    const bus = u.bus.mul(N.vec4(world, 1)).xyz
+    const hut = world.sub(u.hut)
+    const indoors = bus.x
+      .abs()
+      .lessThan(1.26)
+      .and(bus.z.abs().lessThan(5.56))
+      .and(bus.y.lessThan(3.22))
+      .or(hut.x.abs().lessThan(3.15).and(hut.z.abs().lessThan(4.1)).and(hut.y.lessThan(3.59)))
+    const distance = world.sub(camera).length()
+    const fade = N.smoothstep(0.28, 0.5, distance.div(size))
+      .oneMinus()
+      .mul(N.smoothstep(0.22, 0.95, distance))
+    const visible = clip.w
+      .min(end.w)
+      .greaterThan(0.15)
+      .and(indoors.not())
+      .and(world.y.greaterThan(u.ground.sub(0.8)))
+      .and(fade.greaterThan(0.015))
+    const reach = bus.z.negate().sub(5.7).max(0)
+    const fromLamp = N.vec2(
+      bus.x.abs().sub(u.spacing),
+      bus.y
+        .sub(0.83)
+        .add(reach.mul(N.mix(0.062, 0.016, u.mainBeam)))
+        .mul(1.98),
+    )
+    const beamEdge = fromLamp.length().div(reach.mul(0.53).add(0.21))
+    const head = u.light
+      .mul(N.smoothstep(0, 0.48, reach))
+      .mul(N.smoothstep(0.3, 1, beamEdge).oneMinus())
+      .mul(reach.mul(N.mix(-0.111, -0.055, u.mainBeam)).exp())
+    let lit: T.Node<'vec3'> = N.vec3(0.26, 0.31, 0.39),
+      boost: T.Node<'float'> = N.float(0)
+    for (let i = 0; i < this.lampVecs.length; i++) {
+      const lamp = u.lampPos.element(i)
+      const delta = world.sub(lamp.xyz)
+      const cone = N.smoothstep(-1, 2.2, delta.y)
+        .oneMinus()
+        .mul(lamp.w)
+        .div(delta.dot(delta).mul(0.052).add(delta.xz.dot(delta.xz).mul(0.07)).add(1))
+      lit = lit.add(u.lampCol.element(i).mul(cone.mul(1.27)))
+      boost = boost.add(cone.mul(1.05))
+    }
+    const light = N.mix(lit, N.vec3(1, 0.91, 0.74), head.mul(1.8).min(0.96)).min(N.vec3(1.75))
+    const sky = N.smoothstep(5, 18, world.y.sub(u.ground)).oneMinus()
+    const base = N.mix(0.135, 0.32, seed.y.pow(0.85)).mul(N.mix(0.42, 1, sky))
+    const gain = boost.mul(0.3).add(head.mul(0.27)).min(0.34).mul(seed.y.mul(0.32).add(0.68))
+    const opacity = base.add(gain).mul(u.wind.mul(0.35).add(0.85))
+    const tint = N.varying(screenPrint.select(N.vec3(1, 0.92, 0.78), light))
+    const alpha = N.varying(fade.mul(screenPrint.select(N.float(1), opacity)))
+
+    const delta = end.xy
+      .div(end.w.max(0.15))
+      .sub(clip.xy.div(clip.w.max(0.15)))
+      .mul(u.resolution)
+      .mul(0.5)
+    const velocity = delta.length(),
+      dir = velocity
+        .greaterThan(0.01)
+        .select(delta.div(velocity.max(0.01)), N.vec2(0.28, -1).normalize())
+    const perp = N.vec2(dir.y.negate(), dir.x)
+    const bokeh = N.smoothstep(0.6, 3.6, distance).oneMinus(),
+      scale = u.resolution.y.div(720).clamp(0.65, 1.85)
+    const fine = seed.y.pow(2.1)
+    const natural = N.mix(1.08, 2.45, fine)
+      .mul(bokeh.mul(0.9).add(1))
+      .mul(N.smoothstep(4, 17, distance).mul(-0.34).add(1))
+    const width = scale.mul(screenPrint.select(fine.mul(3.9).add(1.55).add(bokeh.mul(1.8)), natural))
+    const length = width.add(
+      screenPrint.select(width.mul(0.25), velocity.min(width.mul(u.wind.mul(4.35).add(1.65)))),
+    )
+    const offset = perp
+      .mul(N.positionGeometry.x.mul(width).mul(1.85))
+      .add(dir.mul(N.positionGeometry.y.mul(length).mul(1.35)))
+    const xy = clip.xy.add(
+      offset
+        .mul(2)
+        .div(u.resolution.max(N.vec2(1)))
+        .mul(clip.w),
+    )
+    snowMat.vertexNode = visible.select(N.vec4(xy, clip.zw), N.vec4(2, 2, 2, 1))
+    const stretch = N.varying(length.div(width.max(0.1)).sub(1.5).mul(0.25).saturate())
+    const p = N.uv().sub(0.5).mul(2),
+      taper = p.y.pow2().oneMinus()
+    const chip = p.abs().dot(N.vec2(0.34, 0.21)).add(p.dot(p))
+    const d = p.x.pow2().div(taper.mul(0.33).add(0.66)).add(p.y.pow2())
+    const grain = p.y.mul(7).add(N.varying(seed.w).mul(6.28)).sin().mul(0.13).add(0.87)
+    const softness = N.smoothstep(0, 0.8, d)
+      .oneMinus()
+      .mul(grain)
+      .mul(N.varying(bokeh).mul(-0.48).add(1))
+      .mul(N.mix(1, taper, stretch.mul(0.45)))
+    snowMat.fragmentNode = N.vec4(
+      tint,
+      alpha.mul(screenPrint.select(N.smoothstep(0.59, 0.84, chip).oneMinus(), softness)).saturate(),
+    )
 
     this.snow = new T.Mesh(g, snowMat)
     this.snow.frustumCulled = false
@@ -327,7 +312,7 @@ export class Winter {
 
     this.resolution.set(width ?? Math.round(height * (16 / 9)), Math.max(1, height))
 
-    const u = this.snow.material.uniforms
+    const u = this.uniforms
     u.bus.value.copy(root.matrixWorld).invert()
     u.wind.value = wind
     u.t.value = t
@@ -350,7 +335,7 @@ export class Winter {
             l.position.z,
             Math.min(1.8, l.intensity / 160),
           )
-          this.lampCols[k].copy(l.color)
+          this.lampCols[k].set(l.color.r, l.color.g, l.color.b)
         } else {
           this.lampVecs[k].set(0, -100, 0, 0)
         }
@@ -362,5 +347,6 @@ export class Winter {
     const count = Math.min(this.total, Math.floor(baseCount * flakes))
     this.snow.visible = count > 0
     this.snow.geometry.instanceCount = count
+    if (count) this.advance?.(count)
   }
 }

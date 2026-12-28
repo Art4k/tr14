@@ -1,6 +1,7 @@
+import * as N from 'three/tsl'
 import { pref } from './text.ts'
 import { screenPrint } from './edition.ts'
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import { canvas, rng } from './art.ts'
 import { curb } from '../shared/obstacles.ts'
 
@@ -385,7 +386,7 @@ export function road() {
   }
   normalMap.flipY = true
 
-  const mat = new T.MeshStandardMaterial({
+  const mat = new T.MeshStandardNodeMaterial({
     map,
     normalMap,
     normalScale: new T.Vector2(1.42, 1.52),
@@ -394,102 +395,72 @@ export function road() {
     envMapIntensity: 1.32,
     vertexColors: true,
   })
-  const target = new T.WebGLRenderTarget(2, 2, {
+  const target = new T.RenderTarget(2, 2, {
     type: T.HalfFloatType,
     generateMipmaps: true,
     minFilter: T.LinearMipmapLinearFilter,
   })
   const mirror = new T.PerspectiveCamera()
-  const projection = { value: new T.Matrix4() },
-    district = { value: false },
-    enabled = { value: false }
+  const projection = N.uniform(new T.Matrix4()),
+    district = N.uniform(false),
+    enabled = N.uniform(false)
+  const local = N.uv(),
+    near = N.texture(map, local).rgb
+  const wide = N.texture(map, local.mul(0.23).add(0.37)).rgb
+  const churn = N.texture(map, N.positionGeometry.xz.mul(N.vec2(0.077, 0.059))).rgb
+  const coverage = N.smoothstep(0.065, 0.48, near.b)
+  const brine = churn.r.mul(0.54).add(wide.g.mul(0.34)).add(0.56).clamp(0.58, 1)
+  const grit = N.mix(
+    near.mul(0.84).add(N.vec3(0.016, 0.017, 0.019)),
+    near.mul(brine).mul(0.7).add(churn.mul(0.032)),
+    coverage,
+  )
+  const crust = N.smoothstep(0.1, 0.51, coverage.mul(churn.r.add(0.62)))
+  const salted = N.mix(grit, N.vec3(0.56, 0.6, 0.66), crust.mul(churn.b.mul(0.36).add(0.37))).add(
+    churn.mul(0.012),
+  )
+  const albedo = district.select(salted, near)
+  mat.colorNode = albedo.mul(N.mix(N.vec3(1), wide.div(0.45), 0.24))
+  const asphalt = N.texture(normalMap, local)
+  mat.roughnessNode = screenPrint.select(0.89, asphalt.a)
 
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.streetReflection = { value: target.texture }
-    shader.uniforms.reflectStreet = enabled
-    shader.uniforms.streetProject = projection
-    shader.uniforms.winterArterial = district
-    shader.uniforms.ink = screenPrint
-    shader.vertexShader =
-      'uniform mat4 streetProject; varying vec4 streetUv; varying vec2 streetXZ;\n' +
-      shader.vertexShader.replace(
-        '#include <project_vertex>',
-        `
-     #include <project_vertex>
-     streetUv = streetProject * modelMatrix * vec4(transformed,1.);
-     streetXZ = position.xz;
-   `,
-      )
-    shader.fragmentShader =
-      'uniform sampler2D streetReflection; uniform bool reflectStreet; varying vec4 streetUv; varying vec2 streetXZ; uniform bool winterArterial, ink;\n' +
-      shader.fragmentShader
-        .replace(
-          '#include <map_fragment>',
-          `
-      vec3 rNear = texture2D(map, vMapUv).rgb;
-      vec3 rWide = texture2D(map, vMapUv * 0.23 + 0.37).rgb;
-      // Salt and grime on arterial roads break the white ridges between
-      // tracks. World-space variation stays continuous across adjoining ways.
-      if(winterArterial) {
-        vec3 churn = texture2D(map,streetXZ * vec2(.077,.059)).rgb;
-        float coverage = smoothstep(.065,.48,rNear.b);
-        float brine = clamp(.56+churn.r*.54+rWide.g*.34,.58,1.);
-        rNear = mix(rNear*.84+vec3(.016,.017,.019),rNear*brine*.7+.032*churn,coverage);
-        // Fresh snow settles between tyre paths. The original roughness mask
-        // keeps the exposed wheel tracks wet where the lane is compacted.
-        float crust = smoothstep(.10,.51,coverage*(.62 + churn.r));
-        rNear = mix(rNear,vec3(.56,.60,.66),crust*(.37+.36*churn.b));
-        rNear += .012*churn;
-      }
-      diffuseColor.rgb *= rNear * mix(vec3(1.0), rWide / 0.45, 0.24);
-    `,
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `
-      vec4 asphalt = texture2D(normalMap,vNormalMapUv);
-      float roughnessFactor = ink ? .89 : asphalt.a;
-    `,
-        )
-        .replace(
-          '#include <opaque_fragment>',
-          `
-      if (reflectStreet && streetUv.w > 0.05) {
-        vec2 screen = .5+.5*streetUv.xy/streetUv.w;
-        // The snow shader has already changed roughness for compressed
-        // tracks, water and berms. Rougher films stretch highlights along
-        // the road, still ice has a much sharper grazing reflection.
-        float rough = smoothstep(.16,.60,roughnessFactor);
-        float puddle = 1.-smoothstep(.21,.57,roughnessFactor);
-        float edgeFade = smoothstep(.0,.18,screen.y)*(1.-smoothstep(.78,1.,screen.y))
-                       * smoothstep(.0,.08,screen.x)*(1.-smoothstep(.92,1.,screen.x));
-        float cosTheta = clamp(dot(normal,normalize(vViewPosition)),0.,1.);
-        float fresnel = .035 + .63 * pow(1.-cosTheta, 4.);
-        float wet = puddle * fresnel * edgeFade;
-        if (wet > .0001) {
-          vec2 uv = screen + (asphalt.xy-.5)*vec2(.045,.15)*(1.+rough);
-          float lod = .4 + 3.8*rough;
-          vec2 dy = vec2(0., .0015+.026*rough);
-          vec3 reflected = textureLod(streetReflection,uv,lod).rgb*.5;
-          reflected += textureLod(streetReflection,uv+dy,lod).rgb*.25;
-          reflected += textureLod(streetReflection,uv-dy,lod).rgb*.25;
-          outgoingLight = mix(outgoingLight,min(reflected,vec3(6.)),wet);
-        }
-      }
-      if (ink) {
-        // Dark, relatively flat asphalt with broken ochre reflections.
-        float lit = smoothstep(.025,.16,outgoingLight.r - outgoingLight.b);
-        vec3 tar = vec3(.004,.01,.015) + rNear.g * vec3(.045,.065,.063);
-        outgoingLight = mix(tar,vec3(.72,.37,.025),lit);
-      }
-      #include <opaque_fragment>
-    `,
-        )
-  }
+  // Reflect the scene at the local grade. The final roughness (including
+  // churned water) controls both the Fresnel mask and the mip footprint.
+  const projected = projection.mul(N.vec4(N.positionWorld, 1))
+  const screen = projected.xy.div(projected.w.max(0.05)).mul(N.vec2(0.5, -0.5)).add(0.5)
+  const rough = N.smoothstep(0.16, 0.6, N.roughness)
+  const puddle = N.smoothstep(0.21, 0.57, N.roughness).oneMinus()
+  const edge = N.min(screen, screen.oneMinus())
+  const fade = N.smoothstep(0, 0.08, edge.x).mul(N.smoothstep(0, 0.18, edge.y))
+  const grazing = N.normalView.dot(N.positionViewDirection).saturate().oneMinus().pow(4)
+  const wet = puddle.mul(grazing.mul(0.63).add(0.035)).mul(fade)
+  const sample = screen.add(asphalt.xy.sub(0.5).mul(N.vec2(0.045, 0.15)).mul(rough.add(1)))
+  const dy = N.vec2(0, rough.mul(0.026).add(0.0015)),
+    lod = rough.mul(3.8).add(0.4)
+  const reflection = (at: T.Node<'vec2'>) => N.texture(target.texture, at).level(lod).rgb
+  const reflected = reflection(sample)
+    .mul(0.5)
+    .add(
+      reflection(sample.add(dy))
+        .add(reflection(sample.sub(dy)))
+        .mul(0.25),
+    )
+  const natural = N.mix(
+    N.output.rgb,
+    reflected.min(N.vec3(6)),
+    enabled.and(projected.w.greaterThan(0.05)).select(wet, 0),
+  )
+  const tar = N.vec3(0.004, 0.01, 0.015).add(albedo.g.mul(N.vec3(0.045, 0.065, 0.063)))
+  const ink = N.mix(
+    tar,
+    N.vec3(0.72, 0.37, 0.025),
+    N.smoothstep(0.025, 0.16, N.output.r.sub(N.output.b)),
+  )
+  mat.outputNode = N.vec4(screenPrint.select(ink, natural), N.output.a)
 
   let last = -1
   function reflect(
-    renderer: T.WebGLRenderer,
+    renderer: T.WebGPURenderer,
     scene: T.Scene,
     camera: T.PerspectiveCamera,
     ground: T.Object3D,
@@ -509,6 +480,8 @@ export function road() {
     if (resized) target.setSize(width, height)
     last = time
     mirror.copy(camera)
+    mirror.coordinateSystem = renderer.coordinateSystem
+    mirror.updateProjectionMatrix()
     mirror.position.y = 2 * datum + 0.018 - camera.position.y
     const dir = camera.getWorldDirection(new T.Vector3())
     dir.y *= -1
