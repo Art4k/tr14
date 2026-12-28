@@ -1,3 +1,4 @@
+import { parkedLights } from './districtLights.ts'
 import * as T from 'three/webgpu'
 import { grain, snowLift, bankLift, type Cover } from './baltSnow.ts'
 import { glaze, brine } from './baltWinter.ts'
@@ -166,7 +167,16 @@ function feature(B: Batch, city: City, spots: LightSpot[], mark: Mark, lod: Tier
     glow(B.group, p.x, y + 8.66, p.z, 8.8, col, 0.35)
     glow(B.group, p.x, y + 8.66, p.z, 1.28, 0xffe6c6, 0.76)
     decal(B, pool, col, p.x, p.z, 21, 24, yaw, 0.12 + lift)
-    spots.push({ ...p, y: y + 8.21, color: col, intensity: led ? 294 : 278, distance: 32, priority: 1 })
+    spots.push({
+      kind: 'street',
+      yaw,
+      ...p,
+      y: y + 8.21,
+      color: col,
+      intensity: led ? 294 : 278,
+      distance: 32,
+      priority: 1,
+    })
     if (road?.way[7]) {
       const mid = legPoint(road, s)
       B.rod(0x3c3934, new V(x, y + 6.6, z), new V(mid.x, ground(mid.x, mid.z) + 5.8, mid.z), 0.027)
@@ -491,10 +501,21 @@ function build(city: City, i: number, j: number, lod: Tier): Chunk {
     if (c.houses.length) {
       const blocks = buildings(c.houses, ground, pref.quality === 0 && lod === 2 ? 1 : lod, openVerge)
       B.group.add(blocks)
-      for (const { x, y, z } of blocks.userData.entrances) {
+      spots.push(...blocks.userData.emitters)
+      for (const { x, y, z, yaw } of blocks.userData.entrances) {
         decal(B, pool, 0xffcf91, x, z, 5.6, 5.6, 0, 0.071)
         decal(B, brine, 0xc0ad98, x, z, 3.8, 3.25, 0.04, 0.036)
-        spots.push({ x, y, z, color: 0xffd29e, intensity: 14, distance: 7, priority: 0 })
+        spots.push({
+          kind: 'sconce',
+          yaw,
+          x,
+          y,
+          z,
+          color: 0xffd29e,
+          intensity: 14,
+          distance: 7,
+          priority: 0,
+        })
       }
     }
     for (const h of c.houses)
@@ -591,6 +612,7 @@ function build(city: City, i: number, j: number, lod: Tier): Chunk {
           0,
           tilt(x, z, yaw),
         )
+        if (seed % 19 === 0) parkedLights(spots, { x, z, yaw }, ground(x, z))
         decal(B, shade, 0xffffff, x, z, 3.8, 6.6, yaw, 0.038)
       }
     }
@@ -625,6 +647,7 @@ export class BaltCity {
   switch(on: boolean) {
     if (on === this.active) return
     this.active = on
+    asphalt.district.value = on
     const c = this.city
     c.far.visible = c.water.visible = c.ground.visible = !on
     for (const g of c.chunks.values()) g.visible = !on
@@ -633,17 +656,6 @@ export class BaltCity {
       this.chunks.forEach(free)
       this.chunks.clear()
     }
-  }
-  reflect(renderer: T.WebGPURenderer, camera: T.PerspectiveCamera, time: number) {
-    asphalt.reflect(
-      renderer,
-      this.city.scene,
-      camera,
-      this.city.ground,
-      time,
-      ground(camera.position.x, camera.position.z),
-    )
-    this.city.ground.visible = false
   }
   update(p: Point, time: number, storm: number, plan = 0) {
     this.switch(true)
@@ -661,7 +673,7 @@ export class BaltCity {
     airTime.value = time
     airWind.value = storm
     const keep = new Set<number>(),
-      candidates: (LightSpot & { d: number })[] = []
+      candidates: (LightSpot & { dist: number })[] = []
     for (
       let i = Math.floor((p.x - radius) / cellSize);
       i <= Math.floor((p.x + radius) / cellSize);
@@ -696,7 +708,7 @@ export class BaltCity {
         }
         for (const a of chunk.spots) {
           const d = Math.hypot(a.x - p.x, a.z - p.z)
-          if (d < (a.priority ? 71 : a.distance + 3)) candidates.push({ ...a, d })
+          if (d < 198) candidates.push({ ...a, dist: d })
         }
       }
     }
@@ -705,18 +717,7 @@ export class BaltCity {
         free(a)
         this.chunks.delete(key)
       }
-    candidates.sort((a, b) => a.d - b.d + (b.priority - a.priority) * 6)
-    c.lamps.forEach((light, i) => {
-      const s = candidates[i]
-      if (!s) {
-        light.intensity = 0
-        return
-      }
-      if (light.position.x !== s.x || light.position.z !== s.z) light.shadow.needsUpdate = true
-      light.position.set(s.x, s.y, s.z)
-      light.color.setHex(s.color)
-      light.distance = s.distance
-      light.intensity = s.intensity * Math.min(1, (71 - s.d) / 22)
-    })
+    candidates.sort((a, b) => a.dist - b.dist + (b.priority - a.priority) * 6)
+    c.illumination.update(candidates)
   }
 }

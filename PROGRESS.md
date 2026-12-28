@@ -1,5 +1,23 @@
 # Development log
 
+## 2026-12-29 · First cab render and co-op
+
+The production build and all 94 tests passed. The WebGPU lighting run visited three survey positions, reaching 386 nonzero clustered lights in the apartment district. The test read the light records on their way to the GPU and checked that every region of the nine-view diagnostic contained image detail.
+
+In two simultaneous WebGPU clients, the second client requested a socket close 10,057 ms after its last processed message. The first cab view stalled long enough for the input pump to time out before queued snapshots were handled. The client now suspends inputs and confirms silence on the same connection after 500 ms. A [regression test](tests/renderStall.test.ts) reproduces the observed pump timing and checks that an unresponsive connection still closes.
+
+The two-window Classic run passed on Low with socket-close tracing. It covered a moving passenger, the Klinikos delivery, a shared meal, driver handover, disconnection, recovery, synchronized restart and solo Continue. A separate district guest regained the same position and inventory while the vehicle model was still loading.
+
+## 2026-12-28 · Snow, ice and WebGPU city lighting
+
+The [Baltupiai bend](screenshots/webgpu/lighting.jpg), [cab](screenshots/webgpu/lighting-cab.jpg) and [Classic street](screenshots/webgpu/lighting-classic.jpg) use the same TSL surface and lighting code. Loose crystals respond to grazing angles, tyre ruts lose the powder response and frozen patches write their own roughness and normal into the scene pass. The [lighting architecture](ARCHITECTURE.md#browser) covers clustered local lights, [BEGA photometry](ASSET_LICENSES.md#lighting-data), area lighting, the HDR sky, L2 probe volume, cascades and short-range contact shadows.
+
+High and Ultra combine the indirect and occlusion passes with rough dielectric reflections, motion-reprojected radiance history, a local box-projected cube and three compute passes for fog. The [diagnostic view](screenshots/webgpu/buffers.png) exposed a problem at wires and branches where depth changes sampled unwritten fog mip levels. The volume now samples only the integrated level. The [GPU test](tests/lighting.mjs) checked the native attachments, all nine image regions, light counts and a jump to the IKI storefront. The [skyline check](tests/skyline.mjs) passed in both weather states.
+
+The production build and all 93 unit and simulation tests passed. The High preset drove and resumed separate winter and print saves and checked the Lithuanian mobile menu. The first scripted cab entry had raced the server. The test now waits for dispatch pickup, boarding and the driver seat separately. Four independent district clients agreed on 3,041 snow cells after a drive and reconnect.
+
+The same courtyard was rendered with the sun [four degrees below the horizon](screenshots/webgpu/lighting-twilight.jpg) and [five degrees above it](screenshots/webgpu/lighting-sun.jpg). A separate startup run checked the blocked states, simulated device loss and recovered the WebGPU inspector after retry. The three bundled photometric files match the r188 originals after whitespace normalization.
+
 ## 2026-12-28 · WebGPU-only startup
 
 Both maps, both visual styles and the fleet inspector now require WebGPU. The startup check requests one adapter and one device, then hands that device to Three's WebGPU backend. The old query switch and automatic renderer fallback have been removed. Snow uses the compute pass on every quality setting. High and Ultra retain screen-space indirect lighting.

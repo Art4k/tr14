@@ -107,7 +107,7 @@ export function windscreen(root: T.Object3D, diesel = false) {
     .mul(smoothstep(0, 0.2, abs(path.sub(sweep))).oneMinus())
   const film = min(1, water.mul(3)).mul(bead.mul(wiped.mul(0.78).oneMinus()).add(streak.mul(0.29)))
   const glint = vec3(0.29, 0.32, 0.34).mul(smoothstep(size.negate(), size, drop.y).mul(0.75).add(0.25))
-  ice.fragmentNode = vec4(
+  ice.outputNode = vec4(
     mix(tint, glint, film),
     max(max(flakes.mul(0.86), rime.mul(0.93)), film.mul(0.49)),
   )

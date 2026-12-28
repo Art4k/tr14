@@ -1,5 +1,4 @@
 import * as N from 'three/tsl'
-import { pref } from './text.ts'
 import { screenPrint } from './edition.ts'
 import * as T from 'three/webgpu'
 import { canvas, rng } from './art.ts'
@@ -391,19 +390,11 @@ export function road() {
     normalMap,
     normalScale: new T.Vector2(1.42, 1.52),
     roughness: 1.0,
-    metalness: 0.03,
+    metalness: 0,
     envMapIntensity: 1.32,
     vertexColors: true,
   })
-  const target = new T.RenderTarget(2, 2, {
-    type: T.HalfFloatType,
-    generateMipmaps: true,
-    minFilter: T.LinearMipmapLinearFilter,
-  })
-  const mirror = new T.PerspectiveCamera()
-  const projection = N.uniform(new T.Matrix4()),
-    district = N.uniform(false),
-    enabled = N.uniform(false)
+  const district = N.uniform(false)
   const local = N.uv(),
     near = N.texture(map, local).rgb
   const wide = N.texture(map, local.mul(0.23).add(0.37)).rgb
@@ -424,87 +415,13 @@ export function road() {
   const asphalt = N.texture(normalMap, local)
   mat.roughnessNode = screenPrint.select(0.89, asphalt.a)
 
-  // Reflect the scene at the local grade. The final roughness (including
-  // churned water) controls both the Fresnel mask and the mip footprint.
-  const projected = projection.mul(N.vec4(N.positionWorld, 1))
-  const screen = projected.xy.div(projected.w.max(0.05)).mul(N.vec2(0.5, -0.5)).add(0.5)
-  const rough = N.smoothstep(0.16, 0.6, N.roughness)
-  const puddle = N.smoothstep(0.21, 0.57, N.roughness).oneMinus()
-  const edge = N.min(screen, screen.oneMinus())
-  const fade = N.smoothstep(0, 0.08, edge.x).mul(N.smoothstep(0, 0.18, edge.y))
-  const grazing = N.normalView.dot(N.positionViewDirection).saturate().oneMinus().pow(4)
-  const wet = puddle.mul(grazing.mul(0.63).add(0.035)).mul(fade)
-  const sample = screen.add(asphalt.xy.sub(0.5).mul(N.vec2(0.045, 0.15)).mul(rough.add(1)))
-  const dy = N.vec2(0, rough.mul(0.026).add(0.0015)),
-    lod = rough.mul(3.8).add(0.4)
-  const reflection = (at: T.Node<'vec2'>) => N.texture(target.texture, at).level(lod).rgb
-  const reflected = reflection(sample)
-    .mul(0.5)
-    .add(
-      reflection(sample.add(dy))
-        .add(reflection(sample.sub(dy)))
-        .mul(0.25),
-    )
-  const natural = N.mix(
-    N.output.rgb,
-    reflected.min(N.vec3(6)),
-    enabled.and(projected.w.greaterThan(0.05)).select(wet, 0),
-  )
   const tar = N.vec3(0.004, 0.01, 0.015).add(albedo.g.mul(N.vec3(0.045, 0.065, 0.063)))
   const ink = N.mix(
     tar,
     N.vec3(0.72, 0.37, 0.025),
     N.smoothstep(0.025, 0.16, N.output.r.sub(N.output.b)),
   )
-  mat.outputNode = N.vec4(screenPrint.select(ink, natural), N.output.a)
+  mat.outputNode = N.vec4(screenPrint.select(ink, N.output.rgb), N.output.a)
 
-  let last = -1
-  function reflect(
-    renderer: T.WebGPURenderer,
-    scene: T.Scene,
-    camera: T.PerspectiveCamera,
-    ground: T.Object3D,
-    time: number,
-    datum = 0,
-  ) {
-    district.value = datum !== 0
-    enabled.value = time >= 0 && pref.quality > 0 && !screenPrint.value
-    if (!enabled.value) {
-      last = -1
-      return
-    }
-    const width = Math.min(renderer.domElement.width, [0, 640, 1024, 1920][pref.quality])
-    const height = Math.max(2, Math.round(width / camera.aspect))
-    const resized = target.width !== width || target.height !== height
-    if (!resized && pref.quality === 1 && time >= last && time - last < 0.33) return
-    if (resized) target.setSize(width, height)
-    last = time
-    mirror.copy(camera)
-    mirror.coordinateSystem = renderer.coordinateSystem
-    mirror.updateProjectionMatrix()
-    mirror.position.y = 2 * datum + 0.018 - camera.position.y
-    const dir = camera.getWorldDirection(new T.Vector3())
-    dir.y *= -1
-    // Preserve camera roll on a camber. Reflect the camera's up axis and
-    // negate it to keep a right-handed camera basis.
-    mirror.up.set(0, 1, 0).applyQuaternion(camera.quaternion)
-    mirror.up.x *= -1
-    mirror.up.z *= -1
-    mirror.lookAt(dir.add(mirror.position))
-    mirror.updateMatrixWorld()
-    projection.value.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
-    const previous = renderer.getRenderTarget()
-    const roadVisible = mat.visible,
-      groundVisible = ground.visible
-    mat.visible = ground.visible = false
-    try {
-      renderer.setRenderTarget(target)
-      renderer.render(scene, mirror)
-    } finally {
-      renderer.setRenderTarget(previous)
-      mat.visible = roadVisible
-      ground.visible = groundVisible
-    }
-  }
-  return { material: mat, reflect }
+  return { material: mat, district }
 }

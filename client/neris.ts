@@ -74,7 +74,7 @@ export function riverSurface() {
     .mul(ice.r)
     .mul(ice.g.add(0.28).add(ice.b.mul(0.46)))
   const color = N.mix(water.add(streaks), snow, N.smoothstep(0.19, 0.62, ice.r))
-  mat.fragmentNode = N.vec4(
+  mat.outputNode = N.vec4(
     N.mix(
       N.vec3(0.045, 0.067, 0.103),
       color,

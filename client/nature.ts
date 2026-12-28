@@ -1,3 +1,4 @@
+import { atmosphere } from './atmosphere.ts'
 import { turbulence } from './haze.ts'
 import * as N from 'three/tsl'
 import { screenPrint } from './edition.ts'
@@ -982,7 +983,7 @@ export function sky() {
     uTime: N.uniform(0),
     uStorm: N.uniform(0.38),
     uFogColor: N.uniform(new T.Color(0x0b101b)),
-    uMoonDir: N.uniform(new T.Vector3(-16, 23, -42).normalize()),
+    uMoonDir: N.uniform(atmosphere().source),
   }
   const { uTime: time, uStorm: storm, uFogColor: fog, uMoonDir: moon } = uniforms
   const mat = new T.MeshBasicNodeMaterial({ side: T.BackSide, depthWrite: false, fog: false })
@@ -1026,13 +1027,23 @@ export function sky() {
     .add(moonlight)
     .add(fog.rgb.mul(cover.mul(0.49).add(0.23)).mul(elevation.mul(-0.72).add(1)))
   const horizon = fog.rgb.mul(N.smoothstep(0, 0.32, d.y.negate()).mul(-0.55).add(1))
-  const natural = N.mix(sky, horizon, elevation.mul(storm.mul(-3).sub(7.2)).exp())
+  const atmosphereLight = N.texture(atmosphere().map, N.equirectUV(d)).rgb
+  const cloudLight = atmosphereLight
+    .mul(0.39)
+    .add(N.vec3(0.23, 0.265, 0.31).mul(shade.mul(0.6).add(0.52)))
+  const overcast = cover.mul(0.67).add(storm.mul(0.31)).saturate()
+  const scattered = atmosphere().night
+    ? sky.add(atmosphereLight.mul(transmission))
+    : N.mix(atmosphereLight, cloudLight, overcast).mul(
+        T.MathUtils.smoothstep(atmosphere().elevation, -8, 6) * 1.99 + 0.21,
+      )
+  const natural = N.mix(scattered, horizon, elevation.mul(storm.mul(-3).sub(7.2)).exp())
   const ink = N.mix(
     N.vec3(0.002, 0.006, 0.009),
     N.vec3(0.01, 0.038, 0.045),
     N.smoothstep(0.52, 0.79, raw.add(high.mul(0.04))),
   )
-  mat.fragmentNode = N.vec4(screenPrint.select(ink, natural), 1)
+  mat.outputNode = N.vec4(screenPrint.select(ink, natural), 1)
 
   const mesh = new T.Mesh(new T.SphereGeometry(1, 48, 28), mat)
   mesh.frustumCulled = false

@@ -87,4 +87,4 @@ const steam = steamX
   .mul(0.24)
   .mul(N.smoothstep(12, 38, distance).oneMinus())
 const alpha = shaft.select(shaftAlpha, steam).mul(N.smoothstep(0.36, 0.495, x.abs()).oneMinus())
-air.fragmentNode = N.vec4(screenPrint.and(shaft).select(N.vec3(1, 0.51, 0.03), tint), alpha)
+air.outputNode = N.vec4(screenPrint.and(shaft).select(N.vec3(1, 0.51, 0.03), tint), alpha)

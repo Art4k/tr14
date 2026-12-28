@@ -1,3 +1,4 @@
+import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js'
 import { Renderer, StandardNodeLibrary, WebGPUBackend } from 'three/webgpu'
 import { SunLight } from 'three/addons/lights/SunLight.js'
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js'
@@ -13,6 +14,7 @@ class GameRenderer extends Renderer {
 
 export async function createRenderer(device: GPUDevice, antialias: boolean) {
   const renderer = new GameRenderer(new WebGPUBackend({ device }), { antialias })
+  renderer.lighting = new ClusteredLighting(512, 64, 24, 48)
   renderer.onDeviceLost = (info) => {
     console.error('Graphics device lost', info)
     // Tear down the whole session, including input, audio and the room socket.

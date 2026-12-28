@@ -37,7 +37,17 @@ Pick a style in the top right of the main menu before starting or continuing a s
 | [Winter squall](http://127.0.0.1:1615/) · default | [Cab](screenshots/winter/winter-cab.jpg) | [Chase camera](screenshots/winter/winter-drive.jpg) |
 | [Screen print](http://127.0.0.1:1615/?style=print) · playtest | [Cab](screenshots/winter/print-cab.jpg) | [Chase camera](screenshots/winter/print-drive.jpg) |
 
-**Winter squall** keeps existing saves. Snow blows across the road from the start of the shift. Gusts shorten the view to a [near whiteout](screenshots/winter/whiteout.jpg). Medium and higher add lamp bloom and low drifting powder. High and Ultra add two ranges of moon shadows, shadowed headlights, contact shading and live reflections on wet tyre tracks. WebGPU adds nearby light bounce and calculates snow motion with a compute shader. See the [WebGPU view from the cab](screenshots/webgpu/winter-cab.jpg) or compare the same Baltupiai bend in [snow](screenshots/webgpu/snow.jpg) and a [whiteout](screenshots/webgpu/whiteout.jpg).
+**Winter squall** keeps existing saves. Snow blows across the road from the start of the shift. Gusts shorten the view to a [near whiteout](screenshots/winter/whiteout.jpg). Medium and higher add lamp bloom and low drifting powder. High and Ultra add two ranges of moon shadows, shadowed headlights, contact shading and live reflections on wet tyre tracks. High and Ultra also add coloured light bounce, a local reflection probe and volumetric light shafts. All presets calculate falling snow on the GPU. See the [WebGPU view from the cab](screenshots/webgpu/lighting-cab.jpg) or compare the same Baltupiai bend in [snow](screenshots/webgpu/lighting.jpg) and a [whiteout](screenshots/webgpu/lighting-whiteout.jpg).
+
+The [winter lighting view](screenshots/webgpu/lighting.jpg) shows the Ikarus on Didlaukio Street. Select **High** or **Ultra** and open the [same bend](http://127.0.0.1:1615/?balt=128.3,434.7,-59,4,0,90,119.9,425.8,-59.5,0.16). Try a [low winter sun](http://127.0.0.1:1615/?sun=5&balt=74,391,-24,5,4,94) or [blue hour](http://127.0.0.1:1615/?sun=-4&balt=74,391,-24,5,4,94). These visual previews leave the shift clock and saves alone.
+
+Add `&buffers` to a winter survey URL for a [live lighting check](http://127.0.0.1:1615/?buffers&balt=128.3,434.7,-59,4,0,90,119.9,425.8,-59.5,0.16) on High or Ultra. Read the [nine views](screenshots/webgpu/buffers.png) left to right.
+
+| Left | Centre | Right |
+|---|---|---|
+| View normals | Roughness in red, metalness in green, motion in blue | Eye depth |
+| Screen-space bounce | Contact shadows | Ground-truth ambient occlusion |
+| Screen-space reflections | Current depth in red and previous depth in green | Integrated fog |
 
 Press **L** for the [dipped lights](screenshots/realism/dipped.jpg) and **Y** to switch to [high beams](screenshots/realism/main-beam.jpg). The blue indicator shows when high beams are on. They reach further and also light up more falling snow. **K** clears loose snow along the blades' paths. When switched off, the wipers finish their stroke. **J** warms the glass over several seconds and melts frost into droplets.
 
@@ -166,6 +176,7 @@ node_modules/.bin/tsx tests/handlingBench.ts
 node_modules/.bin/tsx tests/snowBench.ts
 sh tests/server-run.sh node tests/snow.mjs
 sh tests/server-run.sh node tests/webgpu.mjs
+sh tests/server-run.sh node tests/lighting.mjs
 sh tests/server-run.sh node tests/reconnect.mjs
 QUALITY=3 sh tests/server-run.sh node tests/skyline.mjs
 SNOW=1 DISTRICT=1 sh tests/server-run.sh node tests/network.mjs

@@ -29,7 +29,13 @@ async function start() {
     const requiredFeatures = Array.from(adapter.features).filter((name): name is GPUFeatureName =>
       known.has(name),
     )
-    device = await adapter.requestDevice({ requiredFeatures })
+    device = await adapter.requestDevice({
+      requiredFeatures,
+      requiredLimits: {
+        maxSampledTexturesPerShaderStage: Math.min(32, adapter.limits.maxSampledTexturesPerShaderStage),
+        maxSamplersPerShaderStage: Math.min(32, adapter.limits.maxSamplersPerShaderStage),
+      },
+    })
   } catch (error) {
     console.warn('WebGPU device request failed', error)
     return showGuide('device')

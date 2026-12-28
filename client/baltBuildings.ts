@@ -1,3 +1,4 @@
+import type { LightSpot } from './districtLights.ts'
 import * as T from 'three'
 import { letters, masonry, surface as mat } from './baltArchitectureAtlas.ts'
 
@@ -43,7 +44,8 @@ function mix(x: number) {
 // Indexed mesh in world coordinates. Walls, frames, roofs, lettering and light masks
 // share one material and one draw call. Releasing a tile only destroys its buffers.
 class Tile {
-  entrances: { x: number; y: number; z: number }[] = []
+  entrances: { x: number; y: number; z: number; yaw: number }[] = []
+  emitters: LightSpot[] = []
   points: number[] = []
   normals: number[] = []
   colours: number[] = []
@@ -62,6 +64,7 @@ class Tile {
     const group = new T.Group()
     group.name = 'Baltupiai • buildings'
     group.userData.entrances = this.entrances
+    group.userData.emitters = this.emitters
     if (!this.indices.length) return group
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(this.points, 3))
@@ -98,6 +101,19 @@ class Wall {
   }
   at(s: number, d = 0) {
     return { x: this.x + s * this.u - d * this.v, z: this.z + s * this.v + d * this.u }
+  }
+  emit(s: number, y: number, width: number, shop: boolean, variant: number) {
+    this.out.emitters.push({
+      ...this.at(s, 0.33),
+      y,
+      yaw: Math.atan2(this.v, -this.u),
+      width,
+      kind: shop ? 'shop' : 'room',
+      priority: shop ? 1 : 0,
+      distance: shop ? 13 : 6,
+      color: variant === 2 ? 0xa9d2fa : variant === 1 ? 0xffbe78 : 0xffdcab,
+      intensity: shop ? 25 : 3.2,
+    })
   }
   private patch(
     tile: number,
@@ -457,6 +473,7 @@ function shop(w: Wall, a: Fabric, lod: LOD, ground: number, min: number, roof: n
     const left = j * span
     const front = frontage || corner.z < 445
     const tile = front ? mat.shop + (mix(j + a.seed) % 3) + (j % 3 === 0 ? 0 : 4) : mat.siding
+    if (front && j % 3 !== 0) w.emit(left + span / 2, sill + 1.5, span, true, j % 3)
     w.face(tile, front ? 0xb7bbb5 : 0x9a9b97, left, sill, 0, span, top - sill)
     if (lod) w.ledge(mat.metal, iron, left, sill, 0.06, 0.076, top - sill, 0.09)
   }
@@ -547,7 +564,7 @@ function entry(
       d + 0.05,
     )
   }
-  w.out.entrances.push({ ...w.at(mid, 0.91), y: top - 0.22 })
+  w.out.entrances.push({ ...w.at(mid, 0.91), yaw: Math.atan2(w.v, -w.u), y: top - 0.22 })
   w.face(mat.lamp, snow, mid - 0.24, top - 0.1, 0.095, 0.48, 0.085)
   if (lod === 2) {
     for (const dir of [-1, 1]) {
@@ -868,6 +885,7 @@ function add(out: Tile, b: House, grade: Grade, lod: LOD, open?: OpenYard) {
                 : wide
                   ? mat.ribbon
                   : mat.window
+          if (occupied && i < 7) w.emit(mid, y + floor * 0.55, width * 0.8, t === mat.shop, glass - 4)
           aperture(
             w,
             lod,

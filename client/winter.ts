@@ -235,7 +235,7 @@ export class Winter {
       .mul(grain)
       .mul(N.varying(bokeh).mul(-0.48).add(1))
       .mul(N.mix(1, taper, stretch.mul(0.45)))
-    snowMat.fragmentNode = N.vec4(
+    snowMat.outputNode = N.vec4(
       tint,
       alpha.mul(screenPrint.select(N.smoothstep(0.59, 0.84, chip).oneMinus(), softness)).saturate(),
     )
@@ -255,7 +255,7 @@ export class Winter {
     lights: boolean,
     height: number,
     quality: number,
-    lamps?: T.PointLight[],
+    lamps?: T.Light[],
     width?: number,
     focus?: { x: number; z: number },
   ) {

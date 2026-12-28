@@ -1,29 +1,30 @@
+import type { froxels } from './froxel.ts'
 import * as T from 'three/webgpu'
 import * as N from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
 import { smaa } from 'three/addons/tsl/display/SMAANode.js'
-import { ssgi } from 'three/addons/tsl/display/SSGINode.js'
+import { screenLight } from './screenLight.ts'
 import { turbulence } from './haze.ts'
 import { pref } from './text.ts'
 import { screenPrint } from './edition.ts'
 import type { Winter } from './winter.ts'
 import { printShader } from './screenPrint.ts'
 
-// One depth sample bounds both headlight lobes and the drifting ground fog.
+// Reconstruct view-space position once for the weather and optical finish.
 export function finish(
   renderer: T.WebGPURenderer,
   scene: T.Scene,
   camera: T.PerspectiveCamera,
   winter: Winter,
   root: T.Object3D,
+  sun: T.DirectionalLight,
+  volume: ReturnType<typeof froxels>,
 ) {
   const pipeline = new T.RenderPipeline(renderer)
   pipeline.outputColorTransform = false
-  const scenePass = N.pass(scene, camera)
-  const color = scenePass.getTextureNode('output'),
-    depth = scenePass.getTextureNode('depth')
-  const view = N.getViewPosition(N.screenUV, depth.r, N.uniform(camera.projectionMatrixInverse))
+  const lighting = screenLight(renderer, scene, camera, sun, root)
+  const { color, view } = lighting
   const toWorld = N.uniform(camera.matrixWorld)
   const direction = toWorld.mul(N.vec4(view.normalize(), 0)).xyz
   const { ground, drift, spacing, bus, mainBeam } = winter.uniforms
@@ -89,19 +90,10 @@ export function finish(
   const excess = luma.sub(1.5).max(0)
   const ceiling = excess.div(excess.mul(0.5).add(1)).add(1.5)
   const glow = bloom(N.vec4(color.rgb.mul(ceiling.div(luma.max(1.5))), 1), 0.39, 0.54, 0.79)
-  // SSGI reconstructs normals from depth when the normal texture is null.
-  const gi = ssgi(color, depth, null!, camera)
-  gi.useTemporalFiltering = false
-  gi.radius.value = 1.6
-  gi.aoIntensity.value = 0.65
-  gi.giIntensity.value = 1.8
   const print = printShader(color)
   const grade = (hdr: T.Node) => N.renderOutput(hdr, T.ACESFilmicToneMapping, T.SRGBColorSpace)
   function film(q: number, day: boolean) {
-    let hdr: T.Node<'vec3'> = color.rgb
-    if (q >= 2 && !day) {
-      hdr = hdr.mul(gi.getAONode().mul(0.68).add(0.32)).add(gi.getGINode().rgb.mul(0.42))
-    }
+    let hdr: T.Node<'vec3'> = q >= 2 ? lighting.lit : color.rgb
     if (q > 0) hdr = hdr.add(N.vec4(glow).rgb)
     if (!day) {
       hdr = N.mix(hdr, N.vec3(0.245, 0.241, 0.246), veil)
@@ -114,7 +106,13 @@ export function finish(
           .add(N.vec3(0.21, 0.226, 0.255))
         hdr = N.mix(hdr, scatter, fog.mul(amount).min(0.53))
       }
-      hdr = hdr.add(N.vec3(1, 0.51, 0.19).mul(beams))
+      if (q < 2) hdr = hdr.add(N.vec3(1, 0.51, 0.19).mul(beams))
+    }
+    if (q >= 2) {
+      const fog = volume.sample(view.z.negate())
+      // Limit the near-lamp peak before antialiasing thin branches and wires.
+      const scattered = fog.rgb.mul(-3.2).exp().oneMinus().mul(0.26)
+      hdr = hdr.mul(N.mix(N.float(1), fog.a, 0.45)).add(scattered)
     }
     const aa = q >= 2 ? smaa(N.vec4(hdr, 1)) : fxaa(N.vec4(hdr, 1))
     const display = N.vec4(grade(aa))
@@ -132,16 +130,19 @@ export function finish(
     return N.vec4(c.mul(uv.dot(uv).mul(-0.145).add(1)).add(grain.sub(0.5).mul(0.014)), 1)
   }
 
+  const inspect = new URLSearchParams(location.search).has('buffers')
   const variants = new Map<number, T.Node>()
   return (daylight = false) => {
     const ink = screenPrint.value && !daylight,
       q = pref.quality
     const key = ink ? -1 : q + (daylight ? 4 : 0)
-    if (!variants.has(key)) variants.set(key, ink ? print : film(q, daylight))
+    if (!variants.has(key))
+      variants.set(
+        key,
+        ink ? print : inspect && q >= 2 ? lighting.buffers(volume.sample) : film(q, daylight),
+      )
     const output = variants.get(key)!
     if (pipeline.outputNode !== output) {
-      gi.sliceCount.value = q === 3 ? 4 : 3
-      gi.stepCount.value = q === 3 ? 12 : 8
       pipeline.outputNode = output
       pipeline.needsUpdate = true
     }
@@ -150,6 +151,9 @@ export function finish(
     density.value = winter.fog.density
     beam.value = root.visible && winter.uniforms.light.value ? winter.amount * 0.66 : 0
     camera.updateMatrixWorld()
+    volume.enable(q >= 2 && !ink)
+    lighting.begin(q, q >= 2 && !ink)
     pipeline.render()
+    lighting.end()
   }
 }

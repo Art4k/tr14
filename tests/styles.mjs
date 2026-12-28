@@ -81,7 +81,15 @@ try {
     await start('solo')
     rooms[edition] = room
     await snap(edition + '-street')
-    for (const k of ['e', 'e', 'e', 'p', 'l', 'k', 'j', 'o']) await key(k)
+    // A cold WebGPU cab can take longer than the interval between key
+    // presses. Confirm each interaction before using the driver controls.
+    await key('e')
+    await wait(() => state.picked, 'dispatch kit')
+    await key('e')
+    await wait(() => Object.values(state.players).some((p) => p.inside), 'boarding')
+    await key('e')
+    await wait(() => state.bus.driver, 'driver')
+    for (const k of ['p', 'l', 'k', 'j', 'o']) await key(k)
     await wait(() => state.bus.driver && state.bus.open === 0 && state.bus.lights, 'cab controls')
     await snap(edition + '-cab')
     await page.keyboard.down('w')

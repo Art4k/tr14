@@ -48,6 +48,7 @@ async function open(scenario, width, height, ua) {
         if (scenario === 'device')
           return {
             features: new Set(),
+            limits: { maxSampledTexturesPerShaderStage: 16, maxSamplersPerShaderStage: 16 },
             requestDevice: async () => {
               throw Error('Device unavailable')
             },

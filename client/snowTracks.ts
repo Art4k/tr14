@@ -96,11 +96,25 @@ export function deformSnow(m: T.MeshStandardNodeMaterial) {
     cut.mul(grain.mul(0.18).add(0.76)),
   )
   const packed = N.mix(channel, N.vec3(0.035, 0.033, 0.031), rut.b.mul(0.72))
-  m.colorNode = N.mix(packed, N.vec3(0.49, 0.53, 0.58).mul(grain.mul(0.48).add(0.68)), berm.mul(0.82))
+  const bank = N.mix(packed, N.vec3(0.49, 0.53, 0.58).mul(grain.mul(0.48).add(0.68)), berm.mul(0.82))
+  // Forward scattering in the top layer of loose crystals brightens grazing
+  // views. Anchor individual facets in the world and filter them out before
+  // they become subpixel. Churned, wet ruts lose the powder response.
+  const cell = N.positionWorld.xz.mul(54)
+  const detail = N.smoothstep(0.38, 1.3, N.fwidth(cell).length()).oneMinus()
+  const seed = cell.floor().dot(N.vec2(0.06711056, 0.00583715)).fract().mul(52.9829189).fract()
+  const powder = N.smoothstep(0.17, 0.46, bank.b).mul(rut.b.oneMinus())
+  const facets = N.smoothstep(0.94, 1, seed).mul(detail).mul(powder)
+  const grazing = N.normalViewGeometry.dot(N.positionViewDirection).abs().oneMinus().pow(3)
+  m.colorNode = bank
+    .mul(N.vec3(1).add(N.vec3(0.08, 0.13, 0.19).mul(grazing.mul(powder))))
+    .mul(facets.mul(0.38).add(1))
   const rough = (m.roughnessNode as T.Node<'float'> | null) ?? N.materialRoughness
   m.roughnessNode = N.mix(
     N.mix(rough, N.float(0.41).sub(rut.b.mul(0.24)), N.max(cut, rut.b)),
     0.89,
     berm,
   )
+    .sub(facets.mul(0.37))
+    .max(0.09)
 }

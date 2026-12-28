@@ -69,7 +69,7 @@ footSnow.colorNode = N.mix(
   stones.mul(N.vec3(0.79, 0.73, 0.68)).add(N.materialColor.rgb.mul(0.34)),
   shoveled,
 ).mul(N.mix(N.vec3(1), N.vec3(0.84, 0.78, 0.7), track.mul(dirty)))
-footSnow.roughnessNode = N.mix(N.materialRoughness, pebble.g.mul(0.26).add(0.24), shoveled)
+footSnow.roughnessNode = N.mix(pebble.b.mul(0.13).add(0.81), pebble.g.mul(0.26).add(0.24), shoveled)
 
 // A feathered brine fringe, milky ice crystals and branching hairline fractures
 // surround a smoother centre. Instanced quads follow the local road grade.
@@ -100,7 +100,23 @@ function thawMaterial(frozen: boolean) {
       pix.data[i * 4 + 3] =
         255 * (1 - T.MathUtils.smoothstep(edge, 0.52, 0.82)) * (frozen ? 0.88 : 0.72)
       rough[i * 4 + 1] = Math.round(255 * (0.14 + rim * 0.45 + values[i] * 0.1))
-      rough[i * 4 + 3] = 255
+      // Pack the slopes around trapped air and brine in the free channels.
+      // The canvas and data texture share the same flipped UV convention.
+      const slope = (step: number) =>
+        Math.round(
+          255 *
+            T.MathUtils.clamp(
+              0.5 +
+                2 *
+                  (values[(i - step + values.length) % values.length] -
+                    values[(i + step) % values.length]),
+              0,
+              1,
+            ),
+        )
+      rough[i * 4] = slope(1)
+      rough[i * 4 + 2] = slope(size)
+      rough[i * 4 + 3] = Math.round(frost * 255)
     }
     g.putImageData(pix, 0, 0)
     if (!frozen) return
@@ -128,18 +144,35 @@ function thawMaterial(frozen: boolean) {
   sheen.minFilter = T.LinearMipmapLinearFilter
   sheen.generateMipmaps = true
   sheen.needsUpdate = true
-  return new T.MeshStandardMaterial({
+  // Solid ice writes its dielectric surface into the main MRT. Keep liquid
+  // brine translucent so the road shows through the shallower meltwater.
+  const mat = new T.MeshStandardNodeMaterial({
     map: surface,
-    roughnessMap: sheen,
-    roughness: 1,
-    metalness: frozen ? 0.23 : 0.04,
-    envMapIntensity: frozen ? 2.45 : 1.55,
-    transparent: true,
-    depthWrite: false,
+    metalness: 0,
+    envMapIntensity: frozen ? 1.7 : 1.35,
+    transparent: !frozen,
+    depthWrite: frozen,
+    alphaTest: frozen ? 0.23 : 0,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -2,
   })
+  const micro = N.texture(sheen)
+  const tilt = micro.rb.sub(0.5).mul(frozen ? 0.19 : 0.06)
+  const perturbation = N.cameraViewMatrix.mul(N.vec4(tilt.x, 0, tilt.y, 0)).xyz
+  mat.normalNode = N.normalViewGeometry.add(perturbation).normalize()
+  const frost = micro.a
+  const rim = N.smoothstep(0.26, 0.84, N.texture(surface).a).oneMinus()
+  mat.roughnessNode = micro.g.mul(0.64).add(frost.mul(0.22)).add(rim.mul(0.18)).min(0.94)
+  if (frozen) {
+    const grazing = N.normalViewGeometry.dot(N.positionViewDirection).abs().oneMinus().pow2()
+    const bubbles = frost.mul(0.17).add(grazing.mul(0.12)).add(rim.mul(0.34))
+    mat.colorNode = N.vec4(
+      N.mix(N.texture(surface).rgb, N.vec3(0.52, 0.61, 0.72), bubbles),
+      N.texture(surface).a,
+    )
+  }
+  return mat
 }
 export const glaze = thawMaterial(true)
 export const brine = thawMaterial(false)

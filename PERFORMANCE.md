@@ -1,5 +1,24 @@
 # Performance
 
+## 2026-12-29 · WebGPU winter lighting
+
+The production [lighting test](tests/lighting.mjs) observed three RGBA16F attachments and hardware depth together on the main pass. They occupy 24 bytes per pixel before depth. The SSR reflection history adds eight bytes per pixel. The GPU also created the 4,096 × 2,048 cascade atlas, six 128 px faces for the local HDR probe, the padded 17 × 7 × 133 irradiance texture and three 128 × 72 × 64 RGBA16F fog textures. The fog textures total 13.5 MiB at mip zero. The game ran within the test adapter's limit of 16 sampled textures and 16 samplers per stage.
+
+| Ultra survey | Clustered point lights | Street IES | Entrance IES | Car IES | Rectangular lights | Fog lights |
+|---|---:|---:|---:|---:|---:|---:|
+| Didlaukio bend | 176 | 2 | 1 | 2 | 0 | 48 |
+| IKI | 140 | 2 | 1 | 2 | 2 | 48 |
+| Classic depot road | 45 | 2 | 2 | 2 | 2 | 48 |
+| Northern apartments | 384 | 0 | 2 | 2 | 0 | 48 |
+
+The table counts city fixtures. At the northern survey position (−13.36, −987.79) the [WebGPU test](tests/lighting.mjs) counted **386** nonzero records in the cluster texture upload, including the two vehicle point lights. The Didlaukio view reached **178** including the vehicle. These counts verify GPU input, with no minimum frame rate implied.
+
+The city light pool caps at 40, 110, 240 and 384 point lights from Low to Ultra. The renderer reserves space for 512 clustered lights including vehicle and gameplay sources. Rectangular and IES lights use separate shader nodes. The fog list draws from both pools. High traces SSR at 65% linear resolution and Ultra at full resolution.
+
+The screen-space passes reuse the main view. The extra planar road redraw was removed. Shadow maps, staggered driver mirrors and the occasional six-face local probe are separate draws. No fixed draw-call or frame-rate improvement was measured. Shader compilation and switching cameras remained expensive on Intel HD 630.
+
+At 1,152 × 648 the [skyline check](tests/skyline.mjs) sampled sky, upper wall, lit windows and roadway at 55, 61, 95 and 65 in [light snow](screenshots/webgpu/lighting.jpg) and 91, 99, 120 and 129 in a [whiteout](screenshots/webgpu/lighting-whiteout.jpg). The production entry bundle was 12.10 kB minified, 5.10 kB gzip. The three-render bundle was 566.47 kB, 157.92 kB gzip. Vite retained its chunk-size advisory.
+
 ## 2026-12-28 · WebGPU startup and guide
 
 The production entry script is 11.92 kB minified and 5.05 kB gzip. The first page also loads the existing departure photograph, local fonts and styles. In the five blocked startup cases the browser requested no renderer chunks, city survey or vehicle models and opened no room socket. A successful startup loads the WebGPU renderer chunk on demand. It is 557.66 kB minified and 155.60 kB gzip, down from about 653 kB and 182 kB. Vite still reports its large chunk advisory.

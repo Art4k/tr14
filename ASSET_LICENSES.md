@@ -1,5 +1,17 @@
 # Asset provenance
 
+## Lighting data
+
+The three LM-63 files under `client/ies/` come from [Three.js r188 example data](https://github.com/mrdoob/three.js/tree/r188/examples/ies), credited upstream to the [IES Library](https://ieslibrary.com/en/home). The headers identify BEGA and carry “Copyright LUMCat V”. Original attribution is retained. The manufacturer's data remains subject to its own terms.
+
+| Local file | Catalogue entry | Source and use |
+|---|---|---|
+| bega-84659.ies | 84659K4 (Preliminary) | [Asymmetric street optic](https://github.com/mrdoob/three.js/blob/r188/examples/ies/02a7562c650498ebb301153dbbf59207.ies) |
+| bega-50899.ies | 50899.2K3 | [Entrance downlight](https://github.com/mrdoob/three.js/blob/r188/examples/ies/06b4cfdc8805709e767b5e2e904be8ad.ies) |
+| bega-50975.ies | 50975.6K3 (Preliminary) | [Projector](https://github.com/mrdoob/three.js/blob/r188/examples/ies/007cfb11e343e2f42e3b476be4ab684e.ies) used as a vehicle beam proxy |
+
+The renderer normalizes the distributions and applies a custom dipped-beam shutter. The sky radiance map, irradiance volume and local cube maps are produced by the game.
+
 ## Baltupiai
 
 The [district database and notice](public/baltupiai/NOTICE.txt) ship alongside the game. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), supplied via Geofabrik. The derivative map database is available as [map.json](public/baltupiai/map.json) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Contains modified Copernicus Land Monitoring Service information 2012, European Environment Agency. [Elevation](public/baltupiai/height.json) is adapted from Lithuanian SSVA / NŽT INSPIRE data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Keep the notice and attribution with redistributed data.

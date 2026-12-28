@@ -23,6 +23,7 @@ export class Link {
   private retries = 0
   private resume?: object
   private lastState = 0
+  private checking?: WebSocket
   current?: Game
   onChange = () => {}
   onError = (_s: string) => {}
@@ -205,7 +206,18 @@ export class Link {
     const g = this.current
     if (!g || !this.to || this.retry) return
     if (now - this.lastState > 9000) {
-      this.ws?.close()
+      // Compiling a new cab view can block the main thread long enough
+      // for this pump to run before queued WebSocket messages. Give those
+      // messages time to arrive before releasing the driver's seat.
+      const { ws, lastState } = this
+      if (ws?.readyState === 1 && this.checking !== ws) {
+        this.checking = ws
+        setTimeout(() => {
+          if (this.checking !== ws) return
+          this.checking = undefined
+          if (this.ws === ws && ws.readyState === 1 && this.lastState === lastState) ws.close()
+        }, 500)
+      }
       return
     }
     if (this.ws && this.ws.bufferedAmount > 8192) {

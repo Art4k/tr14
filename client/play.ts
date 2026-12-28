@@ -267,7 +267,7 @@ export class Playing {
     balt.switch(b.district)
     if (b.district) balt.update(loc, t, g.storm)
     else city.update(s, route, pref.quality === 0 ? 1 : pref.quality > 1 ? 3 : 2, t, g.storm, loc.x)
-    if (g.event === 'dark') city.lamps[1].intensity = 0
+    if (g.event === 'dark' && city.lamps[1]) city.lamps[1].intensity = 0
     const yaw = p.inside ? b.yaw + this.yaw : this.yaw
     const { base, pitch, roll } = attitude(b)
     bus.root.position.set(b.x, base, b.z)
@@ -510,8 +510,6 @@ export class Playing {
       b.district ? loc : undefined,
     )
     this.view.updateShadows(s, route, b.district ? loc : undefined)
-    if (b.district) balt.reflect(renderer, camera, pref.quality > 0 ? t : -1)
-    else city.reflect(renderer, camera, pref.quality > 0 ? t : -1)
     if (driving(g, p) && !this.external) {
       // Stagger the two mirrors so a driving frame adds at most one view.
       const interval = [12, 12, 6, Math.abs(b.v) > 0.1 ? 2 : 6][pref.quality]

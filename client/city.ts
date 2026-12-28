@@ -1,3 +1,5 @@
+import { DistrictLights, parkedLights, type LightSpot } from './districtLights.ts'
+export type { LightSpot } from './districtLights.ts'
 import { exp, materialOpacity, positionView, smoothstep, texture, uniform } from 'three/tsl'
 import { mail } from '../shared/expedition.ts'
 import { screenPrint } from './edition.ts'
@@ -64,16 +66,6 @@ export function glow(
   s.scale.setScalar(r)
   parent.add(s)
   return s
-}
-
-export type LightSpot = {
-  x: number
-  y: number
-  z: number
-  color: number
-  intensity: number
-  distance: number
-  priority: number
 }
 
 const signalDisc = new T.CylinderGeometry(0.5, 0.5, 1, 20).rotateX(Math.PI / 2)
@@ -338,6 +330,8 @@ function panelBuilding(
     const poolPt = world(frame, -hw - 1.4, dz)
     fine.add(flat, spill, 0x8c4f1d, poolPt.x, 0.106, poolPt.z, 7.2, 1, 7.2)
     lightSpots.push({
+      kind: 'sconce',
+      yaw: faceYaw + Math.PI / 2,
       x: lampPt.x,
       y: 3.15,
       z: lampPt.z,
@@ -416,6 +410,8 @@ function panelBuilding(
     glow(fine.group, bulbPt.x, 5.45, bulbPt.z, 4.2, 0xff9838, 0.42)
     fine.add(flat, spill, 0x7c461a, bulbPt.x, 0.045, bulbPt.z, 13, 1, 13)
     lightSpots.push({
+      kind: 'street',
+      yaw: faceYaw,
       x: bulbPt.x,
       y: 5.3,
       z: bulbPt.z,
@@ -459,6 +455,8 @@ function placeKiosk(B: Batch, fine: Batch, assets: WorldAssets, o: Box, lightSpo
     glow(fine.group, openPt.x, 1.38, openPt.z, 1.0, 0xff2a1e, 0.34)
     glow(fine.group, frontPt.x, 2.05, frontPt.z, 2.6, 0xffb347, 0.14)
     lightSpots.push({
+      kind: 'shop',
+      yaw: faceYaw + Math.PI / 2,
       x: lightPt.x,
       y: 2.95,
       z: lightPt.z,
@@ -473,6 +471,8 @@ function placeKiosk(B: Batch, fine: Batch, assets: WorldAssets, o: Box, lightSpo
     glow(fine.group, winPt.x, 1.85, winPt.z, 2.6, 0xffb85c, 0.14)
     glow(fine.group, winPt.x, 2.78, winPt.z, 2.2, 0xff6e48, 0.14)
     lightSpots.push({
+      kind: 'shop',
+      yaw: faceYaw + Math.PI / 2,
       x: lightPt.x,
       y: 2.9,
       z: lightPt.z,
@@ -1601,6 +1601,7 @@ function chunk(j: number, b: number, assets: WorldAssets) {
           carRoll = o.side * dir * 0.092
         }
       }
+      if (o.roll < 0.064) parkedLights(lightSpots, o, carY)
       fine.asset(assets, cname, o.x, carY, o.z, o.yaw, 1, 1, 1, paint, carRoll)
     } else if (o.kind === 'wall') {
       if (o.style === 'utility') {
@@ -1783,6 +1784,8 @@ function chunk(j: number, b: number, assets: WorldAssets) {
           // Additive warm ground pool for distant lamps beyond the active PointLight pool
           B.add(flat, pool, 0xee842c, lx, 0.155, pz, 24, 1, 28)
           lightSpots.push({
+            kind: 'street',
+            yaw: lampYaw,
             x: lx,
             y: 7.85,
             z: pz,
@@ -1971,26 +1974,12 @@ export class City {
   far = skyline()
   sky = sky()
   chunks = new Map<string, T.Group>()
-  // The closest two slots can cast shadows. Other windows use the shared glow and spill maps.
-  lamps = Array.from({ length: 7 }, (_, idx) => {
-    const l = new T.PointLight(0xff9838, 0, 32, 2)
-    if (idx < 2) {
-      l.shadow.autoUpdate = false
-      l.shadow.needsUpdate = true
-      l.castShadow = true
-      l.shadow.mapSize.set(512, 512)
-      l.shadow.camera.near = 0.6
-      l.shadow.camera.far = 32
-      l.shadow.bias = -0.002
-    }
-    return l
-  })
+  readonly illumination: DistrictLights
+  get lamps() {
+    return this.illumination.weather
+  }
   ground = new T.Mesh(terrain(), snowfield)
   water = riverSurface()
-
-  reflect(renderer: T.WebGPURenderer, camera: T.PerspectiveCamera, time = -1) {
-    asphalt.reflect(renderer, this.scene, camera, this.ground, time)
-  }
 
   constructor(
     public scene: T.Scene,
@@ -1998,7 +1987,8 @@ export class City {
   ) {
     this.ground.receiveShadow = true
     this.ground.renderOrder = 2
-    scene.add(this.ground, this.water, this.far, this.sky, ...this.lamps)
+    this.illumination = new DistrictLights(scene)
+    scene.add(this.ground, this.water, this.far, this.sky)
   }
 
   update(s: number, b: number, range: number, t = 0, storm = 0.38, focusX = line(s, b)) {
@@ -2089,11 +2079,11 @@ export class City {
           o.visible = o.material.opacity > 0.003
         }
       }
-      if (distChunk < 110) {
+      if (distChunk < 228) {
         const spots = (g.userData.lightSpots as LightSpot[] | undefined) || []
         for (const sp of spots) {
           const d = Math.hypot(sp.x - focusX, sp.z - pz)
-          if (d < 74) {
+          if (d < 198) {
             // Bias slightly in front of travel direction and prioritize kiosks & streetlamps
             const aheadBonus = sp.z < pz ? 6 : 0
             candidates.push({ ...sp, dist: d, score: d - sp.priority * 6 - aheadBonus })
@@ -2103,21 +2093,7 @@ export class City {
     }
 
     candidates.sort((a, c) => a.score - c.score)
-    this.lamps.forEach((l, i) => {
-      const sp = candidates[i]
-      if (!sp) {
-        l.intensity = 0
-        return
-      }
-      if (i < 2 && (l.position.x !== sp.x || l.position.z !== sp.z || l.position.y !== sp.y)) {
-        l.shadow.needsUpdate = true
-      }
-      l.position.set(sp.x, sp.y, sp.z)
-      l.color.setHex(sp.color)
-      l.distance = sp.distance
-      const fadeIn = Math.min(1, Math.max(0, (70 - sp.dist) / 26))
-      l.intensity = sp.intensity * fadeIn
-    })
+    this.illumination.update(candidates)
   }
 }
 

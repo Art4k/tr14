@@ -1,3 +1,6 @@
+import { froxels } from './froxel.ts'
+import { atmosphere } from './atmosphere.ts'
+import { WinterProbes } from './probeVolume.ts'
 import { deformSnow } from './snowTracks.ts'
 import { footSnow, grittedSnow, powder, wornYard } from './baltWinter.ts'
 import { snowfield } from './nature.ts'
@@ -12,7 +15,7 @@ import { modelOf } from '../shared/fleet.ts'
 import { loadWorldAssets } from './worldAssets.ts'
 import { Winter } from './winter.ts'
 import { asphalt, City, glow, haloDensity } from './city.ts'
-import { V, canvas } from './art.ts'
+import { V } from './art.ts'
 import { elevation, line } from '../shared/route.ts'
 import { BaltCity } from './baltCity.ts'
 import { ground } from '../shared/baltGeo.ts'
@@ -20,48 +23,6 @@ import { attitude, newBus } from '../shared/vehicle.ts'
 import { track } from '../shared/baltRoute.ts'
 import { world } from '../shared/route.ts'
 import { districtMode, pref } from './text.ts'
-
-// Procedural Baltic winter night sky + veiled cold moon + muted Vilnius sodium horizon IBL map.
-// Wet puddles (roughness ~0.15) sample this PMREM map for natural night sky & sodium reflections.
-function makeWinterEnvironment(renderer: T.WebGPURenderer) {
-  const tex = canvas(512, 256, (g) => {
-    const grad = g.createLinearGradient(0, 0, 0, 256)
-    grad.addColorStop(0.0, '#070b14') // deep desaturated navy-charcoal zenith
-    grad.addColorStop(0.34, '#0d1422')
-    grad.addColorStop(0.47, '#182132')
-    grad.addColorStop(0.5, '#342922') // faint Vilnius sodium horizon bounce
-    grad.addColorStop(0.56, '#151b26')
-    grad.addColorStop(1.0, '#090d16')
-    g.fillStyle = grad
-    g.fillRect(0, 0, 512, 256)
-    // Soft sodium streetlamp horizon pockets + faint cold moon glow matching sky shader uMoonDir
-    for (const [cx, cy, rx, ry, col] of [
-      [96, 128, 76, 26, 'rgba(255,152,56,0.34)'],
-      [256, 124, 98, 28, 'rgba(255,179,92,0.28)'],
-      [412, 130, 72, 26, 'rgba(255,152,56,0.32)'],
-      [232, 92, 92, 36, 'rgba(58,80,117,0.32)'],
-    ] as const) {
-      const rg = g.createRadialGradient(cx, cy, 4, cx, cy, rx)
-      rg.addColorStop(0, col)
-      rg.addColorStop(1, 'rgba(0,0,0,0)')
-      g.save()
-      g.translate(cx, cy)
-      g.scale(1, ry / rx)
-      g.fillStyle = rg
-      g.beginPath()
-      g.arc(0, 0, rx, 0, Math.PI * 2)
-      g.fill()
-      g.restore()
-    }
-  })
-  tex.mapping = T.EquirectangularReflectionMapping
-  tex.colorSpace = T.SRGBColorSpace
-  const pmrem = new T.PMREMGenerator(renderer)
-  const envRT = pmrem.fromEquirectangular(tex)
-  tex.dispose()
-  pmrem.dispose()
-  return envRT.texture
-}
 
 export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) {
   for (const m of [asphalt.material, powder, grittedSnow, footSnow, wornYard, snowfield]) deformSnow(m)
@@ -74,8 +35,10 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
   renderer.outputColorSpace = T.SRGBColorSpace
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
-  scene.environment = makeWinterEnvironment(renderer)
-  scene.environmentIntensity = 0.42
+  const sky = atmosphere()
+  const pmrem = new T.PMREMGenerator(renderer)
+  scene.environment = pmrem.fromEquirectangular(sky.map).texture
+  pmrem.dispose()
   document.body.prepend(renderer.domElement)
   const report = <T>(asset: T) => {
     loaded()
@@ -90,9 +53,8 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
     balt = new BaltCity(city),
     winter = new Winter(scene, renderer)
   city.sky.userData.skyUniforms.uFogColor.value = winter.fog.color
-  const draw = finish(renderer, scene, camera, winter, bus.root)
 
-  // Low cool Baltic night fill + low-intensity cold moonlight (#3a5075) casting soft shadows
+  // The survey controls the sun angle. At night the moon takes its place.
   const ambient = new T.HemisphereLight(0x283a56, 0x151922, 0.34)
   scene.add(bus.root, bus.shadow, ambient)
   const moon = new T.DirectionalLight(0x3a5075, 0.35)
@@ -112,7 +74,10 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
   // Parallel moonlight. At High/Ultra fit two cascades to each camera
   // instead of moving a single square of shadows along the route.
   const cascades = new SunLight()
-  cascades.position.set(-28, 56, -64)
+  const direction = sky.source.clone()
+  direction.y = Math.max(0.055, direction.y)
+  direction.normalize().multiplyScalar(90)
+  cascades.position.copy(direction)
   cascades.castShadow = true
   cascades.shadow.mapSize.set(2048, 2048)
   cascades.shadow.camera.far = 156
@@ -120,9 +85,22 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
   cascades.shadow.normalBias = 0.036
   cascades.shadow.radius = 1.65
   scene.add(moon, moon.target, cascades)
+  const probes = new WinterProbes(scene)
+  const lights = vehicleLights(bus.root)
+  const fog = froxels(
+    renderer,
+    scene,
+    camera,
+    winter,
+    cascades,
+    city.illumination,
+    lights.heads,
+    bus.root,
+  )
+  const draw = finish(renderer, scene, camera, winter, bus.root, moon, fog)
 
   // Static lamps and the moon can reuse their depth maps across the main view,
-  // both mirrors and the wet pavement. Invalidate once per movement, before
+  // both mirrors and the block probe. Invalidate once per movement, before
   // any camera renders. A small dead band ignores the suspension vibration.
   const lastBus = new V(Infinity, 0, 0)
   let lastModel = bus.active
@@ -132,6 +110,12 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
     lastQuality = -1
   let door = bus.active.root.getObjectByName('Door0_1')!
   const updateShadows = (s: number, b: number, focus?: { x: number; z: number }) => {
+    probes.update(
+      camera.position,
+      city.illumination.sources,
+      balt.active ? ground : (_x, z) => elevation(-z),
+      daylight,
+    )
     haloDensity.value = winter.fog.density
     const replacement = lastModel !== bus.active
     if (replacement) {
@@ -161,10 +145,6 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
     if (swapped) {
       simple = low
       for (const m of bus.casters) m.castShadow = !low
-      city.lamps.forEach((lamp, i) => {
-        lamp.visible = !low || i < 3
-        lamp.castShadow = !low && i < 2
-      })
     }
     if (
       (moving && !low) ||
@@ -174,23 +154,18 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
       moon.target.position.z !== pz
     ) {
       moon.target.position.set(px, y, pz)
-      moon.position.set(px - 28, 56 + y, pz - 64)
+      moon.position.copy(moon.target.position).add(direction)
       moon.target.updateMatrixWorld()
       moon.shadow.needsUpdate = true
     }
-    for (let i = 0; i < 2; i++) {
-      const l = city.lamps[i]
-      // Keep the shader's shadow sampler count stable across presets. Each
-      // disabled slot needs a valid texture once, then skips its six views.
-      const enabled = i < pref.quality
-      l.shadow.intensity = enabled ? 1 : 0
-      if (!enabled) l.shadow.needsUpdate = l.shadow.map === null
-      else if (changed || (moving && l.position.distanceToSquared(pos) < (l.distance + 8) ** 2))
-        l.shadow.needsUpdate = true
-    }
+    // One shadowed street IES plus the two vehicle lamps fit alongside
+    // the cascaded moon atlas and material samplers on a 16-texture device.
+    const nearest = city.illumination.street[0]
+    nearest.castShadow = !low
+    if (changed || (moving && nearest.position.distanceToSquared(pos) < (nearest.distance + 8) ** 2))
+      nearest.shadow.needsUpdate = true
   }
 
-  const lights = vehicleLights(bus.root)
   function size(scale: number) {
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
@@ -211,6 +186,15 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
     ambient.intensity = daylight ? 1.82 : ink ? 1.31 : on ? 0.91 : 0.79
     moon.color.setHex(daylight ? 0xffefdd : ink ? 0xffedcd : 0xb6c4df)
     moon.intensity = daylight ? 1.5 : ink ? 1.1 : 0.47
+    scene.environmentIntensity = 0.42
+    if (!sky.night && !ink) {
+      const rise = T.MathUtils.smoothstep(sky.elevation, -5, 9)
+      ambient.color.setHex(0xb6cff3)
+      ambient.intensity = 0.96 + 2.55 * rise
+      scene.environmentIntensity = 0.42 + 0.56 * rise
+      moon.color.setHex(0xff9a5a).lerp(new T.Color(0xffefd7), rise)
+      moon.intensity = 0.12 + 3.45 * rise
+    }
     cascades.visible = pref.quality >= 2 && !ink
     moon.visible = !cascades.visible
     cascades.color.copy(moon.color)
@@ -278,14 +262,13 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
           f,
         )
         if (daylight) {
-          city.sky.visible = false
+          city.sky.visible = !top
           winter.fog.color.setHex(0xb8c5d0)
           winter.fog.density = pitch === -90 ? 0.00045 : 0.005
-          city.lamps.forEach((l) => (l.intensity = 0))
+          city.illumination.lamps.forEach((l) => (l.intensity = 0))
           winter.snow.visible = false
         }
         updateShadows(-z, 0, f)
-        balt.reflect(renderer, camera, pref.quality > 0 && !daylight ? t : -1)
         draw(daylight)
         const dataset = document.body.dataset
         dataset.camera = fixedCam.join(',')
@@ -294,6 +277,7 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
         dataset.tris = String(renderer.info.render.triangles)
         return
       }
+      districtLight(false)
       const [cx, cy, cz, tx, ty, tz] = fixedCam
       camera.position.set(cx, cy + elevation(-cz), cz)
       camera.lookAt(new V(tx, ty + elevation(-tz), tz))
@@ -314,7 +298,6 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
         renderer.domElement.width,
       )
       updateShadows(sAt, 0)
-      city.reflect(renderer, camera, cy < 6 ? t : -1)
       draw()
       const cameraKey = fixedCam.join(',')
       if (document.body.dataset.camera !== cameraKey) {
@@ -330,7 +313,7 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
       const eye = world(p, (passengerSide ? 6.75 : -6.64) + 0.41 * Math.sin(t * 0.095), -12.4),
         at = passengerSide ? world(p, 2.09, -1.24) : world(p, 2.56, -2.73)
       districtLight(true)
-      if (passengerSide && !screenPrint.value) {
+      if (passengerSide && !screenPrint.value && sky.night) {
         // The kerbside view is backlit by the stop. Lift the shaded paint
         // with cool snow bounce for the preview, including on Low.
         ambient.color.setHex(0xa6b8d3)
@@ -356,7 +339,6 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
         p,
       )
       updateShadows(-p.z, 0, p)
-      balt.reflect(renderer, camera, pref.quality > 0 ? t : -1)
       draw()
       return
     }
@@ -386,7 +368,6 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
       renderer.domElement.width,
     )
     updateShadows(0, 0)
-    city.reflect(renderer, camera, t)
     draw()
   }
   return {
@@ -443,5 +424,5 @@ export function vehicleLights(root: T.Object3D) {
       if (stop) o.material.opacity = braking ? 0.96 : 0.24
     })
   }
-  return lights
+  return Object.assign(lights, { heads: head.lamps })
 }
