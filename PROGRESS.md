@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-28 · Three.js r188, visibility and loaded vehicles
+
+Upgraded Three.js and its types to [r188](https://github.com/mrdoob/three.js/releases/tag/r188). The winter renderer stays on WebGL2 to keep the custom road, snow, glass and post-processing shaders. [Three's WebGPU migration notes](https://threejs.org/manual/pages/webgpurenderer) describe the material changes that a backend switch would require.
+
+High and Ultra use [SunLight shadows](https://threejs.org/docs/pages/SunLightShadow.html) for two ranges of parallel moonlight, two [projected headlamps](https://threejs.org/docs/pages/SpotLight.html), and [SMAA](https://threejs.org/docs/pages/SMAAPass.html) in linear colour before film output. A custom shader reconstructs nearby surfaces from depth and estimates contact shading and reflected colour. Salt, splash and rime vary the paint's clear coat. Wet tracks use the displaced road position and local roughness to reflect a filtered HDR view. The side and cabin mirrors have higher resolution. Cab motion follows acceleration and respects reduced-motion preferences.
+
+Compare the Škoda under [dipped lights](screenshots/realism/dipped.jpg) and [high beams](screenshots/realism/main-beam.jpg). The blade animation and the area cleared on the glass follow the same crank. The server advances frost, heater response, meltwater and wiper phase. The [Ikarus in snow](screenshots/realism/snow.jpg) and [whiteout](screenshots/realism/whiteout.jpg) show the same Didlaukio bend. The upper wall stayed within three brightness levels of the sky in both cases. The road haze brightened from 76 to 146 on a 0–255 scale.
+
+The [passenger load study](https://pmc.ncbi.nlm.nih.gov/articles/PMC9411194/) informed the combined vehicle and rider mass. The game places each occupant at their seat or standing position, shifts the centre of mass and inertia, and solves the suspension with the original spring preload. The [air supply overview](https://www.ontario.ca/document/official-air-brake-handbook/air-supply-subsystem) informed compressor cycling. Both buses now have a finite air supply, working pressure gauges, service pressure build-up, low-air warning and brake lights. See [the load comparisons](PERFORMANCE.md) and [model limits](KNOWN_ISSUES.md).
+
+All 91 automated tests passed, including simulated trips on both routes in each vehicle. The production build and the Ultra handling and skyline checks passed. The independent-client Classic run covered delivery, driver handover, reconnect, restart, localisation and solo Continue. Two Baltupiai clients with different visual styles drove the Ikarus, reconnected and restarted. Both browser multiplayer tests ran on Low.
+
+The four-client Baltupiai network test checked high beams, glass heating, wipers, passenger load, brake lights and reservoir pressure. A returning player recovered the same load, pressure and 3,075 modified snow cells as the driver. Older saves acquire defaults for the new fields when the server loads the bus.
+
 ## 2026-12-28 · Distant buildings in snowfall
 
 Reproduced the white blocks on the bend at Didlaukio g. with the Ikarus about 220 m from its objective. The old fog blended every distant surface into the same pale colour while the sky above it stayed dark. The renderer now fades distant objects towards the night horizon and adds light scattered by snow along the viewing direction. The haze stays strongest near street level when the camera pitches.

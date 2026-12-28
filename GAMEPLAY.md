@@ -2,6 +2,8 @@
 
 ## Vaizdo stilius
 
+[Įjunkite aukščiausią kokybę](http://127.0.0.1:1615/?ultra) arba rinkitės **Nustatymai → Kokybė → Aukščiausia**. Vaizdo raiška bus 122 %, dinaminė raiška išsijungs. Pirmą kartą žaidimas paleidžiamas šiuo režimu. Įprasta nuoroda išsaugo ankstesnius nustatymus. Pasirinkus aukštą arba aukščiausią kokybę matyti žibintų metami šešėliai, nuo aplinkinių paviršių atsispindinti šviesa ir atspindžiai šlapiose vėžėse.
+
 Pagrindinio meniu viršuje dešinėje pasirinkite **Pūga** arba **Šilkografija**. „Pūga“ išsaugo ankstesnę pamainą ir karjerą. Vėjas neša sniegą per kelią, o sustiprėjus pūgai tolimesni pastatai dingsta iš akių. Snaigių kiekį galite keisti nustatymuose pasirinkę **Snygis**. Tai neturi įtakos kelio slidumui ar šalčiui.
 
 [Šilkografijos režimu](http://127.0.0.1:1615/?style=print) galite išbandyti abu maršrutus ir abi transporto priemones. Kiekvienas stilius turi atskirą tęsiamą žaidimą ir karjerą. Jei norite tęsti ankstesnę pamainą, grįžkite į pagrindinį meniu, pasirinkite jos stilių ir spauskite **Tęsti**. Toje pačioje įguloje kiekvienas gali rinktis savo vaizdo stilių.
@@ -70,6 +72,10 @@ Reisas baigiasi nesėkme, jei visi parkrito, bent vienas neatgaivintas per 90 s,
 
 ## Vairavimas žiemą
 
+Įlipus keleiviams keičiasi transporto priemonės masė ir ratų apkrova. Jei žmonės susėda gale, galiniai ratai giliau grimzta į sniegą. Pereinant per saloną keičiasi kairės ir dešinės pusės apkrova. Paspaudę **F3** matysite bendrą masę, žmonių svorį ir oro slėgį.
+
+Durys ir stabdžiai naudoja suslėgtą orą. „Škoda“ manometras ir viršutinis „Ikarus“ manometras rodo slėgį bake, apatinis „Ikarus“ manometras rodo slėgį stabdžių magistralėje. Slėgiui bake nukritus žemiau 5,5 baro, pasirodo įspėjimas. Jei įsijungė spyruokliniai stabdžiai, palikite įjungtą variklį arba srovę ir palaukite, kol kompresorius pripildys baką.
+
 Kol rodomas įkėlimo ekranas, žaidimas paruošia miestą, transporto priemonę ir pirmą gatvės vaizdą. Pasirinkus **Tęsti** išlieka ir ankstesnės pamainos ratų vėžės. Iš naujo pradėjus pamainą, sniego danga atsikuria.
 
 Kelio pakraštyje sniegas gilesnis. Labiau apkrauti ratai grimzta giliau ir stumia sniegą į šonus. Važiuojant savo vėžėmis pasipriešinimas paprastai mažesnis. Jei ratai ilgai prasisuka, po jais susidaro slidi sniego košė. Pabandyk atleisti akceleratorių ir lėtai grįžti į vėžes. Jas matys ir kiti įgulos nariai.
@@ -98,7 +104,7 @@ Paspausk **F3**. Žalia juosta rodo, kokia sukibimo dalis išnaudota, oranžinė
 | Tarpas | Avarinis stabdis |
 | U arba kairysis pulto mygtukas LB | Laikyti nuspaudus – elektrinis „Škoda“ stabdys |
 | R + W | Atbulinė eiga (iš vietos) |
-| P O H L K | Tinklas, durys, šildymas, žibintai, valytuvai |
+| P O H L Y K | Tinklas arba variklis, durys, šildymas, žibintai, tolimosios šviesos, valytuvai |
 | N J C | Salono šviesa, stiklo šildymas, signalas |
 | V | Vaizdas iš išorės, kai esi viduje |
 | T arba Enter / G / B | Žinutės / žyma / balsas |
@@ -110,18 +116,20 @@ Veikia ir žaidimų pultas: lazdelės, veiksmas, išlipimas, durys ir kamera. Ki
 
 ### Mygtukai
 
-Aštuoni mygtukai yra prietaisų skydelyje: penki apvalūs dešinėje vairo pusėje, o signalas, salono šviesa ir stiklo šildymas – klavišai kairėje. Vairuotojas ir bet kas, stovintis priekyje, gali nusitaikyti į mygtuką ir spustelėti pele arba naudoti klavišą.
+Aštuoni mygtukai yra prietaisų skydelyje: penki apvalūs dešinėje vairo pusėje, o signalas, salono šviesa ir stiklo šildymas – klavišai kairėje. Vairuotojas gali nusitaikyti į mygtuką ir spustelėti pele arba naudoti klavišą.
 
 | Mygtukas | Klavišas | Ką daro | Kas gali valdyti |
 |---|---|---|---|
-| TINKLAS | P | Įjungia srovę, be jos nėra traukos | Vairuotojas arba stovintis priekyje |
-| ŽIBINTAI | L | Priekiniai žibintai | Vairuotojas arba stovintis priekyje |
-| SALON. | N | Salono šviesa | Vairuotojas arba stovintis priekyje |
-| ŠILUMA | H | Šildo saloną | Vairuotojas arba stovintis priekyje |
-| VALYT. | K | Nuvalo sniegą nuo stiklo | Vairuotojas arba stovintis priekyje |
-| STIKL. | J | Šildo priekinį stiklą, ištirpdo šerkšną | Vairuotojas arba stovintis priekyje |
-| SIGN. | C | Trumpas garso signalas, kol baterija neišsekusi | Vairuotojas arba stovintis priekyje |
-| DURYS | O | Visos trys durys kartu, tik stovint | Bet kas viduje arba lauke prie durų |
+| TINKLAS | P | Įjungia srovę, be jos nėra traukos | Vairuotojas |
+| ŽIBINTAI | L | Priekiniai žibintai | Vairuotojas |
+| SALON. | N | Salono šviesa | Vairuotojas |
+| ŠILUMA | H | Šildo saloną | Vairuotojas |
+| VALYT. | K | Nuvalo sniegą nuo stiklo | Vairuotojas |
+| STIKL. | J | Šildo priekinį stiklą, ištirpdo šerkšną | Vairuotojas |
+| SIGN. | C | Trumpas garso signalas, kol baterija neišsekusi | Vairuotojas |
+| DURYS | O | Visos trys durys kartu, tik stovint | Vairuotojas |
+
+Paspauskite **Y** ir vietoje artimųjų šviesų įsijungs tolimosios. Ekrane užsidegs mėlynas indikatorius. Tolimosios šviesos apšviečia ir daugiau snaigių. Dar kartą paspaudę **Y** grįšite prie artimųjų šviesų.
 
 Tinklą galima įjungti tik paėmus dėžę.
 
@@ -133,13 +141,13 @@ Tinklą galima įjungti tik paėmus dėžę.
 - Ledas ir pūga prailgina stabdymą.
 - Keleiviai gali vaikščioti salone važiuojant, bet išlipti gali tik sustojus.
 - Į kabiną patenkama pro tarpą prie priekinių durų. Šalia vairuotojo telpa visa įgula.
-- Salone yra 16 sėdimų vietų. Atsisėdimas jokios naudos neduoda.
+- Salone yra 16 sėdimų vietų. Atsisėdus svorio centras pažemėja.
 
 ### Priekinis stiklas
 
-- **Sniegas** be valytuvų užkloja stiklą maždaug per minutę, per pūgą – per 20 s. Valytuvai nuvalo tik savo lanką, pakraščiai lieka apsnigti.
+- **Sniegas** greičiau kaupiasi važiuojant ir per pūgą. Valytuvai nuvalo tik savo lanką. Apledėję jie juda lėčiau, o išjungti grįžta į pradinę padėtį.
 - **Šerkšnas** auga nuo kraštų. Visas stiklas apšąla maždaug per 3 min, per pūgą greičiau. Kai salone šilčiau nei +10 °C, auga 2,5 karto lėčiau.
-- **Stiklo šildymas** pilną šerkšną ištirpdo per maždaug 15 s. Be srovės jis greitai eikvoja bateriją.
+- **Stiklo šildymas** įšyla palaipsniui. Tirpstant šerkšnui ant stiklo lieka vandens lašų. Be srovės jis greitai eikvoja bateriją.
 - Kai stiklas užsninga arba apšąla, vairuotojas gauna užuominą ekrane.
 - Vaizdas iš išorės [V] stiklą apeina.
 

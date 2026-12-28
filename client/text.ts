@@ -12,17 +12,18 @@ import {
 } from '../shared/expedition.ts'
 import { sites } from '../shared/route.ts'
 import { type Game, type Player, goal, driving } from '../shared/game.ts'
+const renderScale = [0.56, 0.75, 1, 1.22]
 export const pref = Object.assign(
   {
     lt: false,
     volume: 0.64,
-    quality: 1,
+    quality: 3,
     range: 1,
     weather: 1,
     baltupiai: true,
     model: 'skoda',
-    scale: 0.75,
-    dynamic: true,
+    scale: renderScale[3],
+    dynamic: false,
     fov: 78,
     sensitivity: 0.00235,
     nav: true,
@@ -34,6 +35,11 @@ export const pref = Object.assign(
   },
   JSON.parse(localStorage.settings || '{}'),
 )
+export function setQuality(quality: number) {
+  pref.quality = quality
+  pref.scale = renderScale[quality]
+  if (quality === 3) pref.dynamic = false
+}
 export const districtMode = () => pref.baltupiai && !new URLSearchParams(location.search).has('classic')
 export function save() {
   localStorage.settings = JSON.stringify(pref)

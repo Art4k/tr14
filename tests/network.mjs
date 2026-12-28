@@ -144,7 +144,14 @@ async function run() {
     act(re, 'interact')
     act(re, 'power')
     act(re, 'doors')
+    act(re, 'beam')
+    act(re, 'glass')
+    act(re, 'wipers')
     await untilState(() => re.g.bus.driver === re.id && !re.g.bus.open, 'driver')
+    const systems = ({ g: { bus: b } }) =>
+      b.highBeam && b.lights && b.glassHeat > 0 && b.wipers && b.payload.kg > 0
+    await untilState(() => peers.every(systems), 'shared passenger load, beams and glass')
+    const air = re.g.bus.airBar
     const began = Date.now(),
       bytes = re.ws._socket.bytesRead
     let seq = 0
@@ -154,6 +161,10 @@ async function run() {
     }
     const rate = (re.ws._socket.bytesRead - bytes) / (Date.now() - began)
     re.send({ type: 'input', seq: ++seq, forward: 0, brake: true, right: 0, yaw: 0 })
+    await untilState(
+      () => peers.every((c) => c.g.bus.brakeLights && c.g.bus.airBar < air),
+      'shared brake lights and reservoir pressure',
+    )
     await untilState(() => peers.every((c) => c.g.bus.v === 0 && c.snow.size > 400), 'tracks')
     await delay(1300)
     for (const other of peers.slice(1)) assert.deepEqual(other.snow, re.snow)
@@ -163,6 +174,9 @@ async function run() {
     const returned = await join({ type: 'resume', code, token: passenger.token })
     await untilState(() => returned.count > 1, 'restored bed')
     assert.deepEqual(returned.snow, re.snow)
+    assert(systems(returned))
+    assert.equal(returned.g.bus.payload.kg, re.g.bus.payload.kg)
+    assert.equal(returned.g.bus.airBar, re.g.bus.airBar)
     console.log(
       'Matching snow cells after driving and reconnect',
       re.snow.size,

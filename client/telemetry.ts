@@ -1,4 +1,5 @@
 import { corners } from '../shared/suspension.ts'
+import { BUS_PHYSICS_CONFIG } from '../shared/busPhysicsConfig.ts'
 import type { Bus } from '../shared/vehicle.ts'
 
 // A detached, immutable view of the frame actually drawn. No mutable bus
@@ -29,6 +30,13 @@ export function readTelemetry(b: Bus) {
   return Object.freeze({
     speedKmh: Math.hypot(b.v, d.side) * 3.6,
     yawRate: d.yawRate,
+    massKg: BUS_PHYSICS_CONFIG.chassis[b.model].mass + b.payload.kg,
+    payloadKg: b.payload.kg,
+    highBeam: b.highBeam,
+    brakeLights: b.brakeLights,
+    airBar: b.airBar,
+    lineBar: b.lineBar,
+    compressor: b.compressor,
     absEnabled: b.abs,
     tcsEnabled: b.tcs,
     absActive: wheels.some((w) => w.absActive),

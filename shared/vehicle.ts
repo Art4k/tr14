@@ -1,4 +1,5 @@
 import type { Snowpack } from './snowpack.ts'
+import { emptyPayload } from './payload.ts'
 import { fleet, type Model } from './fleet.ts'
 import { elevation, grade, clamp, line, sites, world, wireY } from './route.ts'
 import { ground, roadOpen, nextRise } from './baltGeo.ts'
@@ -28,12 +29,21 @@ export const newBus = (model: Model = 'skoda') => ({
   abs: Boolean(C.aids.abs),
   tcs: Boolean(C.aids.tcs),
   dynamics: chassisState(),
+  payload: emptyPayload(),
+  brakeLights: false,
+  airBar: Number(C.air.cutOut),
+  lineBar: 0,
+  compressor: false,
   doors: true,
   open: 1,
   lights: false,
+  highBeam: false,
   cabin: false,
   heat: false,
   wipers: false,
+  wipePhase: 0,
+  glassHeat: 0,
+  water: 0,
   glass: false, // windscreen heater
   snow: 0, // loose snow on the windscreen, 0 to 1
   frost: 0, // ice on the windscreen, 0 to 1
@@ -83,7 +93,7 @@ export function attitude(b: Bus) {
     return {
       pitch: Math.atan(d.pitch),
       roll: Math.atan(d.roll),
-      base: d.height + comZ(b.model) * d.pitch,
+      base: d.height + (comZ(b.model) + b.payload.z) * d.pitch - b.payload.x * d.roll,
     }
   const half = fleet[b.model].wheelbase / 2
   if (b.district)
@@ -228,7 +238,9 @@ function tick(b: Bus, h: Input, grid: boolean[], storm: number, up: Upgrades, be
   const dt = C.step
   b.grace = Math.max(0, b.grace - speedOf(b) * dt)
   b.trip = Math.max(0, b.trip - dt)
+  const prevOpen = b.open
   b.open = clamp(b.open + dt * (b.doors ? 1.57 : -1.57), 0, 1)
+  b.airBar = Math.max(0, b.airBar - Math.abs(b.open - prevOpen) * C.air.doorStroke)
   const active = live(b, grid)
   move(b, h, storm, active, up, grid, bed)
   if ((b.electric < 78 || b.body < 65) && !b.damaged) {
@@ -242,24 +254,41 @@ function tick(b: Bus, h: Input, grid: boolean[], storm: number, up: Upgrades, be
         (active
           ? 0.51 * (1 + 0.3 * up.battery)
           : -(1 - 0.22 * up.battery) *
-            ((b.lights ? 0.09 : 0) +
+            ((b.lights ? (b.highBeam ? 0.15 : 0.09) : 0) +
               (b.cabin ? 0.03 : 0) +
               (b.heat ? 0.27 : 0) +
               (b.glass ? 0.18 : 0) +
-              (b.wipers ? 0.03 : 0))),
+              (b.wipers || b.wipePhase > 0 ? 0.03 : 0))),
     0,
     100,
   )
-  if (b.battery <= 0 && !active) b.lights = b.cabin = b.heat = b.glass = b.wipers = false
+  if (b.battery <= 0 && !active) b.highBeam = b.lights = b.cabin = b.heat = b.glass = b.wipers = false
   b.horn = Math.max(0, b.horn - dt)
-  b.snow = clamp(b.snow + dt * (b.wipers ? -0.7 : 0.012 + storm * 0.05), 0, 1)
-  b.frost = clamp(
-    b.frost + dt * (b.glass ? -0.07 : (0.004 + storm * 0.01) * (b.warm > 10 ? 0.4 : 1)),
-    0,
-    1,
-  )
+  windscreenStep(b, storm, active || b.battery > 0)
   b.warm +=
     ((b.heat ? (b.doors ? 2 : 23 + 4 * up.heat) : b.doors ? -23 : -7) - b.warm) *
     dt *
     (b.doors ? 0.041 : 0.022 * (b.heat ? 1 + 0.4 * up.heat : 1))
+}
+
+// The blades follow a crank. Releasing the switch completes the return
+// stroke. Snow on the unswept part of the glass remains until the blade
+// reaches it, while ice needs heat regardless of blade position.
+export const bladeSweep = (phase: number) => 0.5 - 0.5 * Math.cos(phase * 2 * Math.PI)
+function windscreenStep(b: Bus, storm: number, powered: boolean) {
+  const W = C.windscreen
+  const dt = C.step
+  b.glassHeat += (+b.glass - b.glassHeat) * (1 - Math.exp(-dt / W.glassTime))
+  const precipitation = (W.deposition + storm * W.gust) * (1 + W.speedGain * Math.abs(b.v))
+  const cold = (W.freeze + storm * W.gustFreeze) * (b.warm > 10 ? 0.4 : 1)
+  const melt = Math.min(b.frost, dt * W.melt * b.glassHeat)
+  b.frost = clamp(b.frost + (b.glass ? 0 : dt * cold) - melt, 0, 1)
+  const wet = b.glassHeat * precipitation * dt
+  b.water = clamp(b.water + wet + melt - b.water * dt * (W.drain + Math.abs(b.v) * W.airDry), 0, 1)
+  if (powered && (b.wipers || b.wipePhase > 0)) {
+    const next = b.wipePhase + (dt / W.period) * (1 - W.iceSlowdown * b.frost)
+    if (next >= 0.5) b.snow = 0
+    if (b.wipePhase < 0.5 && next >= 0.5) b.water *= 1 - W.clearing
+    b.wipePhase = next < 1 ? next : b.wipers ? next - 1 : 0
+  } else b.snow = clamp(b.snow + precipitation * dt - wet, 0, 1)
 }

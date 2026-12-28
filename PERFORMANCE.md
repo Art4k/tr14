@@ -1,5 +1,20 @@
 # Performance
 
+## 2026-12-28 · Passenger load and pneumatic brakes
+
+Run `node_modules/.bin/tsx tests/handlingBench.ts` for the simulation comparisons. The driver occupies the cab in every row. The second run fills all passenger seats. The chassis settles for three seconds on level cleared pavement before full throttle. At 30 km/h the test matches chassis and wheel speeds and applies the service brake. Both tests start with a full air tank, no upgrades, no gusts and steering assist off. Each stop leaves 8.16 bar in the tank.
+
+Vehicle | Seated passengers | Total kg | 0–30 km/h | Service stop from 30 km/h
+---|---:|---:|---:|---:
+Škoda | 0 | 11,678 | 4.90 s | 10.53 m
+Škoda | 16 | 12,926 | 5.42 s | 11.57 m
+Ikarus | 0 | 10,978 | 6.47 s | 10.56 m
+Ikarus | 22 | 12,694 | 7.50 s | 12.07 m
+
+The [vehicle system tests](tests/vehicleSystems.test.ts) compare axle loads against static equilibrium, check load transfer across the aisle, and compare the rear tracks on a fresh 24 cm snow bed. Replaying a six-second drive at 30, 60 and 144 Hz gives matching vehicle, reservoir, glass and wiper states after 360 simulation ticks.
+
+High and Ultra use two moon shadow cascades, two projected headlight shadows, linear SMAA and a local lighting pass with 12 and 24 samples respectively. The wet road reflects a half-float scene with filtered mip levels. The target follows the viewport up to 1024 pixels wide on High or 1920 on Ultra. Medium retains the slower refresh, Low omits this view. The earlier frame timings below describe older builds. This update was checked for image quality and control behaviour without a GPU benchmark.
+
 ## 2026-12-28 · Skyline visibility
 
 The existing winter post-processing pass uses the scene depth and camera orientation to shade the mist. It requires no additional render target, geometry or texture lookup. With the Ikarus on Didlaukio g. at 1152 × 648 on Medium, both builds drew 15 sections in 340 calls. The triangle counts matched at 388,788 during ordinary snowfall and 404,274 in the gust.
@@ -40,7 +55,7 @@ During a 13.08 s cab drive in the production build, Low with adaptive resolution
 
 ## 2026-12-27 · Winter braking and simulation cost
 
-Run `node_modules/.bin/tsx tests/handlingBench.ts` to repeat these simulated emergency stops. Each run begins at 12 m/s (43.2 km/h) with rolling wheels and full braking on a flat, uniform surface. Distances are in metres, including brake pressure build-up. Steering assist, upgrades and gusts are off. No player reaction or network delay is included.
+The figures below predate the air supply model. Run `node_modules/.bin/tsx tests/handlingBench.ts` for current simulated emergency stops. Each run begins at 12 m/s (43.2 km/h) with rolling wheels and full braking on a flat, uniform surface. Distances are in metres, including brake pressure build-up. Steering assist, upgrades and gusts are off. No player reaction or network delay is included.
 
 Surface | Base μ | Škoda ABS on | Škoda ABS off | Ikarus ABS on | Ikarus ABS off
 ---|---:|---:|---:|---:|---:

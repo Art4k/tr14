@@ -39,7 +39,11 @@ export function tyreHud() {
       ' km/h  ·  ' +
       tr('Yaw ', 'Posūkis ') +
       (t.yawRate * deg).toFixed(1) +
-      '°/s'
+      '°/s  ·  ' +
+      t.massKg +
+      ' kg (+' +
+      t.payloadKg +
+      ')'
     legend[1].textContent = tr('Road', 'Kelias')
     legend[2].textContent = tr('Grip/slip', 'Suk./slyd.')
     legend[5].textContent = tr('Slip', 'Slyd.')
@@ -64,6 +68,9 @@ export function tyreHud() {
       '    ' +
       tr('Snow drag ', 'Sniegas ') +
       (t.wheels.reduce((f, w) => f + w.snowDrag, 0) / 1000).toFixed(1) +
-      ' kN'
+      ' kN  ·  ' +
+      tr('Air ', 'Oras ') +
+      t.airBar.toFixed(1) +
+      ' bar'
   }
 }

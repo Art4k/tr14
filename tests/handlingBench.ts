@@ -1,3 +1,6 @@
+import { BUS_PHYSICS_CONFIG as C } from '../shared/busPhysicsConfig.ts'
+import { fresh, newPlayer, seatsFor } from '../shared/game.ts'
+import { updatePayload } from '../shared/payload.ts'
 import { advanceChassis } from '../shared/busDynamics.ts'
 import { idle, newBus } from '../shared/vehicle.ts'
 import { noUpgrades } from '../shared/career.ts'
@@ -49,3 +52,49 @@ console.log(
   'packed dynamics bytes',
   Buffer.byteLength(pack(b.dynamics)),
 )
+
+// Use the same seating and air supply as a shift. Compare passenger load
+// without changing the route, upgrades, ground or starting pressure.
+console.log('model, passengers, mass (kg), 0–30 km/h (s), 30–0 service stop (m), remaining air (bar)')
+for (const model of ['skoda', 'ikarus'] as const) {
+  const seats = seatsFor(model)
+  for (const full of [false, true]) {
+    const g = fresh()
+    const test = (g.bus = Object.assign(newBus(model), {
+      driver: 'a',
+      branch: 0,
+      open: 0,
+      doors: false,
+      assist: false,
+      power: true,
+    }))
+    g.players.a = Object.assign(newPlayer('a', 'driver', 0), { inside: true, x: -0.651, z: -4.457 })
+    if (full) g.riders = seats.map((_, seat) => ({ seat, from: 0, to: 2, mood: 1 }))
+    updatePayload(g, seats)
+    const pedal = idle()
+    const tick = () => advanceChassis(test, pedal, true, 0, up, undefined, flat)
+    for (let i = 0; i < 180; i++) tick()
+    pedal.forward = 1
+    let ticks = 0
+    while (test.v < 30 / 3.6 && ticks < 1200) {
+      tick()
+      ticks++
+    }
+    if (ticks === 1200) throw Error('failed to accelerate')
+    const start = test.z
+    // Match the exact launch speed for both stops, including hub rotation.
+    test.v = 30 / 3.6
+    for (const w of test.dynamics.wheels) w.omega = test.v / C.wheel.radius
+    pedal.forward = -1
+    for (let i = 0; i < 1200 && test.v > 0; i++) tick()
+    if (test.v !== 0) throw Error('failed to stop')
+    console.log(
+      model,
+      g.riders.length,
+      C.chassis[model].mass + test.payload.kg,
+      (ticks * C.step).toFixed(2),
+      (start - test.z).toFixed(2),
+      test.airBar.toFixed(2),
+    )
+  }
+}

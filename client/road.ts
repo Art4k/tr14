@@ -1,3 +1,4 @@
+import { pref } from './text.ts'
 import { screenPrint } from './edition.ts'
 import * as T from 'three'
 import { canvas, rng } from './art.ts'
@@ -393,7 +394,11 @@ export function road() {
     envMapIntensity: 1.32,
     vertexColors: true,
   })
-  const target = new T.WebGLRenderTarget(640, 360)
+  const target = new T.WebGLRenderTarget(2, 2, {
+    type: T.HalfFloatType,
+    generateMipmaps: true,
+    minFilter: T.LinearMipmapLinearFilter,
+  })
   const mirror = new T.PerspectiveCamera()
   const projection = { value: new T.Matrix4() },
     district = { value: false },
@@ -411,7 +416,7 @@ export function road() {
         '#include <project_vertex>',
         `
      #include <project_vertex>
-     streetUv = streetProject * vec4(position,1.);
+     streetUv = streetProject * modelMatrix * vec4(transformed,1.);
      streetXZ = position.xz;
    `,
       )
@@ -451,19 +456,25 @@ export function road() {
           `
       if (reflectStreet && streetUv.w > 0.05) {
         vec2 screen = .5+.5*streetUv.xy/streetUv.w;
-        // Dampen ripple distortion inside calm shallow puddles (0.18) so lamp reflections stay gritty yet legible.
-        vec2 shake = (asphalt.xy - 0.5) * mix(vec2(0.05, 0.18), vec2(0.16, 0.46), smoothstep(0.18, 0.42, asphalt.a));
-        vec2 sampleUv = clamp(screen + shake, vec2(0.002), vec2(0.998));
-        float edgeFade = smoothstep(0.0, 0.30, screen.y) * (1.-smoothstep(0.72,1.0,screen.y))
-                       * smoothstep(0.0, 0.08, screen.x) * (1.-smoothstep(0.92,1.0,screen.x));
-        float glancing = 1.-max(0.,dot(normal,normalize(vViewPosition)));
-        // Only shallow puddles (roughness ~0.18..0.40) reflect streetlamps & windows;
-        // damp aggregate ruts (0.58..0.80) and packed snow (~0.92) stay matte.
-        float puddle = 1.0 - smoothstep(0.18, 0.42, asphalt.a);
-        float fresnel = 0.06 + 0.44 * pow(glancing, 2.3);
+        // The snow shader has already changed roughness for compressed
+        // tracks, water and berms. Rougher films stretch highlights along
+        // the road, still ice has a much sharper grazing reflection.
+        float rough = smoothstep(.16,.60,roughnessFactor);
+        float puddle = 1.-smoothstep(.21,.57,roughnessFactor);
+        float edgeFade = smoothstep(.0,.18,screen.y)*(1.-smoothstep(.78,1.,screen.y))
+                       * smoothstep(.0,.08,screen.x)*(1.-smoothstep(.92,1.,screen.x));
+        float cosTheta = clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+        float fresnel = .035 + .63 * pow(1.-cosTheta, 4.);
         float wet = puddle * fresnel * edgeFade;
-        vec3 reflection = texture2D(streetReflection,sampleUv).rgb;
-        outgoingLight = mix(outgoingLight, reflection, wet);
+        if (wet > .0001) {
+          vec2 uv = screen + (asphalt.xy-.5)*vec2(.045,.15)*(1.+rough);
+          float lod = .4 + 3.8*rough;
+          vec2 dy = vec2(0., .0015+.026*rough);
+          vec3 reflected = textureLod(streetReflection,uv,lod).rgb*.5;
+          reflected += textureLod(streetReflection,uv+dy,lod).rgb*.25;
+          reflected += textureLod(streetReflection,uv-dy,lod).rgb*.25;
+          outgoingLight = mix(outgoingLight,min(reflected,vec3(6.)),wet);
+        }
       }
       if (ink) {
         // Dark, relatively flat asphalt with broken ochre reflections.
@@ -486,22 +497,41 @@ export function road() {
     datum = 0,
   ) {
     district.value = datum !== 0
-    enabled.value = time >= 0
-    if (!enabled.value || (time >= last && time - last < 0.33 && mirror.aspect === camera.aspect))
+    enabled.value = time >= 0 && pref.quality > 0 && !screenPrint.value
+    if (!enabled.value) {
+      last = -1
       return
+    }
+    const width = Math.min(renderer.domElement.width, [0, 640, 1024, 1920][pref.quality])
+    const height = Math.max(2, Math.round(width / camera.aspect))
+    const resized = target.width !== width || target.height !== height
+    if (!resized && pref.quality === 1 && time >= last && time - last < 0.33) return
+    if (resized) target.setSize(width, height)
     last = time
     mirror.copy(camera)
     mirror.position.y = 2 * datum + 0.018 - camera.position.y
     const dir = camera.getWorldDirection(new T.Vector3())
     dir.y *= -1
+    // Preserve camera roll on a camber. Reflect the camera's up axis and
+    // negate it to keep a right-handed camera basis.
+    mirror.up.set(0, 1, 0).applyQuaternion(camera.quaternion)
+    mirror.up.x *= -1
+    mirror.up.z *= -1
     mirror.lookAt(dir.add(mirror.position))
     mirror.updateMatrixWorld()
     projection.value.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
+    const previous = renderer.getRenderTarget()
+    const roadVisible = mat.visible,
+      groundVisible = ground.visible
     mat.visible = ground.visible = false
-    renderer.setRenderTarget(target)
-    renderer.render(scene, mirror)
-    renderer.setRenderTarget(null)
-    mat.visible = ground.visible = true
+    try {
+      renderer.setRenderTarget(target)
+      renderer.render(scene, mirror)
+    } finally {
+      renderer.setRenderTarget(previous)
+      mat.visible = roadVisible
+      ground.visible = groundVisible
+    }
   }
   return { material: mat, reflect }
 }

@@ -1,4 +1,5 @@
 import { BUS_PHYSICS_CONFIG as C } from './busPhysicsConfig.ts'
+import { airBrakes } from './airBrakes.ts'
 import { dieselDrive } from './fleet.ts'
 import { clamp, world } from './route.ts'
 import { comZ, integrateSuspension, sampleSuspension, wheelX, wheelZ } from './suspension.ts'
@@ -36,7 +37,8 @@ function steering(b: Bus, right: number, guide?: Guidance) {
   const limitGuide = guide ? Math.max(limit, S.minGuideLock) : limit
   // Rear slip towards +X calls for a small right counter-steer. The driver
   // always has priority at full lock. The rack unwinds when input is released.
-  const rearSide = b.dynamics.side + b.dynamics.yawRate * m.wheelbase * (1 - m.rearFraction)
+  const rearSide =
+    b.dynamics.side + b.dynamics.yawRate * (m.wheelbase * (1 - m.rearFraction) - b.payload.z)
   const counter = clamp(
     S.counterGain * Math.atan2(rearSide, Math.max(S.slipSpeed, Math.abs(b.v))),
     -S.counterLimit,
@@ -103,14 +105,25 @@ export function advanceChassis(
   steering(b, h.right, guide)
   const reverse = h.reverse && b.v < D.reverseEngage
   const automatic = guide ? clamp((b.v - guide.speed) * S.speedGain, 0, D.service) : 0
-  const service = h.brake
+  const demand = h.brake
     ? D.emergency
     : b.doors || !b.driver
       ? D.service
       : Math.max(automatic, -h.forward * D.service)
+  const service = airBrakes(b, demand, powered)
   const retarder = h.retarder && powered && b.model === 'skoda'
+  b.brakeLights = !!b.driver && (service > 0 || retarder) && (powered || b.battery > 0)
+  const mass = m.mass + b.payload.kg
+  const z = comZ(b.model) + b.payload.z
   const throttle =
-    powered && !b.doors && b.open === 0 && b.driver && b.branch >= 0 && !retarder && !service
+    powered &&
+    !b.doors &&
+    b.open === 0 &&
+    b.driver &&
+    b.branch >= 0 &&
+    !retarder &&
+    !demand &&
+    b.airBar >= C.air.springAt
       ? Math.max(0, h.forward)
       : 0
   const drive = motor(b, throttle, reverse, grade.pitch, up.motor)
@@ -129,8 +142,8 @@ export function advanceChassis(
   const r = -d.yawRate // positive for a right turn in the forward/right plane
   for (const [i, w] of d.wheels.entries()) {
     const axle = i < 2 ? 0 : 1,
-      x = wheelX(i),
-      f = comZ(b.model) - wheelZ(b.model, i)
+      x = wheelX(i) - b.payload.x,
+      f = z - wheelZ(b.model, i)
     const c = Math.cos(w.steer),
       s = Math.sin(w.steer)
     // Local contact velocity is vCOM + ω×r, projected into the wheel frame.
@@ -182,17 +195,17 @@ export function advanceChassis(
   }
   if (hold) {
     halt(b)
-    integrateSuspension(b, m.mass * C.gravity * grade.pitch, m.mass * C.gravity * grade.roll)
+    integrateSuspension(b, mass * C.gravity * grade.pitch, mass * C.gravity * grade.roll)
     return
   }
   integrateSuspension(b, forward, right)
   const previous = b.v
-  const nextRate = clamp(r + (dt * moment) / m.yawInertia, -D.spinLimit, D.spinLimit)
+  const nextRate = clamp(r + (dt * moment) / (m.yawInertia + b.payload.yaw), -D.spinLimit, D.spinLimit)
   const turn = (dt * (r + nextRate)) / 2
   // Integrate translation in the old inertial frame, then rotate the
   // velocity into the new body frame. A sliding bus keeps its momentum.
-  const u = b.v + dt * ((forward - D.aero * b.v * Math.abs(b.v)) / m.mass - C.gravity * grade.pitch)
-  const v = d.side + dt * (right / m.mass - C.gravity * grade.roll)
+  const u = b.v + dt * ((forward - D.aero * b.v * Math.abs(b.v)) / mass - C.gravity * grade.pitch)
+  const v = d.side + dt * (right / mass - C.gravity * grade.roll)
   d.yawRate = -nextRate
   b.v = clamp(u * Math.cos(turn) + v * Math.sin(turn), -D.forwardLimit, D.forwardLimit)
   if (reverse && b.v < -D.reverseLimit && previous >= -D.reverseLimit) b.v = -D.reverseLimit
@@ -202,13 +215,12 @@ export function advanceChassis(
     return
   }
   b.acc = (b.v - previous) / dt
-  const z = comZ(b.model)
   const center = world(
     b,
-    dt * v,
+    b.payload.x + dt * v,
     z - dt * clamp(u, reverse ? -D.reverseLimit : -D.forwardLimit, D.forwardLimit),
   )
   b.yaw -= turn
-  Object.assign(b, world({ ...center, yaw: b.yaw }, 0, -z))
+  Object.assign(b, world({ ...center, yaw: b.yaw }, -b.payload.x, -z))
   b.travel += b.v * dt
 }

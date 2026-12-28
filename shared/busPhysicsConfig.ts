@@ -19,6 +19,23 @@ export const BUS_PHYSICS_CONFIG = {
   step: 1 / 60,
   maxCatchUp: 0.25,
   gravity: 9.81,
+  // Representative winter clothing and hand luggage included. Heights are
+  // metres above the road, in the same frame as the empty chassis.
+  occupants: { kg: 78, seated: 1.41, standing: 1.76, rescueZ: 5.024, rescueX: 0.46 },
+  windscreen: {
+    period: 1.25, // seconds per round trip
+    iceSlowdown: 0.29,
+    glassTime: 4.5,
+    deposition: 0.012,
+    gust: 0.05,
+    speedGain: 0.032,
+    drain: 0.11,
+    airDry: 0.009,
+    freeze: 0.004,
+    gustFreeze: 0.01,
+    melt: 0.096,
+    clearing: 0.36,
+  },
   chassis: {
     skoda: {
       mass: 11600,
@@ -132,6 +149,20 @@ export const BUS_PHYSICS_CONFIG = {
     lockStart: 0.45,
     lockEnd: 0.95,
     solveIterations: 16,
+  },
+  // Gameplay approximation in bar and bar/s for both vehicles.
+  air: {
+    cutIn: 6.9,
+    cutOut: 8.3,
+    charge: 0.19,
+    fullLine: 6,
+    fill: 39,
+    release: 51,
+    volumeRatio: 0.051,
+    doorStroke: 0.11,
+    warning: 5.5,
+    springAt: 4.1,
+    springRange: 1.4,
   },
   drivetrain: {
     forwardLimit: 13.9,

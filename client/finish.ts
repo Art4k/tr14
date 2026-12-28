@@ -5,6 +5,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { OutputShader } from 'three/addons/shaders/OutputShader.js'
+import { indirect } from './indirect.ts'
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js'
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js'
 import { pref } from './text.ts'
 import { screenPrint } from './edition.ts'
@@ -22,17 +24,18 @@ const winterShader = `
   uniform float amount, ground, mist, density;
   uniform int layers;
   uniform vec3 eye;
-  uniform float beam, spacing;
+  uniform float beam, spacing, dip;
   uniform bool day;
   varying vec2 vUv;
   #include <tonemapping_pars_fragment>
   #include <colorspace_pars_fragment>
 
+  ${indirect}
   float shaft(vec3 ray, float x) {
     // Stretch a soft lobe from each bulb along the headlight axis.
     vec3 origin = eye - vec3(x, .82, -5.68);
-    origin.y -= origin.z * .072;
-    ray.y -= ray.z * .072;
+    origin.y -= origin.z * dip;
+    ray.y -= ray.z * dip;
     vec3 scale = vec3(1.,1.65,.16);
     vec3 v = ray * scale;
     float t = clamp(-dot((origin + vec3(0.,0.,2.2))*scale,v) / max(.00001,dot(v,v)),0.,1.);
@@ -64,10 +67,11 @@ const winterShader = `
 
   void main() {
     vec3 hdr = texture2D(tDiffuse,vUv).rgb;
-    if (amount > .0 && !day) {
+    if (!day) {
       float z = texture2D(depth,vUv).x;
       vec4 hit = invProject * vec4(vec3(vUv,z)*2.-1.,1.);
-      vec3 view = hit.xyz / hit.w;
+      vec3 view = hit.xyz / max(hit.w,1.e-6);
+      hdr = localLight(hdr, view);
       // Scattered street light is strongest near the horizon. Integrate
       // along the same ray for the sky, roofs and streets. Use world up so
       // the layer stays level when the driver looks up or the bus pitches.
@@ -145,6 +149,9 @@ export function finish(
       day: { value: false },
       toneMappingExposure: { value: renderer.toneMappingExposure },
       depth: { value: null },
+      pixel: { value: new T.Vector2() },
+      samples: { value: 0 },
+      dip: { value: 0.062 },
       invProject: { value: camera.projectionMatrixInverse },
       toBus: { value: new T.Matrix4() },
       toWorld: { value: camera.matrixWorld },
@@ -163,8 +170,12 @@ export function finish(
   )
   const poster = output('Baltic screen print', { texel: { value: new T.Vector2() } }, printShader)
   const fxaa = new FXAAPass()
+  const smaa = new SMAAPass()
   composer.addPass(new RenderPass(scene, camera))
   composer.addPass(bloom)
+  // SMAA reads linear colour. The film pass will then sample the original
+  // RenderPass depth while writing directly to the screen.
+  composer.addPass(smaa)
   composer.addPass(film)
   composer.addPass(poster)
   composer.addPass(fxaa)
@@ -174,7 +185,9 @@ export function finish(
     const ink = screenPrint.value && !daylight
     bloom.enabled = pref.quality > 0 && !ink
     // The print pass makes its own outlines. Preserve the halftone screen.
-    fxaa.enabled = film.enabled = !ink
+    smaa.enabled = !ink && pref.quality >= 2
+    film.enabled = !ink
+    fxaa.enabled = !ink && !smaa.enabled
     poster.enabled = ink
     const w = Math.max(2, renderer.domElement.width)
     const h = Math.max(2, renderer.domElement.height)
@@ -182,9 +195,11 @@ export function finish(
       size.set(w, h)
       composer.setSize(w, h)
       poster.uniforms.texel.value.set(1 / w, 1 / h)
+      film.uniforms.pixel.value.set(1 / w, 1 / h)
     }
     const u = film.uniforms
     u.day.value = daylight
+    u.samples.value = [0, 0, 12, 24][pref.quality]
     u.depth.value = composer.readBuffer.depthTexture
     u.toneMappingExposure.value = renderer.toneMappingExposure
     u.layers.value = [0, 2, 3, 4][pref.quality]
@@ -194,6 +209,8 @@ export function finish(
     u.beam.value =
       !ink && root.visible && winter.snow.material.uniforms.light.value ? winter.amount * 0.66 : 0
     if (u.beam.value) {
+      u.dip.value = root.userData.highBeam ? 0.016 : 0.062
+      if (root.userData.highBeam) u.beam.value *= 1.65
       camera.updateMatrixWorld()
       u.spacing.value = root.userData.model === 'ikarus' ? 0.975 : 0.712
       const inverse = winter.snow.material.uniforms.bus.value

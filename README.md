@@ -22,7 +22,7 @@ npm run dev
 
 Open [the game](http://127.0.0.1:1615) in a WebGL 2 desktop browser. Choose **New Game** to play alone. **Continue** resumes the most recent session from this browser. The room code and private resume token are stored locally. A private window has its own identity. **Create Lobby** gives a five-character invitation. Crew members open the same server address and choose **Join Lobby**. Everyone clicks Ready and the host clicks Start. A disconnected player has 45 seconds of active play to return with their gear. After that, supplies go to the central locker and any mail they were carrying returns to its kiosk. The host can remove lobby occupants or restart a run.
 
-On Intel HD 630, choose **Low** with **Adaptive scale**. Adjust **View distance** and **Snowfall** in Settings. Press **F3** to check frame time. See the [benchmark results](PERFORMANCE.md).
+[Start in Ultra](http://127.0.0.1:1615/?ultra) or choose **Settings → Quality → Ultra** for a fixed 122% render scale. New browsers start in Ultra. Opening the normal URL keeps existing settings. For lower power hardware, try **Low** with **Adaptive scale**. Adjust **View distance** and **Snowfall** independently.
 
 The [loading screen](screenshots/snow/loading.jpg) stays visible while the city, vehicle and first street view are prepared. The shift clock starts on the server when you start a game. **Continue** restores the tracks from your saved shift.
 
@@ -35,7 +35,9 @@ Pick a style in the top right of the main menu before starting or continuing a s
 | [Winter squall](http://127.0.0.1:1615/) · default | [Cab](screenshots/winter/winter-cab.jpg) | [Chase camera](screenshots/winter/winter-drive.jpg) |
 | [Screen print](http://127.0.0.1:1615/?style=print) · playtest | [Cab](screenshots/winter/print-cab.jpg) | [Chase camera](screenshots/winter/print-drive.jpg) |
 
-**Winter squall** keeps existing saves. Snow blows across the road from the start of the shift. Gusts shorten the view to a [near whiteout](screenshots/winter/whiteout.jpg). Medium and higher add lamp bloom and low drifting powder.
+**Winter squall** keeps existing saves. Snow blows across the road from the start of the shift. Gusts shorten the view to a [near whiteout](screenshots/winter/whiteout.jpg). Medium and higher add lamp bloom and low drifting powder. High and Ultra add two ranges of moon shadows, shadowed headlights, contact shading, nearby light bounce and live reflections on wet tyre tracks. Compare the same [Baltupiai bend](screenshots/realism/snow.jpg) in a [gust](screenshots/realism/whiteout.jpg).
+
+Press **L** for the [dipped lights](screenshots/realism/dipped.jpg) and **Y** to switch to [high beams](screenshots/realism/main-beam.jpg). The blue indicator shows when high beams are on. They reach further and also light up more falling snow. **K** clears loose snow along the blades' paths. When switched off, the wipers finish their stroke. **J** warms the glass over several seconds and melts frost into droplets.
 
 **Screen print** has a separate Continue slot and depot career for solo games and rooms you host. Switch back at the main menu to return to your original shift. Both styles support both vehicles, Baltupiai and [Classic](http://127.0.0.1:1615/?classic&style=print). Crew members can use different styles in the same room. Graphics settings are shared between styles on this browser. Snowfall changes visibility only.
 
@@ -91,6 +93,10 @@ You can walk away from the service route or steer manually on the mapped roads. 
 
 ## Winter handling
 
+Watch **F3** as passengers board. The header shows total mass and the weight added by everyone on board. Riders at the back load the rear wheels. Walking across the aisle transfers weight to the other side. With more people on board the bus accelerates more slowly, settles lower and sinks further into soft snow.
+
+The doors and brakes share a compressed air supply. The Škoda gauge and the upper Ikarus pressure gauge show the reserve. The lower Ikarus gauge shows brake line pressure. Repeated applications use air. Below 5.5 bar a warning appears. If the spring brakes engage, keep the engine or line power on while the compressor refills the tank.
+
 Try driving a little off the cleared tracks. Snow gets deeper near the plough line. The loaded side sinks and the bus pulls into the soft patch. Press **V** to see the wheels throw slush and leave raised edges behind them. Reverse through the same grooves with a light throttle. The second pass is usually easier. Spinning the rear wheels can dig through the firm layer, leaving slippery slush that makes the next attempt harder.
 
 Press **F3** to see [how deep each wheel has sunk](screenshots/snow/ruts.jpg) in centimetres and the combined snow resistance in kN. Tracks are shared with the crew. Restarting a shift resets the snow, including the area beneath the parked wheels.
@@ -115,7 +121,7 @@ Tab or I | Open or close inventory. Arrow keys or number keys select an item. En
 Z, X | Open the ticket wallet, punch the selected ticket at a red machine
 F, M | Flashlight, route map and shared waypoints
 1–4 | Enter the fictional symbol sequence
-P, O, H, L, K | Ignition or line switch, doors, heating, headlights, wipers
+P, O, H, L, Y, K | Ignition or line switch, doors, heating, headlights, high beams, wipers
 N, J, C | Cabin light, windscreen heater, horn
 W, S, A / D, Space | Accelerate, brake, steer, emergency brake
 U or left gamepad bumper | Hold for the Škoda's electric retarder
@@ -158,6 +164,7 @@ sh tests/server-run.sh node tests/snow.mjs
 sh tests/server-run.sh node tests/skyline.mjs
 SNOW=1 DISTRICT=1 sh tests/server-run.sh node tests/network.mjs
 sh tests/server-run.sh node tests/handling.mjs
+ULTRA=1 sh tests/server-run.sh node tests/handling.mjs
 QUALITY=2 sh tests/server-run.sh node tests/styles.mjs
 PRINT=1 IKARUS=1 DISTRICT=1 sh tests/server-run.sh node tests/browser.mjs
 MIXED=1 DISTRICT=1 sh tests/server-run.sh node tests/browser.mjs

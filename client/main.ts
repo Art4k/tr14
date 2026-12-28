@@ -9,7 +9,7 @@ import { Link, Voice } from './net.ts'
 import { Sound } from './audio.ts'
 import { Playing } from './play.ts'
 import { UI, by } from './ui.ts'
-import { districtMode, pref, save, tr } from './text.ts'
+import { districtMode, pref, save, setQuality, tr } from './text.ts'
 import { clamp } from '../shared/route.ts'
 import { context, driving, districtSpawn, fresh, newPlayer } from '../shared/game.ts'
 import type { Input } from '../shared/vehicle.ts'
@@ -21,6 +21,7 @@ async function boot() {
     return
   }
   const params = new URLSearchParams(location.search)
+  if (params.has('ultra')) setQuality(3)
   if (params.get('style') === 'print' && !(params.has('day') && params.has('balt'))) selectEdition(true)
   const net = new Link(),
     audio = new Sound(),
@@ -97,6 +98,7 @@ async function boot() {
   const actions: Record<string, string> = {
     KeyP: 'power',
     KeyL: 'lights',
+    KeyY: 'beam',
     KeyO: 'doors',
     KeyH: 'heat',
     KeyK: 'wipers',
@@ -107,7 +109,17 @@ async function boot() {
     KeyQ: 'exit',
     KeyG: 'ping',
   }
-  const driverOnly = new Set(['power', 'lights', 'doors', 'heat', 'wipers', 'horn', 'cabin', 'glass'])
+  const driverOnly = new Set([
+    'power',
+    'lights',
+    'beam',
+    'doors',
+    'heat',
+    'wipers',
+    'horn',
+    'cabin',
+    'glass',
+  ])
   function press(k: string) {
     if (k === 'KeyE') ui.interact()
     const act = actions[k]

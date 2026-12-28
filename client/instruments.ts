@@ -12,9 +12,14 @@ const switches = [
   ['cabin', 'SALON.', -1.024, 0xae7a13],
   ['glass', 'STIKL.', -0.977, 0x317752],
 ] as const
-export type States = Partial<Record<(typeof switches)[number][0], boolean>>
-// The small gauges illustrate the game's auxiliary systems. Only the centre
-// instrument is a speedometer. Its scale spans the full 80 km/h sweep.
+export type States = Partial<Record<(typeof switches)[number][0], boolean>> & {
+  airBar?: number
+  lineBar?: number
+  brakeLights?: boolean
+  highBeam?: boolean
+}
+// The fourth gauge reads reservoir pressure. The centre speedometer
+// spans the full 80 km/h sweep.
 const faces: [string, number, boolean][] = [
   ['%', 100, false],
   ['V', 30, true],
@@ -150,7 +155,7 @@ export function instruments(root: T.Object3D) {
       battery / 100,
       powered ? 0.82 : 0.05,
       (Math.abs(speed) * 3.6) / 80,
-      powered ? 0.68 : 0.12,
+      (states.airBar ?? 0) / 10,
       states.heat ? 0.62 : 0.17,
       powered ? 0.14 + Math.abs(speed) * 0.025 : 0,
     ]

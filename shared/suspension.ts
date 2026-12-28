@@ -1,5 +1,6 @@
 import { BUS_PHYSICS_CONFIG as C, type RoadSurface } from './busPhysicsConfig.ts'
 import type { Model } from './fleet.ts'
+import type { Payload } from './payload.ts'
 import { clamp, world, type Pose } from './route.ts'
 import { pressSnow, sampleSnow, type Snowpack } from './snowpack.ts'
 import { roadHit, type RoadProbe } from './winterRoad.ts'
@@ -52,6 +53,7 @@ export type Body = Pose & {
   rise: number
   branch: number
   dynamics: ChassisState
+  payload: Payload
 }
 export const wheelX = (i: number) => (i % 2 ? C.wheel.halfTrack : -C.wheel.halfTrack)
 export const comZ = (model: Model) => {
@@ -92,13 +94,14 @@ export function sampleSuspension(
   })
   const front = (hits[0].height + hits[1].height) / 2
   const rear = (hits[2].height + hits[3].height) / 2
-  const height = front * (1 - m.rearFraction) + rear * m.rearFraction
+  const rearShare = m.rearFraction + b.payload.z / m.wheelbase
   const pitch = clamp((front - rear) / m.wheelbase, -S.maxSlope, S.maxSlope)
   const roll = clamp(
     (hits[1].height - hits[0].height + hits[3].height - hits[2].height) / (4 * C.wheel.halfTrack),
     -S.maxSlope,
     S.maxSlope,
   )
+  const height = front * (1 - rearShare) + rear * rearShare + roll * b.payload.x
   const reset = !d.ready || Math.abs(d.height - height) > S.resetHeight
   if (reset) {
     d.ready = true
@@ -110,8 +113,8 @@ export function sampleSuspension(
   for (const [i, w] of d.wheels.entries()) {
     const hit = hits[i],
       axle = i < 2 ? 0 : 1
-    const f = comZ(b.model) - wheelZ(b.model, i),
-      x = wheelX(i)
+    const f = comZ(b.model) + b.payload.z - wheelZ(b.model, i),
+      x = wheelX(i) - b.payload.x
     // Ray originates on the sprung body. Positive compression moves the
     // wheel upwards relative to the body, including roll and pitch.
     const origin = d.height + d.pitch * f + d.roll * x + S.rayOrigin
@@ -121,6 +124,8 @@ export function sampleSuspension(
       ? 0
       : clamp((hit.height - w.ground) / dt, -S.maxGroundSpeed, S.maxGroundSpeed)
     const rate = groundSpeed - d.heaveRate - f * d.pitchRate - x * d.rollRate
+    // Keep the original spring preload. The extra weight must compress
+    // the suspension before the contact patches can carry it.
     const preload = (m.mass * C.gravity * (axle ? m.rearFraction : 1 - m.rearFraction)) / 2
     w.ground = hit.height
     w.compression = clamp(travel, -S.droop, S.bump)
@@ -174,17 +179,19 @@ export function integrateSuspension(b: Body, forward: number, right: number) {
     d = b.dynamics
   // Tyre forces act below the COM. A forward force pitches the nose up,
   // and a rightward force lifts the right side. Springs oppose both.
-  let vertical = -m.mass * C.gravity,
-    pitch = forward * m.comHeight,
-    roll = right * m.comHeight
+  const load = b.payload
+  const mass = m.mass + load.kg
+  let vertical = -mass * C.gravity,
+    pitch = forward * (m.comHeight + load.y),
+    roll = right * (m.comHeight + load.y)
   for (const [i, w] of d.wheels.entries()) {
     vertical += w.load
-    pitch += w.load * (comZ(b.model) - wheelZ(b.model, i))
-    roll += w.load * wheelX(i)
+    pitch += w.load * (comZ(b.model) + load.z - wheelZ(b.model, i))
+    roll += w.load * (wheelX(i) - load.x)
   }
-  d.heaveRate = clamp(d.heaveRate + (dt * vertical) / m.mass, -S.maxHeaveRate, S.maxHeaveRate)
-  d.pitchRate = clamp(d.pitchRate + (dt * pitch) / m.pitchInertia, -S.maxRate, S.maxRate)
-  d.rollRate = clamp(d.rollRate + (dt * roll) / m.rollInertia, -S.maxRate, S.maxRate)
+  d.heaveRate = clamp(d.heaveRate + (dt * vertical) / mass, -S.maxHeaveRate, S.maxHeaveRate)
+  d.pitchRate = clamp(d.pitchRate + (dt * pitch) / (m.pitchInertia + load.pitch), -S.maxRate, S.maxRate)
+  d.rollRate = clamp(d.rollRate + (dt * roll) / (m.rollInertia + load.roll), -S.maxRate, S.maxRate)
   d.height += d.heaveRate * dt
   d.pitch = clamp(d.pitch + d.pitchRate * dt, -S.maxSlope, S.maxSlope)
   d.roll = clamp(d.roll + d.rollRate * dt, -S.maxSlope, S.maxSlope)

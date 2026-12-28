@@ -127,6 +127,17 @@ export function surfaces(mats: Record<string, T.MeshStandardMaterial>, diesel = 
       `,
           )
           .replace(
+            '#include <lights_physical_fragment>',
+            `
+            #include <lights_physical_fragment>
+            #ifdef USE_CLEARCOAT
+              // Salt, road spray and accumulated rime break the top reflection.
+              material.clearcoat *= 1.-clamp(rime+splash*.62+runoff*soil,0.,1.);
+              material.clearcoatRoughness += .19*soil;
+            #endif
+          `,
+          )
+          .replace(
             '#include <opaque_fragment>',
             `
         if (ink) {

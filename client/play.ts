@@ -15,7 +15,8 @@ import { Slush } from './slush.ts'
 import { updateTracks } from './snowTracks.ts'
 import { sampleSnow } from '../shared/snowpack.ts'
 import { BUS_PHYSICS_CONFIG } from '../shared/busPhysicsConfig.ts'
-import { attitude, contact, newBus } from '../shared/vehicle.ts'
+import { rescueSeat } from '../shared/payload.ts'
+import { attitude, bladeSweep, contact, newBus } from '../shared/vehicle.ts'
 import { atControls, branch, driving, position, seatsFor, target, type Game } from '../shared/game.ts'
 import { elevation, grade, clamp, dist, line, world, type Point } from '../shared/route.ts'
 import { curb } from '../shared/obstacles.ts'
@@ -32,6 +33,8 @@ export class Playing {
   lastMode = ''
   lastDistance = 0
   lastT = 0
+  seatMotion = new V()
+  reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   actors = new Map<string, ReturnType<typeof worker>>()
   hands = hands()
   torch = new T.SpotLight(0xffefd7, 0, 30, 0.373, 0.61, 1.65)
@@ -44,9 +47,9 @@ export class Playing {
   ray = new T.Raycaster()
   trails: T.Mesh[] = []
   cursor = 0
-  mirror = new T.WebGLRenderTarget(240, 128)
+  mirror = new T.WebGLRenderTarget(240, 128, { type: T.HalfFloatType })
   rear = new T.PerspectiveCamera(66, 240 / 128, 0.12, 115)
-  side = new T.WebGLRenderTarget(128, 256)
+  side = new T.WebGLRenderTarget(128, 256, { type: T.HalfFloatType })
   sideCam = new T.PerspectiveCamera(54, 0.5, 0.08, 140)
   mirrorPlane: T.Mesh
   sidePlane: T.Mesh
@@ -118,14 +121,16 @@ export class Playing {
       }
       const n = used.get(key) ?? 0
       if (n >= 24) return
-      mesh.setMatrixAt(n, m.compose(new V(x, y, z), q.setFromAxisAngle(up, yaw), new V(1, 1, 1)))
+      m.compose(new V(x, y, z), q.setFromAxisAngle(up, yaw), new V(1, 1, 1))
+      // Riders and crew share the floor's sprung pose, even on a cross-slope.
+      if (sit) m.premultiply(this.view.bus.root.matrixWorld)
+      mesh.setMatrixAt(n, m)
       used.set(key, n + 1)
     }
     const b = g.bus
     for (const r of g.riders) {
-      const s = seatsFor(b.model)[r.seat],
-        pt = world(b, s.x, s.z)
-      place(r.from * 7 + r.seat, true, pt.x, height(pt) + b.rise + 0.404, pt.z, b.yaw)
+      const s = seatsFor(b.model)[r.seat]
+      place(r.from * 7 + r.seat, true, s.x, 0.404, s.z, 0)
     }
     if (g.bus.district)
       haltsAt(route)
@@ -165,6 +170,12 @@ export class Playing {
     return a
   }
   mirrors() {
+    const factor = [1, 1, 2, 3][pref.quality]
+    if (this.side.width !== 128 * factor) {
+      this.side.setSize(128 * factor, 256 * factor)
+      this.mirror.setSize(240 * factor, 128 * factor)
+      this.frames = 0
+    }
     const diesel = this.view.bus.active.model === 'ikarus'
     if (diesel) this.sidePlane.position.set(-1.532, 2.316, -5.374)
     else this.sidePlane.position.set(-1.52, 2.244, -5.249)
@@ -234,10 +245,24 @@ export class Playing {
       this.lastMode = mode
       this.lastDistance = p.walk
     }
+    if (mode === 'cab' && !this.external && !this.reducedMotion.matches) {
+      // A seated driver's head lags the chassis by a few centimetres.
+      // Keep the horizon and aim tied to the cab. Use simulation time so
+      // identical snapshots don't advance the response while paused.
+      const dt = clamp(t - this.lastT, 0, 0.2)
+      const d = b.dynamics
+      this.seatMotion.lerp(
+        new V(
+          clamp(b.v * d.yawRate * 0.009, -0.038, 0.038),
+          clamp(-d.heaveRate * 0.025, -0.018, 0.018),
+          clamp(b.acc * 0.009, -0.045, 0.032),
+        ),
+        1 - Math.exp(-dt * 9),
+      )
+    } else this.seatMotion.set(0, 0, 0)
     this.lastT = t
     this.mirrors()
     bus.lod(dist(loc, b))
-    // Enable throttled wet-puddle planar reflections during live gameplay (disabled only on Low quality).
     districtLight(b.district)
     balt.switch(b.district)
     if (b.district) balt.update(loc, t, g.storm)
@@ -252,7 +277,7 @@ export class Playing {
     bus.shadow.rotateX(-Math.PI / 2)
     bus.pose(
       b.open,
-      b.wipers ? 0.5 - 0.5 * Math.cos(t * 5) : 0,
+      bladeSweep(b.wipePhase),
       b.travel,
       b.steer,
       b.v,
@@ -260,8 +285,8 @@ export class Playing {
       b.battery,
       b.dynamics,
     )
-    lights(b.lights, b.cabin)
-    bus.screen(b.snow, b.frost, b.cabin, true)
+    lights(b.lights, b.cabin, true, b.highBeam, b.brakeLights)
+    bus.screen(b.snow, b.frost, b.cabin, true, b, t)
     for (let i = 0; i < bus.poles.length; i++) {
       const tip = new V(i ? 0.388 : -0.388, 3.54, 6.631)
       if (!b.district && b.poles[i]) {
@@ -332,7 +357,7 @@ export class Playing {
       const bob = y + 0.021 * Math.sin(p.walk * 7)
       camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ')
       if (p.inside) {
-        camera.position.set(p.x, bob, p.z).applyMatrix4(bus.root.matrixWorld)
+        camera.position.set(p.x, bob, p.z).add(this.seatMotion).applyMatrix4(bus.root.matrixWorld)
         camera.quaternion.premultiply(bus.root.quaternion)
       } else {
         const dx = Math.abs(loc.x - line(s, route))
@@ -410,27 +435,30 @@ export class Playing {
         pt = position(g, q),
         sit = q.seat >= 0 || driving(g, q)
       const y = (q.inside ? 0.754 : 0) - (sit ? 0.35 : 0)
-      a.group.position.set(
-        pt.x,
-        height(pt) + (q.inside ? b.rise : q.rise + Math.max(0, lift(pt) - 0.064)) + (q.down ? 0.27 : y),
-        pt.z,
-      )
-      const facing = (sit ? 0 : q.yaw) + (q.inside ? b.yaw : 0)
-      a.group.rotation.set(q.down ? Math.PI / 2 : 0, facing, 0, 'YXZ')
+      a.group.rotation.set(q.down ? Math.PI / 2 : 0, sit ? 0 : q.yaw, 0, 'YXZ')
+      if (q.inside) {
+        a.group.position.set(q.x, q.down ? 1.024 : y, q.z).applyMatrix4(bus.root.matrixWorld)
+        a.group.quaternion.premultiply(bus.root.quaternion)
+      } else {
+        const floor = height(pt) + q.rise + Math.max(0, lift(pt) - 0.064)
+        a.group.position.set(pt.x, floor + (q.down ? 0.27 : y), pt.z)
+      }
       a.pose(q.walk, sit, driving(g, q), t)
       if (!this.external || q.id !== id) label(pt, y + 2, q.name + (q.down ? ' ✚' : ''), q.down > 0)
     }
     this.people(g, route, loc)
     for (let i = 0; i < 2; i++) {
-      const a = this.actor('rescued' + i, i ? 2 : 3),
-        o = coord(i + 2, route, b.district),
-        pt = g.rescued[i]
-          ? world(b, i ? 0.46 : -0.46, 5.024)
-          : b.district
-            ? o
-            : { x: o.x + 1.754, z: o.z - 1.42 }
-      a.group.position.set(pt.x, height(pt) + (g.rescued[i] ? b.rise + 0.404 : 0), pt.z)
-      a.group.rotation.y = g.rescued[i] ? b.yaw : 1.51
+      const a = this.actor('rescued' + i, i ? 2 : 3)
+      if (g.rescued[i]) {
+        const seat = rescueSeat(i)
+        a.group.position.set(seat.x, 0.404, seat.z).applyMatrix4(bus.root.matrixWorld)
+        a.group.quaternion.copy(bus.root.quaternion)
+      } else {
+        const o = coord(i + 2, route, b.district)
+        const pt = b.district ? o : { x: o.x + 1.754, z: o.z - 1.42 }
+        a.group.position.set(pt.x, height(pt), pt.z)
+        a.group.rotation.set(0, 1.51, 0)
+      }
       a.pose(0, g.rescued[i])
     }
     if (g.ping && g.ping.until > t) label(g.ping, 2.54, '⚑ ' + g.ping.name, true)
@@ -486,18 +514,20 @@ export class Playing {
     else city.reflect(renderer, camera, pref.quality > 0 ? t : -1)
     if (driving(g, p) && !this.external) {
       // Stagger the two mirrors so a driving frame adds at most one view.
-      const tick = this.frames++ % (pref.quality > 1 ? 6 : 12)
+      const interval = [12, 12, 6, Math.abs(b.v) > 0.1 ? 2 : 6][pref.quality]
+      const tick = this.frames++ % interval
       if (tick === 0) {
         this.sideCam.position.copy(
           bus.root.localToWorld(
             b.model === 'ikarus' ? new V(-1.56, 2.31, -5.33) : new V(-1.56, 2.24, -5.21),
           ),
         )
+        this.sideCam.up.set(0, 1, 0).applyQuaternion(bus.root.quaternion)
         this.sideCam.lookAt(bus.root.localToWorld(new V(-2.39, 1.51, 2.91)))
         renderer.setRenderTarget(this.side)
         renderer.render(scene, this.sideCam)
         renderer.setRenderTarget(null)
-      } else if (tick === 3) {
+      } else if (tick === interval / 2) {
         this.rear.position.copy(bus.root.localToWorld(new V(0, 2.615, -3.79)))
         this.rear.quaternion.copy(bus.root.quaternion)
         this.rear.rotateY(Math.PI)

@@ -14,8 +14,23 @@ const mix = (a: number, b: number, f: number) => a + (b - a) * f
 // body. Keep discrete switches and surface identifiers from the snapshot.
 export function interpolateBus(a: Bus, b: Bus, f: number, base = b): Bus {
   const out = copyBus(base)
-  for (const k of ['x', 'z', 's', 'v', 'acc', 'steer', 'travel', 'open'] as const)
+  for (const k of [
+    'x',
+    'z',
+    's',
+    'v',
+    'acc',
+    'steer',
+    'travel',
+    'open',
+    'water',
+    'glassHeat',
+    'airBar',
+    'lineBar',
+  ] as const)
     out[k] = mix(a[k], b[k], f)
+  const end = b.wipePhase < a.wipePhase ? b.wipePhase + 1 : b.wipePhase
+  out.wipePhase = mix(a.wipePhase, end, f) % 1
   const turn = b.yaw - a.yaw
   out.yaw = a.yaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * f
   const p = a.dynamics,

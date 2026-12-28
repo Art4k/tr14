@@ -65,6 +65,8 @@ export class Winter {
         bus: { value: new T.Matrix4() },
         hut: { value: new T.Vector3() },
         light: { value: 0 },
+        mainBeam: { value: 0 },
+        spacing: { value: 0.712 },
         wind: { value: 0 },
         uMoveVel: { value: this.moveVel },
         uResolution: { value: this.resolution },
@@ -74,7 +76,7 @@ export class Winter {
       vertexShader: `
         attribute vec3 aPos;
         attribute vec4 aSeed;
-        uniform float t, ground, light, wind;
+        uniform float t, ground, light, wind, mainBeam, spacing;
         uniform vec2 drift;
         uniform bool ink;
         uniform mat4 bus;
@@ -158,7 +160,13 @@ export class Winter {
           // Smooth sky-height attenuation so dark upper night sky isn't peppered with bright dots
           float skyAtten = 1.0 - smoothstep(5.0, 18.0, v.y - ground);
 
-          float headBeam = clamp(1.0 - length(vec3(abs(b.x) - 0.712, b.y - 0.85, b.z + 8.5) * vec3(0.18, 0.28, 0.08)), 0.0, 1.0) * light;
+          // Only flakes in front of the bulbs catch the light. The higher
+          // beam lights up a longer swathe of windblown snow.
+          float reach = max(0.,-b.z-5.7);
+          vec2 fromLamp = vec2(abs(b.x)-spacing,b.y-.83+reach*mix(.062,.016,mainBeam));
+          float edge = length(fromLamp*vec2(1.,1.98))/(.21+.53*reach);
+          float headBeam = light*smoothstep(.0,.48,reach)*(1.-smoothstep(.3,1.,edge))
+                         * exp(-reach*mix(.111,.055,mainBeam));
 
           // Muted cool mist-blue in dark sky; warm amber-gold shimmer inside streetlamp & kiosk cones
           vec3 litColor = vec3(0.26, 0.31, 0.39);
@@ -324,6 +332,8 @@ export class Winter {
     u.wind.value = wind
     u.t.value = t
     u.light.value = +lights
+    u.mainBeam.value = Number(!!root.userData.highBeam)
+    u.spacing.value = root.userData.model === 'ikarus' ? 0.975 : 0.712
     const i = sites.findIndex((o) => Math.abs(o.s - s) < 32),
       p = site(Math.max(i, 0), b)
     u.hut.value.set(p.x, elevation(-p.z), p.z)

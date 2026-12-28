@@ -490,6 +490,7 @@ export class Sound {
       if (
         old.power !== b.power ||
         old.lights !== b.lights ||
+        old.highBeam !== b.highBeam ||
         old.cabin !== b.cabin ||
         old.glass !== b.glass
       ) {
@@ -497,13 +498,13 @@ export class Sound {
         this.fx(135, 0.15, 0.11)
       }
       if (b.horn > old.horn) this.honk()
-      if (old.v > 1 && b.v <= 1) this.fx(1380, 0.2, 0.62, true)
+      if (old.lineBar >= 0.6 && b.lineBar < 0.6) this.fx(1380, 0.14, 0.42, true)
+      if (old.compressor && !b.compressor) this.fx(1760, 0.09, 0.32, true)
       if (b.poles.some((v, i) => old.poles[i] !== v)) {
         this.fx(3120, 0.42, 0.3, true)
         this.fx(260, 0.12, 0.16)
       }
-      if (b.wipers && Math.floor(before.time * 1.6) !== Math.floor(g.time * 1.6))
-        this.fx(540, 0.065, 0.45, true)
+      if (Math.floor(old.wipePhase * 2) !== Math.floor(b.wipePhase * 2)) this.fx(540, 0.065, 0.45, true)
       if (speed > 4 && Math.floor(old.travel / 12) !== Math.floor(b.travel / 12)) {
         this.fx(90, 0.04, 0.16)
         this.fx(1120, 0.042, 0.08, true)

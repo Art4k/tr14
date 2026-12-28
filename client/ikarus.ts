@@ -245,10 +245,10 @@ export function ikarusInstruments(root: T.Object3D) {
         lever.rotation.z = T.MathUtils.damp(lever.rotation.z, gate, 22, dt)
       const values = [
         states.heat ? 0.68 : 0.16,
-        running ? 0.55 : 0.04,
+        (states.airBar ?? 0) / 10,
         Math.abs(speed) * 0.036,
         battery * 0.009,
-        running ? 0.71 : 0.13,
+        (states.lineBar ?? 0) / 10,
         running ? rpm / 3000 : 0,
       ]
       needles.forEach(({ needle, face }, i) => {

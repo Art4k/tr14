@@ -1,4 +1,5 @@
 import { loading, ready } from './loading.ts'
+import { BUS_PHYSICS_CONFIG } from '../shared/busPhysicsConfig.ts'
 import { stationary } from '../shared/busDynamics.ts'
 import { savedRoom, screenPrint, selectEdition, slot } from './edition.ts'
 import { nearestPunch, tickets as slips, punchDuration } from '../shared/tickets.ts'
@@ -20,7 +21,7 @@ import { baltAtlas, drawBaltMap } from './baltMap.ts'
 import { placeName, coord } from '../shared/expedition.ts'
 import { atlas } from './atlas.ts'
 import './expedition.css'
-import { districtMode, pref, save, tr, term, esc, objective } from './text.ts'
+import { districtMode, pref, save, setQuality, tr, term, esc, objective } from './text.ts'
 import { Link, Voice } from './net.ts'
 import { icon, named } from './icons.ts'
 import { Sound } from './audio.ts'
@@ -242,7 +243,7 @@ export class UI {
         const k = o.dataset.key
         pref[k] = o.type === 'checkbox' ? o.checked : +o.value
         if (k === 'quality') {
-          pref.scale = [0.56, 0.75, 1, 1.22][pref.quality]
+          setQuality(pref.quality)
           this.show('settings')
         }
         if (
@@ -474,7 +475,8 @@ export class UI {
         }
         this.error = ''
         this.last = ''
-        if (op !== 'connect') loading(38, 'Opening the shift', 'Pradedama pamaina', () => this.cmd('quit'))
+        if (op !== 'connect')
+          loading(38, 'Opening the shift', 'Pradedama pamaina', () => this.cmd('quit'))
         this.show('connecting')
         n.connect(
           op === 'continue'
@@ -806,8 +808,11 @@ export class UI {
           ['R+W Space', tr('Reverse · emergency brake', 'Atbulinė eiga · stabdys')],
           ['P O H', tr('Driver · power · doors · heat', 'Vairuotojas · maitinimas · durys · šildymas')],
           [
-            'L N C',
-            tr('Driver: headlights · cabin light · horn', 'Vairuotojas: žibintai · salonas · signalas'),
+            'L Y N C',
+            tr(
+              'Headlights · high beam · cabin light · horn',
+              'Žibintai · tolimosios · salonas · signalas',
+            ),
           ],
           [
             'K J V',
@@ -1033,7 +1038,16 @@ export class UI {
         '°C' +
         (b.heat ? ' ↑' : '') +
         (driver
-          ? ' &nbsp; ⚙ ' +
+          ? (b.highBeam
+              ? ' &nbsp; <span style="color:#80c8ff">Y ' + tr('HIGH', 'TOL.') + '</span>'
+              : '') +
+            (b.airBar < BUS_PHYSICS_CONFIG.air.warning
+              ? ' &nbsp; <span class="accent">' +
+                tr('LOW AIR ', 'ORO SLĖGIS ') +
+                b.airBar.toFixed(1) +
+                ' bar</span>'
+              : '') +
+            ' &nbsp; ⚙ ' +
             Math.ceil(b.body) +
             '%' +
             (b.model === 'ikarus'
@@ -1067,12 +1081,12 @@ export class UI {
       (atControls(g, p)
         ? b.model === 'ikarus'
           ? tr(
-              'P engine · O doors · H heat · L lamps · N cabin<br>K wipers · J glass · C horn · V view',
-              'P variklis · O durys · H šiluma · L žibintai · N salonas<br>K valytuvai · J stiklas · C signalas · V kamera',
+              'P engine · O doors · H heat · L lamps · Y high · N cabin<br>K wipers · J glass · C horn · V view',
+              'P variklis · O durys · H šiluma · L žibintai · Y tol. · N salonas<br>K valytuvai · J stiklas · C signalas · V kamera',
             )
           : tr(
-              'P line · O doors · H heat · L lamps · N cabin<br>K wipers · J glass · C horn · V view',
-              'P srovė · O durys · H šiluma · L žibintai · N salonas<br>K valytuvai · J stiklas · C signalas · V kamera',
+              'P line · O doors · H heat · L lamps · Y high · N cabin<br>K wipers · J glass · C horn · V view',
+              'P srovė · O durys · H šiluma · L žibintai · Y tol. · N salonas<br>K valytuvai · J stiklas · C signalas · V kamera',
             )
         : tr(
             'F torch · Tab pack · Z tickets · M map · T chat · Esc help',

@@ -63,7 +63,19 @@ export async function vehicle(model: Model = 'skoda', shadow = makeShadow()) {
   const mats: Record<string, T.MeshStandardMaterial> = {}
   root.traverse((o) => {
     if (!(o instanceof T.Mesh)) return
-    const m = o.material as T.MeshStandardMaterial
+    let m = o.material as T.MeshStandardMaterial
+    if (['Ivory', 'Skirt', 'Scarlet'].includes(m.name)) {
+      // Preserve GLTF maps, vertex colours and batching for each enamel.
+      if (!mats[m.name]) {
+        const coat = new T.MeshPhysicalMaterial()
+        T.MeshStandardMaterial.prototype.copy.call(coat, m)
+        coat.defines = { STANDARD: '', PHYSICAL: '' }
+        coat.clearcoat = 0.36
+        coat.clearcoatRoughness = 0.25
+        mats[m.name] = coat
+      }
+      o.material = m = mats[m.name]
+    }
     mats[m.name] = m
     o.castShadow = m.name != 'Glass'
     o.receiveShadow = true
@@ -249,11 +261,13 @@ export async function vehicle(model: Model = 'skoda', shadow = makeShadow()) {
     }
     steering.quaternion.setFromAxisAngle(axis, -steer * 9)
     dash.update(speed, states, battery)
-    for (const lamp of lenses) lamp.material.emissiveIntensity = states.lights ? 4 : 0
+    for (const lamp of lenses)
+      lamp.material.emissiveIntensity = states.lights ? (states.highBeam ? 7 : 4) : 0
     mats.Lens.emissive.setHex(states.lights ? 0xffe4ad : 0x000000)
     mats.Lens.emissiveIntensity = 3
     mats.Tube.emissive.setHex(states.cabin ? 0xfff3d9 : 0x000000)
-    mats.Stop.emissive.setHex(states.power ? 0x9b1104 : 0)
+    mats.Stop.emissive.setHex(states.brakeLights ? 0xff1602 : states.lights ? 0x9b1104 : 0)
+    mats.Stop.emissiveIntensity = states.brakeLights ? 3.6 : 1
   }
   poles.forEach((p, i) => p(new V(i ? 0.31 : -0.31, 5.53, 6.42)))
   pose(0, 0, 0, 0, 0, {}, 100)

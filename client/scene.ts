@@ -4,6 +4,8 @@ import { snowfield } from './nature.ts'
 import { screenPrint } from './edition.ts'
 import { loadCrew } from './worker.ts'
 import * as T from 'three'
+import { SunLight } from 'three/addons/lights/SunLight.js'
+import { headlamps } from './headlamps.ts'
 import { finish } from './finish.ts'
 import { fleetView } from './vehicle.ts'
 import { modelOf } from '../shared/fleet.ts'
@@ -109,7 +111,17 @@ export async function makeScene(loaded: () => void = () => {}) {
   moon.shadow.camera.bottom = -56
   moon.shadow.bias = -0.00045
   moon.shadow.normalBias = 0.045
-  scene.add(moon, moon.target)
+  // Parallel moonlight. At High/Ultra fit two cascades to each camera
+  // instead of moving a single square of shadows along the route.
+  const cascades = new SunLight()
+  cascades.position.set(-28, 56, -64)
+  cascades.castShadow = true
+  cascades.shadow.mapSize.set(2048, 2048)
+  cascades.shadow.camera.far = 156
+  cascades.shadow.bias = -0.00018
+  cascades.shadow.normalBias = 0.036
+  cascades.shadow.radius = 1.65
+  scene.add(moon, moon.target, cascades)
 
   // Static lamps and the moon can reuse their depth maps across the main view,
   // both mirrors and the wet pavement. Invalidate once per movement, before
@@ -200,6 +212,10 @@ export async function makeScene(loaded: () => void = () => {}) {
     ambient.intensity = daylight ? 1.82 : ink ? 1.31 : on ? 0.91 : 0.79
     moon.color.setHex(daylight ? 0xffefdd : ink ? 0xffedcd : 0xb6c4df)
     moon.intensity = daylight ? 1.5 : ink ? 1.1 : 0.47
+    cascades.visible = pref.quality >= 2 && !ink
+    moon.visible = !cascades.visible
+    cascades.color.copy(moon.color)
+    cascades.intensity = moon.intensity
   }
   // Visiting multiple viewpoints in one inspector session exercises the
   // same scenery unload and reload path as turning back during a trip.
@@ -384,12 +400,12 @@ export async function makeScene(loaded: () => void = () => {}) {
 }
 
 export function vehicleLights(root: T.Object3D) {
-  const inside = new T.PointLight(0xfff0ce, 7.5, 6),
-    head = new T.SpotLight(0xffdfb6, 550, 48, 0.59, 0.97, 1.76)
+  const inside = new T.PointLight(0xfff0ce, 7.5, 6)
+  const head = headlamps(root)
+  const tail = new T.PointLight(0xff1906, 0, 3.8, 2)
+  tail.position.set(0, 0.71, 6.05)
   inside.position.set(0, 2.597, -2.14)
-  head.position.set(0, 0.97, -5.76)
-  head.target.position.set(0, -0.7, -23)
-  root.add(inside, head, head.target)
+  root.add(inside, tail)
   const bulbs = [-1, 1].flatMap((d) => [
     glow(root, d * 0.712, 0.81, -5.747, 2.77, 0xffbd66, 0.39),
     glow(root, d * 0.712, 0.81, -5.733, 0.73, 0xffe6c6, 0.89),
@@ -398,7 +414,7 @@ export function vehicleLights(root: T.Object3D) {
   ])
   const lampPositions = bulbs.map((o) => o.position.clone())
   let diesel = false
-  function lights(on: boolean, cabin = on, standby = true) {
+  function lights(on: boolean, cabin = on, standby = true, high = false, braking = false) {
     if (diesel !== (root.userData.model === 'ikarus')) {
       diesel = !diesel
       bulbs.forEach((lamp, i) => {
@@ -410,10 +426,15 @@ export function vehicleLights(root: T.Object3D) {
         else lamp.position.set(0.975 * side, 0.851, i % 4 === 0 ? -5.712 : -5.586)
       })
     }
-    head.intensity = on ? 610 : 0
+    head(on, diesel, high, pref.quality >= 2)
+    tail.intensity = braking ? 3.4 : on ? 0.34 : 0
     inside.intensity = cabin ? 10.5 : standby ? 1.2 : 0
     inside.color.setHex(cabin ? 0xffd69f : 0xff2b10)
-    bulbs.forEach((o) => (o.visible = on))
+    bulbs.forEach((o, i) => {
+      const stop = i % 4 === 3
+      o.visible = on || (stop && braking)
+      if (stop) o.material.opacity = braking ? 0.96 : 0.24
+    })
   }
   return lights
 }

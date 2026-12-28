@@ -18,10 +18,19 @@ try {
   p.on('console', (m) => {
     if (m.type() === 'error' || /INVALID_OPERATION|context lost/i.test(m.text())) errors.push(m.text())
   })
-  await p.addInitScript(() => {
-    localStorage.settings = JSON.stringify({ quality: 1, scale: 0.82, dynamic: false })
-  })
-  await p.goto(process.env.BASE || 'http://127.0.0.1:1615')
+  await p.addInitScript(
+    (quality) => {
+      localStorage.settings = JSON.stringify({
+        quality,
+        scale: quality === 3 ? 1.22 : 0.82,
+        dynamic: false,
+      })
+    },
+    Number(process.env.QUALITY ?? 1),
+  )
+  const url = new URL(process.env.BASE || 'http://127.0.0.1:1615')
+  if (process.env.ULTRA) url.searchParams.set('ultra', '')
+  await p.goto(url.href)
   await p.waitForSelector('body[data-ready]', { state: 'attached', timeout: 85000 })
   const cmd = (k) => p.locator('[data-cmd="' + k + '"]').click()
   const key = async (k) => {
@@ -41,8 +50,31 @@ try {
   for (const k of ['e', 'e', 'e', 'p', 'l', 'k', 'j', 'o']) await key(k)
   await wait(() => bus?.driver && bus.open === 0, 'not in cab')
   assert(bus.abs && bus.tcs)
+  await wait(
+    () => bus.payload.kg > 0 && bus.wipePhase > 0 && bus.glassHeat > 0 && bus.lights,
+    'seat and glass',
+  )
+  await snap('dipped')
+  await key('y')
+  await wait(() => bus.highBeam, 'high beam')
+  await p
+    .locator('#bottom')
+    .getByText(/Y HIGH/)
+    .first()
+    .waitFor()
+  await snap('main-beam')
+  await key('k')
+  await wait(() => !bus.wipers && bus.wipePhase === 0, 'wiper park')
+  await key('k')
+  await key('y')
+  await wait(() => bus.lights && !bus.highBeam, 'back to dipped')
   await key('Escape')
   await cmd('settings')
+  if (process.env.ULTRA) {
+    assert.equal(await p.locator('[data-key="quality"]').inputValue(), '3')
+    assert.equal(await p.locator('[data-key="scale"]').inputValue(), '1.22')
+    assert.equal(await p.locator('[data-key="dynamic"]').isChecked(), false)
+  }
   for (const k of ['assist', 'abs', 'tcs']) await p.locator('[data-key="' + k + '"]').uncheck()
   await wait(() => !bus.abs && !bus.tcs && !bus.assist, 'driver preferences')
   await snap('handling-settings')
@@ -59,6 +91,8 @@ try {
   const panel = p.locator('#tyres')
   assert.equal(await panel.locator('.corner').count(), 4)
   assert.match(await panel.innerText(), /ABS OFF/)
+  assert.match(await panel.innerText(), /Air [0-9.]+ bar/)
+  assert.match(await panel.innerText(), /kg \(\+\d+\)/)
   assert(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth), 'clipped telemetry')
   assert.doesNotMatch(await panel.innerText(), /NaN|Infinity|undefined/)
   await p.keyboard.up('w')
@@ -66,6 +100,7 @@ try {
   await p.keyboard.down('u')
   await wait(() => bus.v < speed - 0.8 && bus.dynamics.wheels[2].pressure > 0, 'electric retarder')
   assert.equal(bus.dynamics.wheels[0].pressure, 0)
+  assert(bus.brakeLights)
   await p.keyboard.up('u')
   await p.keyboard.down('Space')
   await wait(() => bus.v === 0 && bus.dynamics.side === 0, 'full stop')
@@ -78,7 +113,9 @@ try {
   for (const k of ['assist', 'abs', 'tcs']) await p.locator('[data-key="' + k + '"]').check()
   await wait(() => bus.abs && bus.tcs && bus.assist, 'driver preferences restored')
   assert.deepEqual(errors, [])
-  console.log('Driver controls, live tyre HUD, rear retarder, braking and aid toggles passed')
+  console.log(
+    'Beam switch, wiper park, live mass and tyre HUD, rear retarder, brake lights and aid toggles passed',
+  )
 } finally {
   await browser.close()
 }

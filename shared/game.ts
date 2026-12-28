@@ -1,4 +1,5 @@
 import { snowpack } from './snowpack.ts'
+import { updatePayload } from './payload.ts'
 import { stationary } from './busDynamics.ts'
 import { newWallet, stamp } from './tickets.ts'
 import { fleet, type Model } from './fleet.ts'
@@ -308,6 +309,11 @@ export function action(g: Game, p: Player, a: string, n = 0) {
     if (stopped && driving(g, p)) b.doors = !b.doors
     return
   }
+  if (a === 'beam' && driving(g, p)) {
+    b.highBeam = !b.highBeam
+    if (b.highBeam) b.lights = true
+    return
+  }
   if (
     driving(g, p) &&
     ['power', 'lights', 'cabin', 'heat', 'wipers', 'glass', 'assist', 'horn'].includes(a)
@@ -318,6 +324,7 @@ export function action(g: Game, p: Player, a: string, n = 0) {
     }
     const k = a as 'power' | 'lights' | 'cabin' | 'heat' | 'wipers' | 'glass' | 'assist'
     b[k] = !b[k]
+    if (!b.lights) b.highBeam = false
     return
   }
   if (a !== 'interact' && a !== 'exit') return
@@ -529,6 +536,7 @@ export function step(
   g.time += dt
   const b = g.bus
   const body = b.body
+  updatePayload(g, seatsFor(b.model))
   vehicleStep(b, inputs[b.driver] ?? idle(), g.grid, dt, g.storm, g.career.up, g.bed)
   // A knock unsettles everyone aboard.
   if (b.body < body) for (const r of g.riders) r.mood = Math.max(0, r.mood - 0.35)
