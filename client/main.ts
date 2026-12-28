@@ -3,8 +3,7 @@ import { publishTelemetry } from './telemetry.ts'
 import { tyreHud } from './tyreHud.ts'
 import { selectEdition, slot } from './edition.ts'
 import { modelOf } from '../shared/fleet.ts'
-import './style.css'
-import { createRenderer } from './renderer.ts'
+import type { WebGPURenderer } from 'three/webgpu'
 import { Link, Voice } from './net.ts'
 import { Sound } from './audio.ts'
 import { useDistrict } from '../shared/baltGeo.ts'
@@ -25,9 +24,9 @@ async function readSurvey() {
   useDistrict(map, dem)
 }
 
-async function boot() {
-  if (location.search.includes('inspect')) {
-    await (await import('./inspect.ts')).inspect()
+export async function boot(renderer: WebGPURenderer, inspect: boolean) {
+  if (inspect) {
+    await (await import('./inspect.ts')).inspect(renderer)
     ready()
     return
   }
@@ -48,7 +47,7 @@ async function boot() {
   // surveyed road data ready for district snapshots while art loads.
   let returning =
     !inspecting && !!sessionStorage[slot('crewActive')] && !!sessionStorage[slot('rejoin')]
-  const [renderer] = await Promise.all([createRenderer(), readSurvey()])
+  await readSurvey()
   if (returning) {
     by('ui').classList.add('returning')
     ready()
@@ -444,12 +443,3 @@ async function boot() {
     }
   })
 }
-boot().catch((e) => {
-  ready()
-  console.error(e)
-  by('ui').textContent =
-    tr(
-      'Could not load the graphics renderer or vehicle. ',
-      'Nepavyko įkelti grafikos variklio arba modelio. ',
-    ) + e.message
-})

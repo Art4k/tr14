@@ -4,7 +4,6 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
 import { smaa } from 'three/addons/tsl/display/SMAANode.js'
 import { ssgi } from 'three/addons/tsl/display/SSGINode.js'
-import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { turbulence } from './haze.ts'
 import { pref } from './text.ts'
 import { screenPrint } from './edition.ts'
@@ -12,7 +11,6 @@ import type { Winter } from './winter.ts'
 import { printShader } from './screenPrint.ts'
 
 // One depth sample bounds both headlight lobes and the drifting ground fog.
-// getViewPosition handles the different WebGPU and WebGL clip depth ranges.
 export function finish(
   renderer: T.WebGPURenderer,
   scene: T.Scene,
@@ -91,29 +89,18 @@ export function finish(
   const excess = luma.sub(1.5).max(0)
   const ceiling = excess.div(excess.mul(0.5).add(1)).add(1.5)
   const glow = bloom(N.vec4(color.rgb.mul(ceiling.div(luma.max(1.5))), 1), 0.39, 0.54, 0.79)
-  // Both screen-space effects can reconstruct normals from opaque depth.
-  // Three's declarations currently require a normal texture even in that mode.
-  const native = renderer.coordinateSystem === T.WebGPUCoordinateSystem
-  const gi = native ? ssgi(color, depth, null!, camera) : null
-  const contact = native ? null : ao(depth, null!, camera)
-  if (gi) {
-    gi.useTemporalFiltering = false
-    gi.radius.value = 1.6
-    gi.aoIntensity.value = 0.65
-    gi.giIntensity.value = 1.8
-  }
-  if (contact) {
-    contact.useTemporalFiltering = false
-    contact.radius.value = 1.1
-  }
+  // SSGI reconstructs normals from depth when the normal texture is null.
+  const gi = ssgi(color, depth, null!, camera)
+  gi.useTemporalFiltering = false
+  gi.radius.value = 1.6
+  gi.aoIntensity.value = 0.65
+  gi.giIntensity.value = 1.8
   const print = printShader(color)
   const grade = (hdr: T.Node) => N.renderOutput(hdr, T.ACESFilmicToneMapping, T.SRGBColorSpace)
   function film(q: number, day: boolean) {
     let hdr: T.Node<'vec3'> = color.rgb
     if (q >= 2 && !day) {
-      if (gi) {
-        hdr = hdr.mul(gi.getAONode().mul(0.68).add(0.32)).add(gi.getGINode().rgb.mul(0.42))
-      } else if (contact) hdr = hdr.mul(contact.mul(0.5).add(0.5))
+      hdr = hdr.mul(gi.getAONode().mul(0.68).add(0.32)).add(gi.getGINode().rgb.mul(0.42))
     }
     if (q > 0) hdr = hdr.add(N.vec4(glow).rgb)
     if (!day) {
@@ -153,11 +140,8 @@ export function finish(
     if (!variants.has(key)) variants.set(key, ink ? print : film(q, daylight))
     const output = variants.get(key)!
     if (pipeline.outputNode !== output) {
-      if (gi) {
-        gi.sliceCount.value = q === 3 ? 4 : 3
-        gi.stepCount.value = q === 3 ? 12 : 8
-      }
-      if (contact) contact.samples.value = q === 3 ? 24 : 12
+      gi.sliceCount.value = q === 3 ? 4 : 3
+      gi.stepCount.value = q === 3 ? 12 : 8
       pipeline.outputNode = output
       pipeline.needsUpdate = true
     }

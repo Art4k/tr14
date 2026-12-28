@@ -1,4 +1,4 @@
-import { launch } from './launch.mjs'
+import { graphicsError, launch, adapterName } from './launch.mjs'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 const { cameras, sources } = JSON.parse(readFileSync('geodata/references.json'))
@@ -19,7 +19,7 @@ try {
     console.error(e.message)
   })
   p.on('console', (m) => {
-    if (m.type() === 'error' || /INVALID_OPERATION|context lost/i.test(m.text())) {
+    if (graphicsError(m)) {
       errors.push(m.text())
       console.error(m.text().slice(-800))
     }
@@ -57,11 +57,8 @@ try {
           last = t
         }
         dt.sort((a, b) => a - b)
-        const gl = document.querySelector('canvas').getContext('webgl2')
-        const ext = gl.getExtension('WEBGL_debug_renderer_info')
         return {
           ...document.body.dataset,
-          adapter: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'masked',
           fps: (1000 * frames) / (last - start),
           p95: dt[Math.floor(0.95 * dt.length)],
         }
@@ -70,7 +67,7 @@ try {
     )
     assert.deepEqual(errors, [])
     assert(+data.sections > 0 && +data.sections < 95)
-    console.log(id, JSON.stringify(data))
+    console.log(id, JSON.stringify({ ...data, adapter: await adapterName(p) }))
     await p.screenshot({
       path:
         (process.env.OUT || 'screenshots/baltupiai') +

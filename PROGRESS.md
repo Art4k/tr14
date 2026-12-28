@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-28 · WebGPU-only startup
+
+Both maps, both visual styles and the fleet inspector now require WebGPU. The startup check requests one adapter and one device, then hands that device to Three's WebGPU backend. The old query switch and automatic renderer fallback have been removed. Snow uses the compute pass on every quality setting. High and Ultra retain screen-space indirect lighting.
+
+The [one-page guide](screenshots/webgpu/setup.jpg) uses the existing departure artwork. It distinguishes an insecure origin, missing API, inaccessible adapter, device startup failure and a lost graphics device. It offers English and Lithuanian instructions, a browser settings address where applicable and a retry that preserves the URL. Guidance follows [Chrome troubleshooting](https://developer.chrome.com/docs/web-platform/webgpu/troubleshooting-tips), [Firefox performance settings](https://support.mozilla.org/en-US/kb/performance-settings), [Microsoft Edge settings](https://learn.microsoft.com/en-us/troubleshoot/microsoft-edge/performance/edge-crashes-fails-to-launch) and [WebKit's Safari release notes](https://webkit.org/blog/17333/).
+
+The production build and all 91 tests passed. The [browser checks](tests/webgpu.mjs) exercised five blocked startup cases at widths from 320 to 1366 pixels, both languages, copying the settings address, retry and simulated device loss with a live Intel WebGPU inspector. A separate clean headless Brave session returned no adapter and opened the guide. The Vulkan test session drove and resumed both visual styles independently. The Ultra skyline check passed in snow and a whiteout.
+
+The four-client district check matched 3,163 snow samples after reconnect. A rendered guest recovered its room, inventory and position while the vehicle model was delayed. The separate two-window Classic run under a memory limit ended with SIGTERM while the second client was loading. Its full co-op trip remains unverified.
+
 ## 2026-12-28 · WebGPU renderer and winter effects
 
 Both maps and the vehicle inspector now start through [WebGPURenderer](https://threejs.org/manual/pages/webgpurenderer) in Three.js r188. Vite resolves the core imports used by the GLTF loaders to the same module. The city, vehicle surfaces, windows, windscreen, atmosphere, river, snow relief and [Screen print](screenshots/webgpu/print-drive.jpg) use Three.js Shading Language. The old GLSL patches and EffectComposer passes have been removed.

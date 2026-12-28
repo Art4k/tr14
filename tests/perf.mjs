@@ -1,4 +1,4 @@
-import { launch } from './launch.mjs'
+import { launch, adapterName } from './launch.mjs'
 const browser = await launch()
 try {
   const p = await browser.newPage({
@@ -24,12 +24,7 @@ try {
   if (process.env.PRINT) url.searchParams.set('style', 'print')
   await p.goto(url.href)
   await p.waitForSelector('body[data-ready]', { state: 'attached', timeout: 45000 })
-  console.log(
-    await p.evaluate(() => {
-      const gl = document.querySelector('canvas').getContext('webgl2')
-      return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)
-    }),
-  )
+  console.log(await adapterName(p))
   await p.locator('[data-cmd=solo]').click()
   await p.waitForSelector('#hud.play')
   if (bus?.model !== (process.env.IKARUS ? 'ikarus' : 'skoda')) throw Error('Wrong vehicle')

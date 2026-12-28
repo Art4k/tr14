@@ -1,10 +1,10 @@
-import { launch } from './launch.mjs'
+import { graphicsError, launch } from './launch.mjs'
 const b = await launch()
 const p = await b.newPage({ viewport: { width: 1254, height: 836 } })
 const errors = []
 p.on('pageerror', (e) => errors.push(e.message))
 p.on('console', (m) => {
-  if (m.type() === 'error' || m.text().includes('GL_INVALID_OPERATION')) errors.push(m.text())
+  if (graphicsError(m)) errors.push(m.text())
   if (m.type() !== 'debug') console.log(m.text().slice(0, 480))
 })
 await p.goto(

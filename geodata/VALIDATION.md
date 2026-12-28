@@ -15,7 +15,7 @@ OUT=.tools/balt/check/night WIDTH=1440 HEIGHT=810 sh tests/server-run.sh node te
 OUT=.tools/balt/check/top OVERHEAD=1 sh tests/server-run.sh node tests/baltViews.mjs
 ```
 
-Append camera IDs to limit a run. For example, append `cycle signals` for the two sides of the refuge. The browser test checks WebGL errors and active section counts. Each comparison with the source is visual. To repeat a view manually, open [the northbound signal view](http://127.0.0.1:1615/?day&balt=-323,417,2,1.65,4,84). The fields are X, Z, grid bearing clockwise from north, eye height, pitch and horizontal field of view. Remove `day&` for winter night. For orthophotos, the tool extracts the source bounds and matches the centre and square extent of the 780 px reference. Compare the road axes and wall bases first. Roof displacement in aerial photography and unknown street-camera lenses preclude a pixel registration claim.
+Append camera IDs to limit a run. For example, append `cycle signals` for the two sides of the refuge. The browser test checks WebGPU errors and active section counts. Each comparison with the source is visual. To repeat a view manually, open [the northbound signal view](http://127.0.0.1:1615/?day&balt=-323,417,2,1.65,4,84). The fields are X, Z, grid bearing clockwise from north, eye height, pitch and horizontal field of view. Remove `day&` for winter night. For orthophotos, the tool extracts the source bounds and matches the centre and square extent of the 780 px reference. Compare the road axes and wall bases first. Roof displacement in aerial photography and unknown street-camera lenses preclude a pixel registration claim.
 
 ## Geographical layout
 

@@ -17,8 +17,36 @@
         <footer><span>Vilnius · LT</span><output>5%</output></footer>
         <button type="button" hidden></button>
       </section>
+      <main id="gpu-guide" aria-labelledby="gpu-title" hidden>
+        <div>
+          <header>
+            <b>02</b> Vilnius
+            <nav>
+              <button type="button" lang="en" aria-label="English">EN</button>
+              <button type="button" lang="lt" aria-label="Lietuvių">LT</button>
+            </nav>
+          </header>
+          <h1 id="gpu-title" tabindex="-1"><span></span> <em>WebGPU</em></h1>
+          <p></p>
+          <ol></ol>
+          <button class="retry" type="button">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              aria-hidden="true"
+            >
+              <path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6" />
+            </svg>
+            <span></span>
+          </button>
+        </div>
+      </main>
     </div>
     <div id="ui" inert></div>
-    <script type="module" src="/client/main.ts"></script>
+    <script type="module" src="/client/start.ts"></script>
   </body>
 </html>

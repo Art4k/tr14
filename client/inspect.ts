@@ -1,4 +1,3 @@
-import { createRenderer } from './renderer.ts'
 import { loadCrew, worker } from './worker.ts'
 import { fleet, modelOf } from '../shared/fleet.ts'
 import * as T from 'three/webgpu'
@@ -7,10 +6,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { vehicle } from './vehicle.ts'
 import { vehicleLights } from './scene.ts'
 import { tr } from './text.ts'
-export async function inspect() {
+export async function inspect(renderer: T.WebGPURenderer) {
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(20, 1, 0.025, 200),
-    renderer = await createRenderer(true)
+    camera = new T.PerspectiveCamera(20, 1, 0.025, 200)
   document.getElementById('ui')!.style.pointerEvents = 'none'
   document.body.append(renderer.domElement)
   const controls = new OrbitControls(camera, renderer.domElement)

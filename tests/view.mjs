@@ -1,4 +1,4 @@
-import { launch } from './launch.mjs'
+import { graphicsError, launch } from './launch.mjs'
 import assert from 'node:assert/strict'
 const b = await launch()
 try {
@@ -6,7 +6,7 @@ try {
   const errors = []
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('console', (m) => {
-    if (m.type() === 'error' || m.text().includes('GL_INVALID_OPERATION')) errors.push(m.text())
+    if (graphicsError(m)) errors.push(m.text())
   })
   await p.addInitScript(
     () => (localStorage.settings = JSON.stringify({ quality: 2, scale: 1, dynamic: false })),

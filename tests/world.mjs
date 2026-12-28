@@ -1,4 +1,4 @@
-import { launch } from './launch.mjs'
+import { graphicsError, launch } from './launch.mjs'
 import { line, site } from '../shared/route.ts'
 import assert from 'node:assert/strict'
 
@@ -36,7 +36,7 @@ try {
   const errors = []
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('console', (m) => {
-    if (m.type() === 'error' || /INVALID_OPERATION|context lost/i.test(m.text())) errors.push(m.text())
+    if (graphicsError(m)) errors.push(m.text())
   })
   await p.addInitScript(
     () => (localStorage.settings = JSON.stringify({ quality: 2, scale: 1, dynamic: false })),

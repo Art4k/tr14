@@ -13,14 +13,14 @@
 
 ## Loading
 
-- Native WebGPU needs a browser and driver that expose an adapter on localhost or HTTPS. The default Brave session here selected WebGL 2. An isolated Vulkan test session exposed the Intel adapter. F3 reports the active renderer. Losing the device triggers one recovery attempt on WebGL 2. A reconnect is still subject to the room timeout.
+- Both routes and the inspector require a working WebGPU device. A browser can expose the API without providing an adapter. This happened in clean headless Brave on this Linux system. The isolated Vulkan test browser used the Intel adapter. The guide cannot enable unsupported drivers, change a browser policy or make a plain HTTP LAN origin secure. Opening the guide after device loss does not extend the 45-second reconnect window.
 
 - The loading screen moves rendering of the first street view ahead of the menu. Startup can still take several seconds on an integrated GPU. Changing the vehicle or resuming far from the departure point can require additional work after selecting a game. The progress indicator follows completed stages, so a large model or shader can hold it at one percentage for a while.
 - Returning to an interrupted multiplayer session in the same tab skips the departure preview. Continue becomes available before the city and vehicle finish loading. The server keeps its existing 45-second reconnect window. A slow reload or network connection can still exceed it. Two concurrent 3D clients on this 16 GB machine put memory under pressure and caused stalls during camera changes.
 
 ## Winter squall and Screen print
 
-- High and Ultra on WebGPU estimate near-field light bounce and contact shading from the visible colour and depth buffers. WebGL 2 uses ambient occlusion without the indirect colour term. Off-screen objects contribute no bounce. Thin silhouettes and transparent glass can give imperfect occlusion. Screen print keeps its own outlines and shading.
+- High and Ultra on WebGPU estimate near-field light bounce and contact shading from the visible colour and depth buffers. Off-screen objects contribute no bounce. Thin silhouettes and transparent glass can give imperfect occlusion. Screen print keeps its own outlines and shading.
 - The headlamp patterns are procedural approximations. The windscreen keeps one shared heat, snow and water state. Droplet shapes, runoff and fine streaks are drawn locally. The wiper crank and glass condition follow the server.
 
 - During a whiteout, distant buildings can disappear into the snow. The main view includes light scattered by blowing snow. Mirrors and wet road reflections use a simpler distance fade and can look clearer than the direct view.

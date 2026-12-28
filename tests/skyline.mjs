@@ -30,7 +30,6 @@ try {
     if (!clear) {
       const url = new URL(base)
       url.searchParams.set('balt', camera)
-      if (process.env.WEBGL) url.searchParams.set('webgl', '')
       await page.goto(url.href)
     } else await page.evaluate((pose) => (location.hash = pose), camera)
     await page.waitForFunction(

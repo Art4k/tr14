@@ -1,4 +1,4 @@
-import { launch } from './launch.mjs'
+import { graphicsError, launch } from './launch.mjs'
 import { strict as assert } from 'node:assert'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -10,8 +10,7 @@ try {
   let g
   page.on('pageerror', (err) => errors.push(err.message))
   page.on('console', (m) => {
-    if (m.type() === 'error' || m.text().includes('GL_INVALID_OPERATION'))
-      errors.push(m.text().slice(-600))
+    if (graphicsError(m)) errors.push(m.text().slice(-600))
   })
   page.on('websocket', (ws) => {
     if (ws.url().endsWith('/room'))

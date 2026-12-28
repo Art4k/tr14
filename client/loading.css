@@ -141,7 +141,7 @@
     object-position: 30% center;
   }
 }
-#departure button {
+#departure section button {
   position: absolute;
   top: calc(100% + 1.4em);
   right: 0;
@@ -150,7 +150,7 @@
   text-transform: uppercase;
   color: #e9dac4;
 }
-#departure button:hover {
+#departure section button:hover {
   color: var(--signal);
 }
 #ui.returning {

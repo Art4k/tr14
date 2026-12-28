@@ -57,7 +57,9 @@ The server stores signed millimetres and an eight-bit slurry fraction per modifi
 
 ## Browser
 
-The loading artwork is part of the HTML. Four completed asset groups advance the indicator in `client/scene.ts`. Before the menu becomes interactive, `client/main.ts` draws a local preview at the initial player position and then the menu view. A WebGL fence checks completion while the browser can still paint. The preview creates no room, inventory writes or session. Entering a shift keeps the cover in place until the requested vehicle is active and the first gameplay view has rendered.
+The HTML contains the departure artwork and the WebGPU guide. `client/start.ts` checks the secure context and requests a single adapter and device before importing the renderer. `client/renderer.ts` gives that device to Three's `WebGPUBackend`, with the common renderer and standard node library shared by the game and fleet inspector. The canvas must configure successfully before the city or fleet starts loading. A lost device reloads into the guide once using a browser history flag. Retry keeps the current URL and the existing room credentials in their usual storage.
+
+Four completed asset groups advance the indicator in `client/scene.ts`. Before the menu becomes interactive, `client/main.ts` draws a local preview at the initial player position and then the menu view. Animation frames let the browser paint the loading screen between stages. The preview creates no room, inventory writes or session. Entering a shift keeps the cover in place until the requested vehicle is active and the first gameplay view has rendered.
 
 An interrupted multiplayer client in the same tab can select Continue over a still backdrop as soon as its assets are ready. Skipping the departure preview leaves more of the 45-second reconnect window available. The tab stores a per-edition marker for this shortcut and clears it on a deliberate disconnect. The server still verifies the resume token. A waiting lobby holds the rendered background while roster updates continue through the socket.
 

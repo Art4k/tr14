@@ -1,6 +1,12 @@
 # Performance
 
-## 2026-12-28 · WebGPU and WebGL 2 verification
+## 2026-12-28 · WebGPU startup and guide
+
+The production entry script is 11.92 kB minified and 5.05 kB gzip. The first page also loads the existing departure photograph, local fonts and styles. In the five blocked startup cases the browser requested no renderer chunks, city survey or vehicle models and opened no room socket. A successful startup loads the WebGPU renderer chunk on demand. It is 557.66 kB minified and 155.60 kB gzip, down from about 653 kB and 182 kB. Vite still reports its large chunk advisory.
+
+The Ultra Didlaukio Street regression sampled sky, wall, lit windows and street at 44, 47, 123 and 69 in snow and 86, 81, 121 and 143 in a whiteout. These are image checks. No new frame-rate measurements were taken.
+
+## 2026-12-28 · Earlier dual-backend verification
 
 The production build includes one Three.js renderer module for both backends, about 653 kB minified and 182 kB gzip. Vite reports its standard large-chunk advisory. The previous renderer measurements below are historical. This migration was checked for visual correctness without a new frame-rate benchmark.
 

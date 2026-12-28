@@ -20,9 +20,9 @@ npm ci
 npm run dev
 ```
 
-Open [the game](http://127.0.0.1:1615) in a desktop browser with WebGPU or WebGL 2. Choose **New Game** to play alone. **Continue** resumes the most recent session from this browser. The room code and private resume token are stored locally. A private window has its own identity. **Create Lobby** gives a five-character invitation. Crew members open the same server address and choose **Join Lobby**. Everyone clicks Ready and the host clicks Start. A disconnected player has 45 seconds of active play to return with their gear. After that, supplies go to the central locker and any mail they were carrying returns to its kiosk. The host can remove lobby occupants or restart a run.
+Open [the game](http://127.0.0.1:1615) in a desktop browser with **WebGPU**. Choose **New Game** to play alone. **Continue** resumes the most recent session from this browser. The room code and private resume token are stored locally. A private window has its own identity. **Create Lobby** gives a five-character invitation. Crew members open the same server address and choose **Join Lobby**. Everyone clicks Ready and the host clicks Start. A disconnected player has 45 seconds of active play to return with their gear. After that, supplies go to the central locker and any mail they were carrying returns to its kiosk. The host can remove lobby occupants or restart a run.
 
-The game and vehicle inspector use [Three.js WebGPURenderer](https://threejs.org/manual/pages/webgpurenderer). Open the game on localhost or HTTPS for WebGPU. Press **F3** during play to see the active backend. If the browser offers no WebGPU adapter, Three uses WebGL 2 automatically. To check the compatibility path explicitly, open [the WebGL 2 view](http://127.0.0.1:1615/?webgl).
+The game and vehicle inspector require WebGPU. Use localhost or 127.0.0.1 on the computer running the server. Other devices need HTTPS. If WebGPU is unavailable, the [setup guide](screenshots/webgpu/setup.jpg) opens before the city downloads. Choose English or Lithuanian, follow the steps for your browser, then select **Try again**. If the graphics device disconnects during play, retry and choose **Continue** to resume an available session.
 
 [Start in Ultra](http://127.0.0.1:1615/?ultra) or choose **Settings → Quality → Ultra** for a fixed 122% render scale. New browsers start in Ultra. Opening the normal URL keeps existing settings. For lower power hardware, try **Low** with **Adaptive scale**. Adjust **View distance** and **Snowfall** independently.
 
@@ -150,20 +150,13 @@ npm start
 
 Restart the production server after each rebuild so it picks up the new asset filenames. Use `npm run dev` for live previews during editing.
 
-To serve on a private LAN use `HOST=0.0.0.0 PORT=1615 npm start`. Other players enter the host's LAN address and port in their browsers. A room code joins players on the same server. For internet hosting place a single production process behind a TLS reverse proxy, forward the original Host header and allow WebSocket upgrades at /room. Use a persistent writable SAVE_DIR for solo saves. The default is .saves. The web client chooses wss on HTTPS. No external service or deployment is configured.
+For LAN or internet play, put a single production process behind a TLS reverse proxy. Forward the original Host header and allow WebSocket upgrades at `/room`. Share the HTTPS address with other players and use a certificate their devices trust. A plain HTTP LAN address blocks WebGPU. A room code joins players on the same server. Use a persistent writable SAVE_DIR for solo saves. The default is .saves. The web client chooses wss on HTTPS. No external service or deployment is configured.
 
 Voice is optional. It requests microphone access only after **B** or the menu voice action. Use HTTPS or localhost. Direct peer connections use empty ICE server configuration by default. To support peers separated by NAT, configure VITE_ICE_SERVERS as a JSON array of RTCIceServer entries at build time with your own STUN and TURN service. Browser build variables are visible to clients, so avoid embedding permanent private credentials. Text and pings remain available.
 
 ## Verification and authoring
 
-The regular browser checks use the available backend. With the local Linux Brave installation, `WEBGPU=1` starts an isolated test browser with Vulkan enabled and requires WebGPU. `WEBGL=1` forces the compatibility backend in the skyline test. The tests leave the desktop browser configuration unchanged.
-
-```sh
-WEBGPU=1 QUALITY=3 sh tests/server-run.sh node tests/skyline.mjs
-WEBGL=1 QUALITY=3 sh tests/server-run.sh node tests/skyline.mjs
-WEBGPU=1 sh tests/server-run.sh node tests/styles.mjs
-WEBGPU=1 sh tests/server-run.sh node tests/reconnect.mjs
-```
+The browser checks use WebGPU. On this Linux setup Playwright launches an isolated Brave process with Vulkan enabled. The tests leave your desktop browser configuration unchanged. `tests/webgpu.mjs` checks the startup guide, then injects a device loss during a real vehicle inspection and retries. Set `GUIDE_ONLY=1` for just the guide checks.
 
 ```sh
 npm test
@@ -172,7 +165,9 @@ npx playwright install chromium --only-shell
 node_modules/.bin/tsx tests/handlingBench.ts
 node_modules/.bin/tsx tests/snowBench.ts
 sh tests/server-run.sh node tests/snow.mjs
-sh tests/server-run.sh node tests/skyline.mjs
+sh tests/server-run.sh node tests/webgpu.mjs
+sh tests/server-run.sh node tests/reconnect.mjs
+QUALITY=3 sh tests/server-run.sh node tests/skyline.mjs
 SNOW=1 DISTRICT=1 sh tests/server-run.sh node tests/network.mjs
 sh tests/server-run.sh node tests/handling.mjs
 ULTRA=1 sh tests/server-run.sh node tests/handling.mjs

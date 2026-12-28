@@ -24,7 +24,7 @@ export class Winter {
   private resolution = new T.Vector2(1280, 720)
   private total = 62000
 
-  private advance?: (count: number) => void
+  private readonly advance: (count: number) => void
   readonly uniforms = {
     t: N.uniform(0),
     wind: N.uniform(0),
@@ -106,33 +106,27 @@ export class Winter {
       return { location: N.vec4(pos.xyz.mul(size).add(shift), size), velocity }
     }
     const seed = N.attribute('aSeed', 'vec4')
-    let state: { location: T.Node<'vec4'>; velocity: T.Node<'vec3'> }
-    if (renderer.coordinateSystem === T.WebGPUCoordinateSystem) {
-      // A single dispatch feeds all cameras. Use aligned storage and bind
-      // the output directly as instanced vertex data, without CPU readback.
-      const positions = N.instancedArray(aPos, 'vec4'),
-        seeds = N.instancedArray(aSeed, 'vec4')
-      const locations = N.instancedArray(this.total, 'vec4'),
-        velocities = N.instancedArray(this.total, 'vec4')
-      const move = N.Fn(() => {
-        const i = N.instanceIndex
-        const flake = advect(positions.element(i), seeds.element(i))
-        locations.element(i).assign(flake.location)
-        velocities.element(i).assign(N.vec4(flake.velocity, 0))
-      })().compute(this.total)
-      this.advance = (count) => {
-        move.count = count
-        renderer.compute(move)
-      }
-      g.setAttribute('aLocation', locations.value)
-      g.setAttribute('aVelocity', velocities.value)
-      state = {
-        location: N.attribute('aLocation', 'vec4'),
-        velocity: N.attribute('aVelocity', 'vec4').xyz,
-      }
-    } else {
-      g.setAttribute('aPos', new T.InstancedBufferAttribute(aPos, 4))
-      state = advect(N.attribute('aPos', 'vec4'), seed)
+    // A single dispatch feeds all cameras. Use aligned storage and bind
+    // the output directly as instanced vertex data, without CPU readback.
+    const positions = N.instancedArray(aPos, 'vec4'),
+      seeds = N.instancedArray(aSeed, 'vec4')
+    const locations = N.instancedArray(this.total, 'vec4'),
+      velocities = N.instancedArray(this.total, 'vec4')
+    const move = N.Fn(() => {
+      const i = N.instanceIndex
+      const flake = advect(positions.element(i), seeds.element(i))
+      locations.element(i).assign(flake.location)
+      velocities.element(i).assign(N.vec4(flake.velocity, 0))
+    })().compute(this.total)
+    this.advance = (count) => {
+      move.count = count
+      renderer.compute(move)
+    }
+    g.setAttribute('aLocation', locations.value)
+    g.setAttribute('aVelocity', velocities.value)
+    const state = {
+      location: N.attribute('aLocation', 'vec4'),
+      velocity: N.attribute('aVelocity', 'vec4').xyz,
     }
     const snowMat = new T.MeshBasicNodeMaterial({
       transparent: true,
@@ -347,6 +341,6 @@ export class Winter {
     const count = Math.min(this.total, Math.floor(baseCount * flakes))
     this.snow.visible = count > 0
     this.snow.geometry.instanceCount = count
-    if (count) this.advance?.(count)
+    if (count) this.advance(count)
   }
 }
