@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-28 · Distant buildings in snowfall
+
+Reproduced the white blocks on the bend at Didlaukio g. with the Ikarus about 220 m from its objective. The old fog blended every distant surface into the same pale colour while the sky above it stayed dark. The renderer now fades distant objects towards the night horizon and adds light scattered by snow along the viewing direction. The haze stays strongest near street level when the camera pitches.
+
+Compare the [old whiteout](screenshots/skyline/before.jpg) with the same view in [ordinary snow](screenshots/skyline/snow.jpg) and [the new whiteout](screenshots/skyline/whiteout.jpg). The window lights remain visible in ordinary snow. A strong gust can still hide the block. The change leaves the flake count, server weather, road grip and Screen print palette alone.
+
+The [skyline check](tests/skyline.mjs) passed on Low, Medium, High and Ultra. The upper wall and adjacent sky were within three brightness levels in all eight captures. All 84 automated tests, the production build and the independent-client Classic run passed, including delivery, driver handover, reconnect and restart.
+
 ## 2026-12-28 · Wet snow and loading
 
 The four suspension contacts now compact a shared snow surface. Load and tyre area determine how far each wheel sinks. A spinning wheel digs through the packed layer and leaves wet slush. Raised edges catch a tyre crossing a rut. The [in-game F3 view](screenshots/snow/ruts.jpg) shows individual sinkage and snow drag. In the [repeat-pass test](PERFORMANCE.md) the Škoda with traction control made more progress in its own ruts. With the wheels spinning, the churned surface slowed the next pass.

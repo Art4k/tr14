@@ -19,7 +19,7 @@ const winterShader = `
   uniform sampler2D tDiffuse, depth, field;
   uniform mat4 invProject, toBus, toWorld;
   uniform vec2 drift;
-  uniform float amount, ground;
+  uniform float amount, ground, mist, density;
   uniform int layers;
   uniform vec3 eye;
   uniform float beam, spacing;
@@ -45,9 +45,7 @@ const winterShader = `
 
   // Sample the wind field along the visible ray. A smooth interval ending
   // at the first opaque surface avoids rings where a sheet meets the road.
-  float spindrift(vec3 ray) {
-    float distance = length(ray);
-    vec3 dir = ray / max(distance,.001);
+  float spindrift(vec3 dir, float distance) {
     float opacity = 0.;
     for(int i=0;i<4;i++) {
       if(i>=layers) break;
@@ -70,8 +68,17 @@ const winterShader = `
       float z = texture2D(depth,vUv).x;
       vec4 hit = invProject * vec4(vec3(vUv,z)*2.-1.,1.);
       vec3 view = hit.xyz / hit.w;
+      // Scattered street light is strongest near the horizon. Integrate
+      // along the same ray for the sky, roofs and streets. Use world up so
+      // the layer stays level when the driver looks up or the bus pitches.
+      float distance = length(view);
+      vec3 dir = mat3(toWorld)*view / max(distance,.001);
+      float low = 1.-smoothstep(.0,.42,dir.y);
+      float optical = density * max(0.,-view.z);
+      float veil = mist * (.14 + .86*low) * (1.-exp(-optical*optical));
+      hdr = mix(hdr,vec3(.245,.241,.246),veil);
       if (layers > 0) {
-        float a = spindrift(mat3(toWorld)*view);
+        float a = spindrift(dir,distance);
         vec3 glow = min(hdr * .6, vec3(.24,.17,.12));
         hdr = mix(hdr,vec3(.21,.226,.255)+glow,a);
       }
@@ -144,6 +151,8 @@ export function finish(
       field: { value: turbulence },
       drift: { value: winter.drift },
       amount: { value: 0 },
+      mist: { value: 0 },
+      density: { value: 0 },
       ground: winter.snow.material.uniforms.ground,
       layers: { value: 0 },
       eye: { value: new T.Vector3() },
@@ -180,6 +189,8 @@ export function finish(
     u.toneMappingExposure.value = renderer.toneMappingExposure
     u.layers.value = [0, 2, 3, 4][pref.quality]
     u.amount.value = winter.amount
+    u.mist.value = winter.mist
+    u.density.value = winter.fog.density
     u.beam.value =
       !ink && root.visible && winter.snow.material.uniforms.light.value ? winter.amount * 0.66 : 0
     if (u.beam.value) {

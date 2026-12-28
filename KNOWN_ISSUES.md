@@ -15,6 +15,7 @@
 
 ## Winter squall and Screen print
 
+- During a whiteout, distant buildings can disappear into the snow. The main view includes light scattered by blowing snow. Mirrors and wet road reflections use a simpler distance fade and can look clearer than the direct view.
 - The Baltupio Street comparisons use a parked Škoda, the same camera and a chosen storm strength in the live renderer. The playable shift starts at Jono Kazlausko. The district keeps its surveyed road layout and stowed collectors. Vehicles, crossings, pedestrians and lamps can occupy different positions from the concept art.
 - Drifting powder and headlight beams end at the first opaque surface visible to the main camera. Glass does not block them. Snow crust on the vehicle is a material detail. Only the playable vehicle changes the road surface.
 - Low reduces flake counts and omits bloom and drifting powder. Screen print deliberately groups small details into blocks of colour. Its dots and fine edges can shimmer in motion at low render scales. Raise the scale for finer detail when the GPU allows.

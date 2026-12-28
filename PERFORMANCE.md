@@ -1,5 +1,18 @@
 # Performance
 
+## 2026-12-28 · Skyline visibility
+
+The existing winter post-processing pass uses the scene depth and camera orientation to shade the mist. It requires no additional render target, geometry or texture lookup. With the Ikarus on Didlaukio g. at 1152 × 648 on Medium, both builds drew 15 sections in 340 calls. The triangle counts matched at 388,788 during ordinary snowfall and 404,274 in the gust.
+
+The table compares median brightness on the upper floors of Didlaukio g. 19 and in the adjacent sky. The samples use two 48 × 38 pixel areas at the same elevation. Values are on a 0–255 scale. Moving flakes and clouds cause small variations between captures.
+
+Weather | Previous wall | Previous sky | Updated wall | Updated sky
+---|---:|---:|---:|---:
+Ordinary snow | 86 | 62 | 43 | 43
+Whiteout | 176 | 134 | 83 | 84
+
+Run `sh tests/server-run.sh node tests/skyline.mjs` after a production build to repeat the two views. The test also checks window contrast during ordinary snow and stronger haze at street level in a gust.
+
 ## 2026-12-28 · Deformable snow and departure
 
 Run `node_modules/.bin/tsx tests/snowBench.ts` to repeat these eight-second launches. Each test starts from rest on a flat bed at full throttle with steering assist off. The second launch follows the first pass on the same bed. Distances are in metres. The last column measures rear wheel sinkage at the end of the second pass.

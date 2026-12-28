@@ -10,8 +10,8 @@ import { site, sites, elevation } from '../shared/route.ts'
 // integrated to the visible surface in finish.ts.
 export class Winter {
   private windTime = 0
-  private squallColor = new T.Color(0xb5aba4)
   fog = new T.FogExp2(0x0b101b, 0.0185)
+  mist = 0
   snow: T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial>
   amount = 0
   drift = new T.Vector2()
@@ -273,11 +273,15 @@ export class Winter {
     focus?: { x: number; z: number },
   ) {
     const ink = screenPrint.value
-    const { snow, wind, density, flakes } = squall(storm, pref.weather, ink)
+    const { snow, wind, density, flakes, mist } = squall(storm, pref.weather, ink)
     const baseFog = focus ? Math.max(0.008, (0.0134 - quality * 0.0018) / pref.range) : 0.0168
-    this.fog.density = baseFog + density
-    this.fog.color.setHex(ink ? 0x213f4a : 0x1c283b)
-    if (!ink) this.fog.color.lerp(this.squallColor, snow * (0.124 + 0.69 * storm))
+    // Part of the distance fade now comes from the low mist in finish.ts.
+    // Keep the original clear-air range when the player turns snowfall off.
+    this.fog.density = baseFog * (ink ? 1 : 1 - 0.18 * snow) + density
+    // Fully obscured geometry converges on the night horizon. Brightening
+    // this colour in a gust used to paint solid white cutouts against clouds.
+    this.fog.color.setHex(ink ? 0x213f4a : 0x1c2432)
+    this.mist = mist
     // Integrate speed. Multiplying current wind by the entire shift duration
     // caused flakes to teleport each time a late-game gust began.
     const delta = t - this.lastTime

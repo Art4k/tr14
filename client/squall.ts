@@ -7,7 +7,10 @@ export function squall(storm: number, weather: number, print: boolean) {
   return {
     snow,
     wind: print ? 0.07 + 0.3 * gust : 0.48 + 0.52 * gust,
-    density: print ? 0.005 * snow : 0.0075 * snow + 0.015 * snow * gust,
+    // Extinction and the light scattered by low blowing snow are separate.
+    // A window can still be visible above a road covered in spindrift.
+    density: print ? 0.005 * snow : snow * (0.003 + 0.0065 * gust),
+    mist: print ? 0 : snow * (0.16 + 0.63 * gust * gust),
     flakes: rate * (print ? 0.25 : 1.25) * (1 + 0.25 * gust),
   }
 }

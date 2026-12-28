@@ -155,6 +155,7 @@ npx playwright install chromium --only-shell
 node_modules/.bin/tsx tests/handlingBench.ts
 node_modules/.bin/tsx tests/snowBench.ts
 sh tests/server-run.sh node tests/snow.mjs
+sh tests/server-run.sh node tests/skyline.mjs
 SNOW=1 DISTRICT=1 sh tests/server-run.sh node tests/network.mjs
 sh tests/server-run.sh node tests/handling.mjs
 QUALITY=2 sh tests/server-run.sh node tests/styles.mjs
