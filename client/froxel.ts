@@ -2,7 +2,7 @@ import * as T from 'three/webgpu'
 import * as N from 'three/tsl'
 import type { SunLight } from 'three/addons/lights/SunLight.js'
 import type { Winter } from './winter.ts'
-import type { DistrictLights } from './districtLights.ts'
+import { lightCone, type DistrictLights } from './districtLights.ts'
 import { turbulence } from './haze.ts'
 
 // View-aligned cells with logarithmic depth. One ray per column integrates
@@ -69,6 +69,8 @@ export function froxels(
     lightDir = N.uniform(new T.Vector3())
   const positions = Array.from({ length: limit }, () => new T.Vector4())
   const colors = Array.from({ length: limit }, () => new T.Vector4())
+  const axes = Array.from({ length: limit }, () => new T.Vector4())
+  const cones = N.uniformArray(axes, 'vec4' as const)
   const points = N.uniformArray(positions, 'vec4' as const),
     radiance = N.uniformArray(colors, 'vec4' as const),
     total = N.uniform(0, 'int')
@@ -140,11 +142,16 @@ export function froxels(
       const d2 = delta.dot(delta)
       N.If(d2.lessThan(lamp.w), () => {
         const incoming = delta.mul(N.inverseSqrt(d2.max(0.05)))
+        // The cone points from fixture to froxel. Use the same angular
+        // falloff as the clustered light, including parked headlights.
+        const cone = cones.element(i)
+        const beam = N.smoothstep(0, 1, incoming.negate().dot(cone.xyz).sub(cone.w))
         const falloff = d2.div(lamp.w).oneMinus().pow2().div(d2.add(1.4))
         const visible = energy.w.greaterThan(0.5).select(street, N.float(1))
         sum.addAssign(
           energy.rgb
             .mul(falloff)
+            .mul(beam)
             .mul(phase(ray.dot(incoming)))
             .mul(visible),
         )
@@ -201,7 +208,8 @@ export function froxels(
       if (l.intensity < 0.2 || !l.visible) continue
       const range = l instanceof T.PointLight || l instanceof T.SpotLight ? l.distance : 10
       positions[n].set(l.position.x, l.position.y, l.position.z, range * range)
-      const energy = l.intensity * (l instanceof T.SpotLight ? 0.36 : 1)
+      lightCone(l, axes[n])
+      const energy = l.intensity * (l instanceof T.IESSpotLight ? 0.36 : 1)
       colors[n].set(
         l.color.r * energy,
         l.color.g * energy,

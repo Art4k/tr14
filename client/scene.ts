@@ -1,5 +1,7 @@
 import { froxels } from './froxel.ts'
-import { atmosphere } from './atmosphere.ts'
+import { updateWindows } from './windowLight.ts'
+import { turbulence } from './haze.ts'
+import { atmosphere, cloudTransmission } from './atmosphere.ts'
 import { WinterProbes } from './probeVolume.ts'
 import { deformSnow } from './snowTracks.ts'
 import { footSnow, grittedSnow, powder, wornYard } from './baltWinter.ts'
@@ -115,6 +117,7 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
       city.illumination.sources,
       balt.active ? ground : (_x, z) => elevation(-z),
       daylight,
+      winter.uniforms.t.value,
     )
     haloDensity.value = winter.fog.density
     const replacement = lastModel !== bus.active
@@ -179,7 +182,11 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
   const survey = params.get('balt')
   const camParam = survey || params.get('world')
   const daylight = params.has('day') && !!survey
-  function districtLight(on: boolean) {
+  const overcast = new T.Color(0xc5c4cc)
+  const sunlight = new T.Color(0xffefd7)
+  function districtLight(on: boolean, t: number, storm: number) {
+    const rise = T.MathUtils.smoothstep(sky.elevation, -5, 9)
+    updateWindows(t, on, daylight ? 1 : rise)
     const ink = screenPrint.value && !daylight
     ambient.color.setHex(daylight ? 0xd4e1f3 : ink ? 0xc3cfce : 0xacbad1)
     ambient.groundColor.setHex(daylight ? 0xa9a5a1 : ink ? 0x9baeb0 : 0x777586)
@@ -188,12 +195,21 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
     moon.intensity = daylight ? 1.5 : ink ? 1.1 : 0.47
     scene.environmentIntensity = 0.42
     if (!sky.night && !ink) {
-      const rise = T.MathUtils.smoothstep(sky.elevation, -5, 9)
       ambient.color.setHex(0xb6cff3)
       ambient.intensity = 0.96 + 2.55 * rise
       scene.environmentIntensity = 0.42 + 0.56 * rise
-      moon.color.setHex(0xff9a5a).lerp(new T.Color(0xffefd7), rise)
+      moon.color.setHex(0xff9a5a).lerp(sunlight, rise)
       moon.intensity = 0.12 + 3.45 * rise
+    }
+    if (!ink && !daylight) {
+      // Less hard moonlight through the cloud banks. Retain the cool snow
+      // bounce, with a warmer diffuse component from low city cloud.
+      const direct = cloudTransmission(turbulence, sky.source, t, storm)
+      const clear = T.MathUtils.smoothstep(direct, 0.035, 0.45)
+      moon.intensity *= 0.39 + 1.24 * clear
+      ambient.intensity *= 1.09 - 0.18 * clear
+      ambient.color.lerp(overcast, (1 - clear) * (0.12 + 0.26 * storm))
+      scene.environmentIntensity *= 0.86 + 0.32 * clear
     }
     cascades.visible = pref.quality >= 2 && !ink
     moon.visible = !cascades.visible
@@ -218,6 +234,9 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
   function menu(t: number) {
     lights(true)
     if (fixedCam && fixedCam.length >= 6 && fixedCam.every(Number.isFinite)) {
+      // Freeze only inspector views for repeatable lighting comparisons.
+      const study = new URLSearchParams(location.search).get('lightTime')
+      if (study !== null && Number.isFinite(+study)) t = T.MathUtils.clamp(+study, 0, 86400)
       if (survey) {
         // Optional vehicle pose and storm strength for repeatable art reviews.
         const [x, z, bearing, eye, pitch, hfov, busX, busZ, heading, gust = 0.32] = fixedCam
@@ -246,7 +265,7 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
           )
           camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
         }
-        districtLight(true)
+        districtLight(true, t, storm)
         balt.update(f, t, storm, top ? eye : 0)
         winter.update(
           t,
@@ -277,7 +296,7 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
         dataset.tris = String(renderer.info.render.triangles)
         return
       }
-      districtLight(false)
+      districtLight(false, t, 0.38)
       const [cx, cy, cz, tx, ty, tz] = fixedCam
       camera.position.set(cx, cy + elevation(-cz), cz)
       camera.lookAt(new V(tx, ty + elevation(-tz), tz))
@@ -312,7 +331,7 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
       const passengerSide = bus.active.model === 'ikarus'
       const eye = world(p, (passengerSide ? 6.75 : -6.64) + 0.41 * Math.sin(t * 0.095), -12.4),
         at = passengerSide ? world(p, 2.09, -1.24) : world(p, 2.56, -2.73)
-      districtLight(true)
+      districtLight(true, t, 0.38)
       if (passengerSide && !screenPrint.value && sky.night) {
         // The kerbside view is backlit by the stop. Lift the shaded paint
         // with cool snow bounce for the preview, including on Low.
@@ -349,7 +368,7 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
       bus.shadow.rotation.set(-Math.PI / 2, 0, 0)
     }
     balt.switch(false)
-    districtLight(false)
+    districtLight(false, t, 0.5)
     camera.position.set(-6.64 + 0.41 * Math.sin(t * 0.095), 1.27, -12.4)
     camera.lookAt(new V(2.56, 1.985, -2.73))
     camera.fov = Math.min(87, Math.max(36, 61 / camera.aspect))

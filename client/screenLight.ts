@@ -192,7 +192,7 @@ export function screenLight(
         1,
       )
     },
-    begin(q: number, active: boolean) {
+    begin(q: number, active: boolean, seconds: number) {
       gi.sliceCount.value = q === 3 ? 4 : 3
       gi.stepCount.value = q === 3 ? 12 : 8
       crevice.samples.value = q === 3 ? 24 : 12
@@ -206,7 +206,7 @@ export function screenLight(
         last.distanceToSquared(camera.position) < 9 &&
         Math.abs(facing.dot(camera.quaternion)) > 0.96
       continuous = active
-      probe.update(active)
+      probe.update(active, seconds)
       if (!active) return
       if (changed) history.setSize(width, height)
       last.copy(camera.position)

@@ -1,3 +1,4 @@
+import { households } from './apartments.ts'
 import type { LightSpot } from './districtLights.ts'
 import * as T from 'three'
 import { letters, masonry, surface as mat } from './baltArchitectureAtlas.ts'
@@ -46,6 +47,7 @@ function mix(x: number) {
 class Tile {
   entrances: { x: number; y: number; z: number; yaw: number }[] = []
   emitters: LightSpot[] = []
+  panes: number[] = []
   points: number[] = []
   normals: number[] = []
   colours: number[] = []
@@ -71,6 +73,10 @@ class Tile {
     g.setAttribute('normal', new T.Int8BufferAttribute(this.normals, 3, true))
     g.setAttribute('color', new T.Uint8BufferAttribute(this.colours, 3, true))
     g.setAttribute('uv', new T.Uint16BufferAttribute(this.uv, 2, true))
+    const rooms = new Float32Array(this.points.length / 3)
+    for (let i = 0; i < this.panes.length; i += 2)
+      rooms.fill(this.panes[i + 1], this.panes[i], this.panes[i] + 4)
+    g.setAttribute('room', new T.BufferAttribute(rooms, 1))
     g.setIndex(this.indices)
     g.computeBoundingSphere()
     const m = new T.Mesh(g, masonry())
@@ -84,6 +90,7 @@ class Tile {
 
 // Local coordinates on one surveyed wall. u points right, v up, d out.
 class Wall {
+  room = 0
   u: number
   v: number
   width: number
@@ -102,17 +109,18 @@ class Wall {
   at(s: number, d = 0) {
     return { x: this.x + s * this.u - d * this.v, z: this.z + s * this.v + d * this.u }
   }
-  emit(s: number, y: number, width: number, shop: boolean, variant: number) {
+  emit(s: number, y: number, width: number, shop: boolean, variant: number, projection = 0) {
     this.out.emitters.push({
-      ...this.at(s, 0.33),
+      ...this.at(s, 0.33 + projection),
+      room: this.room,
       y,
       yaw: Math.atan2(this.v, -this.u),
       width,
       kind: shop ? 'shop' : 'room',
-      priority: shop ? 1 : 0,
-      distance: shop ? 13 : 6,
+      priority: shop ? 1 : this.room ? -1 : 0,
+      distance: shop ? 13 : 7,
       color: variant === 2 ? 0xa9d2fa : variant === 1 ? 0xffbe78 : 0xffdcab,
-      intensity: shop ? 25 : 3.2,
+      intensity: shop ? 25 : this.room ? (projection ? 4.5 : 7.5) : 3.2,
     })
   }
   private patch(
@@ -148,6 +156,7 @@ class Wall {
       nz = a * k - b * h
     const len = Math.hypot(nx, ny, nz)
     if (len < 0.000001) return
+    if (this.room && tile >= mat.window && tile < mat.shop) out.panes.push(start, this.room)
     out.paint(4, (u * nx - v * nz) / len, ny / len, (v * nx + u * nz) / len, c, ao)
     out.points.push(
       px,
@@ -640,6 +649,7 @@ function loggia(
   roof: boolean,
 ) {
   const projection = lod === 0 ? 0.04 : a.bayWindow ? 0.88 : a.modern ? 1.08 : a.brick ? 0.28 : 0.51
+  if (w.room) w.emit(x + width / 2, y + h * 0.62, width * 0.85, false, 0, projection)
   const frame = a.modern ? 0.11 : 0.165
   const apron = a.modern ? 0.66 : 0.97
   const edge = a.brick ? a.base : cement
@@ -853,7 +863,10 @@ function add(out: Tile, b: House, grade: Grade, lod: LOD, open?: OpenYard) {
       for (let i = 0; i < a.levels; i++) {
         const key = mix(a.seed + 937 * wallNo + 19 * j + i * 173)
         const y = base + i * floor
-        const occupied = key % 100 < (a.school ? 4 : a.business ? 8 : a.retail ? 31 : 21)
+        const residential = !a.school && !a.business && !a.retail
+        const occupied = !residential && key % 100 < (a.school ? 4 : a.business ? 8 : 31)
+        const household = mix(a.seed + 65537 * wallNo + 131 * i + (j >> 1)) % households
+        w.room = residential ? 1 + 2 * household + (j & 1) : 0
         const glass = ((key >>> 11) % 4) + (occupied ? 4 : 0)
         const c = blind && a.panel ? (i === 0 ? 0xee8b68 : 0xc5795b) : accent ? white : a.base
         if (door && i === 0) {
@@ -885,7 +898,8 @@ function add(out: Tile, b: House, grade: Grade, lod: LOD, open?: OpenYard) {
                 : wide
                   ? mat.ribbon
                   : mat.window
-          if (occupied && i < 7) w.emit(mid, y + floor * 0.55, width * 0.8, t === mat.shop, glass - 4)
+          if ((w.room || occupied) && i < 7)
+            w.emit(mid, y + floor * 0.55, width * 0.8, t === mat.shop, glass - 4)
           aperture(
             w,
             lod,
@@ -900,6 +914,7 @@ function add(out: Tile, b: House, grade: Grade, lod: LOD, open?: OpenYard) {
             (j % 3 === 2 || a.redTower) && a.flats,
           )
         }
+        w.room = 0
         if (
           lod === 2 &&
           i > 0 &&

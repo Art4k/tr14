@@ -1,5 +1,5 @@
-import { dot, floor, fract, texture, uv, varying, vec2 } from 'three/tsl'
-import { instanceOrigin } from './instanceNodes.ts'
+import { fract, normalGeometry, texture, uv, vec2, vec3, mix, smoothstep } from 'three/tsl'
+import { facadeLight, interior } from './windowLight.ts'
 import * as T from 'three/webgpu'
 import { canvas, rng } from './art.ts'
 import { trodden, buildNormalFromHeight, buildGrayTexture } from './nature.ts'
@@ -21,13 +21,12 @@ const random = rng(907)
 const white = 0xb9c2c7,
   iron = 0x323336
 // A tinted wall of cols by rows windows with matched geometric normalMap + roughnessMap.
-// Some are lit, at places that shift from house to house.
+// Glass and the room behind it have independent reflectance and emission.
 function facade(
   cols: number,
   rows: number,
   cw: number,
   ch: number,
-  chance: number,
   wall: (
     g: CanvasRenderingContext2D,
     x: number,
@@ -36,7 +35,6 @@ function facade(
     fillRect: (rx: number, ry: number, rw: number, rh: number, hVal: number, rVal: number) => void,
   ) => void,
   pane: [number, number, number, number],
-  lights: string[],
   baseRough: number,
 ) {
   const w = cols * cw,
@@ -58,13 +56,8 @@ function facade(
       }
     }
   }
-  const lit: [number, number, string][] = []
   const map = canvas(w, h, (g) => {
-    for (let j = 0; j < rows; j++)
-      for (let i = 0; i < cols; i++) {
-        wall(g, i * cw, j * ch, j, stamp)
-        if (random() < chance) lit.push([i * cw, j * ch, lights[Math.floor(random() * lights.length)]])
-      }
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) wall(g, i * cw, j * ch, j, stamp)
     // Fine plaster/wood surface grain & dark water-runoff staining batched by fillStyle
     g.fillStyle = '#18171c26'
     for (let i = 0; i < w * 6; i++)
@@ -73,52 +66,42 @@ function facade(
     for (let i = 0; i < w * 3; i++)
       g.fillRect(random() * w, random() * h, 1 + random() * 3.5, random() * 36)
   })
-  const emissiveMap = canvas(w, h, (g) => {
-    g.fillStyle = '#000'
-    g.fillRect(0, 0, w, h)
-    const [px, py, pw, ph] = pane
-    for (const [x, y, color] of lit) {
-      const shade = g.createLinearGradient(0, y + py, 0, y + py + ph)
-      shade.addColorStop(0, color)
-      // Keep warm, TV-blue & hallway-green hues muted near sill instead of washing everything orange.
-      const bottom = color === '#7aa8ff' ? '#243c6e' : color === '#b8e6c8' ? '#365844' : '#5e3d1d'
-      shade.addColorStop(1, bottom)
-      g.fillStyle = shade
-      g.fillRect(x + px, y + py, pw, ph)
-      g.fillStyle = '#121010'
-      g.fillRect(x + px + pw / 2 - 1.5, y + py, 3, ph)
-      g.fillRect(x + px, y + py + ph * 0.3, pw, 2)
-    }
-  })
-  emissiveMap.wrapS = T.RepeatWrapping
   const normalMap = buildNormalFromHeight(heightField, w, h, 3.2)
   const roughnessMap = buildGrayTexture(roughField, w, h)
-  // Full PBR weathered post-Soviet facade material (roughnessMap drives matte walls vs glossy glass)
+  // Align the top-down height and roughness fields with the CanvasTexture.
+  normalMap.flipY = roughnessMap.flipY = true
   const mat = new T.MeshStandardNodeMaterial({
     map,
     normalMap,
     normalScale: new T.Vector2(1.15, 1.15),
     roughnessMap,
-    emissiveMap,
-    emissive: 0xffffff,
-    emissiveIntensity: 1.45,
     roughness: 1.0,
     metalness: 0.0,
   })
-  // Shift only whole columns, keeping apartment and stairwell rows intact.
-  const shift = varying(floor(fract(dot(instanceOrigin.xz, vec2(0.13, 0.027))).mul(cols)).div(cols))
-  mat.emissiveNode = texture(emissiveMap, uv().add(vec2(shift, 0))).rgb.mul(1.45)
+  const [px, py, pw, ph] = pane
+  const grid = vec2(uv().x, uv().y.oneMinus()).mul(vec2(cols, rows))
+  const face = normalGeometry.x.add(normalGeometry.z.mul(2)).add(2)
+  const state = facadeLight(grid.x.floor(), grid.y.floor(), face)
+  const coords = fract(grid).mul(vec2(cw, ch)).sub(vec2(px, py)).div(vec2(pw, ph)).saturate()
+  const rough = texture(roughnessMap, uv()).g
+  mat.roughnessNode = rough
+  const glass = smoothstep(0.2, 0.43, rough).oneMinus()
+  const glow = interior(coords, state)
+  // Office glazing is cooler and more sparsely lit after closing.
+  mat.emissiveNode =
+    rows > 4
+      ? mix(glow, vec3(glow.g).mul(vec3(0.91, 1, 1.12)), 0.78)
+          .mul(glass)
+          .mul(state.a.greaterThan(0.5).select(1, 0))
+      : glow.mul(glass)
   return mat
 }
-// Naturalistic late-night window mix: mostly warm tungsten, occasional TV blue & hallway fluorescent green
-const warm = ['#ffd28a', '#ffd28a', '#e8b46e', '#7aa8ff', '#b8e6c8']
 // Rendered pre-war Vilnius masonry fronts: lime-stucco grain, subtle peeking brick, raised window casings & stone lintels.
 const plaster = facade(
   8,
   4,
   128,
   144,
-  0.11,
   (g, x, y, row, st) => {
     const v = 192 + random() * 14
     g.fillStyle = 'rgb(' + v + ',' + (v - 2) + ',' + (v - 6) + ')'
@@ -174,7 +157,6 @@ const plaster = facade(
     g.fillRect(x + 34, y + 124, 60, 8)
   },
   [40, 28, 48, 86],
-  warm,
   0.91,
 )
 // Weatherboards, woodgrain, knots, beveled lap-joint normals & carved white surrounds.
@@ -183,7 +165,6 @@ const boards = facade(
   1,
   160,
   192,
-  0.3,
   (g, x, _y, _row, st) => {
     for (let j = 0; j < 12; j++) {
       const py = j * 16
@@ -219,7 +200,6 @@ const boards = facade(
     st(x + 50, 74, 60, 5, 0.56, 0.72)
   },
   [50, 50, 60, 80],
-  warm,
   0.88,
 )
 // Curtain wall with crisp recessed aluminum mullions & subtle interior structure.
@@ -228,7 +208,6 @@ const curtain = facade(
   20,
   48,
   56,
-  0.1,
   (g, x, y, _row, st) => {
     const v = random() * 26
     g.fillStyle = 'rgb(' + (46 + v) + ',' + (66 + v) + ',' + (86 + v) + ')'
@@ -246,7 +225,6 @@ const curtain = facade(
     st(x, y + 48, 49, 9, 0.78, 0.45)
   },
   [3, 4, 45, 43],
-  ['#dfe9ef', '#cfe0ea', '#ffe2b2'],
   0.45,
 )
 const names = ['KEPYKLA', 'KNYGOS', 'GĖLĖS', 'KIRPYKLA', 'SPAUDA', 'AVALYNĖ', 'KAVINĖ', 'LAIKRODŽIAI']

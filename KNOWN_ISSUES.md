@@ -20,6 +20,9 @@
 
 ## Winter squall and Screen print
 
+- Apartment schedules and lamp colors are artistic estimates. Some addresses reuse one of 8,192 household schedules. Room depth is a shader effect behind the glass. Distant skyline scenery and some commercial windows still use painted lighting.
+- Only a subset of nearby windows cast direct light. The four graphics presets share the same visible room states. High and Ultra refresh one off-screen reflection face at a time between block captures, so a change can take several seconds to reach the whole reflection.
+
 - A first view of the cab can stall while WebGPU compiles shaders, especially with two clients on the same integrated GPU. The room client gives pending snapshots a chance to arrive after the stall. It cannot recover frames lost during compilation.
 - High and Ultra use visible surfaces for short-range bounce, reflections and contact shadows. Thin silhouettes, glass and newly exposed surfaces can show noise or missing hits. A block probe and the HDR sky cover reflection misses. Capturing the six cube faces can cause a hitch and the cached image can lag behind moving objects.
 - Off-screen diffuse light estimates snow bounce from nearby fixtures. The probe volume omits wall occlusion and can leak light through buildings. Fog uses shadow maps for the main directional light, nearest streetlight and player headlights. Other local lights scatter without individual shadow maps. The sky angle is fixed per launch. Screen print keeps its own shading.

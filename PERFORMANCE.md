@@ -1,6 +1,23 @@
 # Performance
 
-## 2026-12-29 · WebGPU winter lighting
+## 2026-12-29 · Live apartment lighting
+
+The renderer shares a 128 × 128 RGBA8 room table across both maps. Each update uploads 64 KiB, at most 15 times per second while the shift advances. Paused frames reuse the table. The Baltupiai shader fetches one state per aperture vertex. Classic reuses the roughness texture for the glass mask and reads bay spacing per batch. These changes resolved an initial 17-texture pipeline and a 17th vertex input on the 16-slot test device.
+
+In the 16,384-room table, 4,867 rooms were above 18/255 peak radiance at the Baltupiai start and 2,348 at the Classic start. Ten seconds later, 323 had crossed that threshold upwards in Baltupiai and 362 downwards. The table covers the whole schedule library. Only visible buildings and nearby light sources participate in rendering.
+
+The [Ultra window test](tests/apartments.mjs) compared 8 × 8 pixel regions in 1,152 × 648 captures at 0, 120 and 0 shift seconds. A change required at least 45 display luma levels and a peak above 100. Counts refer to sample regions. A single apartment may cover several regions.
+
+| View | Brightened | Darkened | Lit in both captures | Returned within 18 levels on rewind |
+|---|---:|---:|---:|---:|
+| Baltupiai courtyard | 25 | 34 | 78 | 59/59 |
+| Classic panel block | 11 | 7 | 45 | 18/18 |
+
+The [three-position survey](tests/lighting.mjs) used 362 clustered city spotlights at the bend, 251 at IKI and 384 among the northern apartments. The peak upload including the vehicle was 386 nonzero records. Each view supplied 48 lights to the fog. The counts change with shift time. The [skyline check](tests/skyline.mjs) measured sky, upper wall, lit windows and roadway at 46, 47, 106 and 69 in light snow and 79, 84, 109 and 130 during a whiteout.
+
+The city now uses directional spill within the existing 40, 110, 240 and 384 light budgets. On a stationary block, changes to apartment light alone update the diffuse probe grid up to four times per second. High and Ultra refresh one reflection face every 0.6 shift seconds when frames permit. Moving 22 m or jumping through time can still require all six faces in one frame.
+
+## 2026-12-29 · WebGPU winter lighting before dynamic windows
 
 The production [lighting test](tests/lighting.mjs) observed three RGBA16F attachments and hardware depth together on the main pass. They occupy 24 bytes per pixel before depth. The SSR reflection history adds eight bytes per pixel. The GPU also created the 4,096 × 2,048 cascade atlas, six 128 px faces for the local HDR probe, the padded 17 × 7 × 133 irradiance texture and three 128 × 72 × 64 RGBA16F fog textures. The fog textures total 13.5 MiB at mip zero. The game ran within the test adapter's limit of 16 sampled textures and 16 samplers per stage.
 
@@ -13,7 +30,7 @@ The production [lighting test](tests/lighting.mjs) observed three RGBA16F attach
 
 The table counts city fixtures. At the northern survey position (−13.36, −987.79) the [WebGPU test](tests/lighting.mjs) counted **386** nonzero records in the cluster texture upload, including the two vehicle point lights. The Didlaukio view reached **178** including the vehicle. These counts verify GPU input, with no minimum frame rate implied.
 
-The city light pool caps at 40, 110, 240 and 384 point lights from Low to Ultra. The renderer reserves space for 512 clustered lights including vehicle and gameplay sources. Rectangular and IES lights use separate shader nodes. The fog list draws from both pools. High traces SSR at 65% linear resolution and Ultra at full resolution.
+The earlier city light pool used 40, 110, 240 and 384 point lights from Low to Ultra. The renderer reserves space for 512 clustered lights including vehicle and gameplay sources. Rectangular and IES lights use separate shader nodes. The fog list draws from both pools. High traces SSR at 65% linear resolution and Ultra at full resolution.
 
 The screen-space passes reuse the main view. The extra planar road redraw was removed. Shadow maps, staggered driver mirrors and the occasional six-face local probe are separate draws. No fixed draw-call or frame-rate improvement was measured. Shader compilation and switching cameras remained expensive on Intel HD 630.
 

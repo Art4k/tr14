@@ -1,3 +1,4 @@
+import { illuminate } from './windowLight.ts'
 import { parkedLights } from './districtLights.ts'
 import * as T from 'three/webgpu'
 import { grain, snowLift, bankLift, type Cover } from './baltSnow.ts'
@@ -160,7 +161,17 @@ function feature(B: Batch, city: City, spots: LightSpot[], mark: Mark, lod: Tier
     const lift = road ? bridgeRise(road.way, x, z) : 0
     const led = road?.way[1] === 'trunk' || name === 'Kalvarijų g.'
     y += lift
-    const col = led ? 0xffd49f : 0xffad59
+    // A replacement lamp retains the color of its fixture across LODs.
+    const age = grain(id, 17)
+    const col = led
+      ? age > 0.42
+        ? 0xffe6c6
+        : 0xffd6a6
+      : age > 0.72
+        ? 0xffb96e
+        : age < 0.22
+          ? 0xff9f44
+          : 0xffad59
     const p = world({ x, z, yaw }, -2.96, 0)
     B.asset(city.assets, 'StreetlampMain', x, y - 0.04, z, yaw)
     B.add(veil, air, col, p.x, y + 4.32, p.z, 10, 8.65, 1)
@@ -173,7 +184,7 @@ function feature(B: Batch, city: City, spots: LightSpot[], mark: Mark, lod: Tier
       ...p,
       y: y + 8.21,
       color: col,
-      intensity: led ? 294 : 278,
+      intensity: (led ? 294 : 278) * (1.05 - 0.12 * age),
       distance: 32,
       priority: 1,
     })
@@ -672,6 +683,7 @@ export class BaltCity {
     sky.uStorm.value = storm
     airTime.value = time
     airWind.value = storm
+    const eye = ground(p.x, p.z) + 2
     const keep = new Set<number>(),
       candidates: (LightSpot & { dist: number })[] = []
     for (
@@ -707,8 +719,12 @@ export class BaltCity {
           this.root.add(chunk.group)
         }
         for (const a of chunk.spots) {
-          const d = Math.hypot(a.x - p.x, a.z - p.z)
-          if (d < 198) candidates.push({ ...a, dist: d })
+          // A whole tower shares an XZ footprint. Prioritize the windows
+          // nearest the street when fewer direct lights are available.
+          const d = Math.hypot(a.x - p.x, a.z - p.z, a.room ? a.y - eye : 0)
+          if (d >= (a.room ? 96 : 198)) continue
+          const source = illuminate(a)
+          if (source) candidates.push({ ...source, dist: d })
         }
       }
     }

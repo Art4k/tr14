@@ -1,3 +1,4 @@
+import { illuminate, facadeRoom } from './windowLight.ts'
 import { DistrictLights, parkedLights, type LightSpot } from './districtLights.ts'
 export type { LightSpot } from './districtLights.ts'
 import { exp, materialOpacity, positionView, smoothstep, texture, uniform } from 'three/tsl'
@@ -277,6 +278,43 @@ function saggingCable(B: Batch, a: T.Vector3, b: T.Vector3, sag = 0.55) {
   }
 }
 
+// Only the street-facing, lower floors need direct spill lights. Other
+// elevations retain the same emissive glass, reflections and screen GI.
+function residentialLights(spots: LightSpot[], o: Box, yaw: number) {
+  const panel = o.style === 'panel'
+  const wood = o.style === 'wood'
+  const sign = panel ? -1 : -o.side
+  const face = panel ? 0 : 2 + sign
+  const bays = wood ? 4 : 8
+  const span = (o.d - (panel ? 1.4 : 0)) / bays
+  const frame = { x: o.x, z: o.z, yaw }
+  for (let column = 0; column < bays; column++) {
+    // The panel model's two stairwells have a separate hall fixture.
+    if (panel && (column === 1 || column === 6)) continue
+    const z = (column - (bays - 1) / 2) * span * (panel ? 1 : -sign)
+    if (wood && z < -o.d / 4) continue
+    for (let floor = 0; floor < (wood ? 1 : 4); floor++) {
+      const y = panel
+        ? 2.44 + floor * 2.82
+        : wood
+          ? 0.5 + o.h * 0.53
+          : o.h - ((floor + 0.5) * (o.h - 3.4)) / 4
+      const balcony = panel && floor > 0 && [0, 3, 4, 7].includes(column)
+      spots.push({
+        ...world(frame, sign * (o.w / 2 + (balcony ? 1.31 : 0.34)), z),
+        y,
+        yaw: yaw - (sign * Math.PI) / 2,
+        room: facadeRoom(o, column, floor, face),
+        kind: 'room',
+        intensity: balcony ? 4.5 : 7.5,
+        color: 0xffffff,
+        priority: -1,
+        distance: 7,
+      })
+    }
+  }
+}
+
 // Place a detailed 5-story or 9-story Soviet concrete panel block from Blender + courtyard dressing.
 function panelBuilding(
   B: Batch,
@@ -306,6 +344,7 @@ function panelBuilding(
 
   // Background skyline rows don't need close-up courtyard furniture or entrance point lights.
   if (distFromRoad > 40) return
+  residentialLights(lightSpots, o, faceYaw)
 
   const len = is9 ? 30 : 28
   const hw = is9 ? 6.3 : 6.1
@@ -1550,8 +1589,10 @@ function chunk(j: number, b: number, assets: WorldAssets) {
         const dz = o.side * (i * 6.5 - 9.4)
         prop(0xffab5c, -o.side * 9.8, 0.15, dz, 7.5, 1, 8, spill, flat)
       }
+      residentialLights(lightSpots, o, o.yaw)
       town(props(B, o.x, o.z, o.yaw), o, prop)
     } else if (o.style === 'wood') {
+      residentialLights(lightSpots, o, o.yaw)
       cottage(props(B, o.x, o.z, o.yaw), o, prop)
     } else if (o.style === 'tower') {
       tower(props(B, o.x, o.z, o.yaw), o)
@@ -1781,7 +1822,7 @@ function chunk(j: number, b: number, assets: WorldAssets) {
           // Layered warm amber sodium-vapor glow halo
           glow(B.group, lx, ly, pz, 7.6, 0xff9838, 0.36)
           glow(B.group, lx, ly, pz, 1.85, 0xffd28a, 0.85)
-          // Additive warm ground pool for distant lamps beyond the active PointLight pool
+          // Additive warm ground pool for distant lamps beyond the active light pool
           B.add(flat, pool, 0xee842c, lx, 0.155, pz, 24, 1, 28)
           lightSpots.push({
             kind: 'street',
@@ -2083,10 +2124,12 @@ export class City {
         const spots = (g.userData.lightSpots as LightSpot[] | undefined) || []
         for (const sp of spots) {
           const d = Math.hypot(sp.x - focusX, sp.z - pz)
-          if (d < 198) {
+          if (d < (sp.room ? 96 : 198)) {
+            const source = illuminate(sp)
+            if (!source) continue
             // Bias slightly in front of travel direction and prioritize kiosks & streetlamps
             const aheadBonus = sp.z < pz ? 6 : 0
-            candidates.push({ ...sp, dist: d, score: d - sp.priority * 6 - aheadBonus })
+            candidates.push({ ...source, dist: d, score: d - sp.priority * 6 - aheadBonus })
           }
         }
       }

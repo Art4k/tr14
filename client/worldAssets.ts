@@ -1,22 +1,18 @@
 import {
   cos,
-  dot,
-  floor,
-  fract,
+  reference,
   materialColor,
   materialRoughness,
   mix,
-  normalMap,
   positionGeometry,
   sin,
   smoothstep,
   texture,
   uv,
-  varying,
   vec2,
   vec3,
 } from 'three/tsl'
-import { instanceOrigin } from './instanceNodes.ts'
+import { facadeLight, interior } from './windowLight.ts'
 import * as T from 'three/webgpu'
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
 import { frostGlass } from './transit.ts'
@@ -85,29 +81,39 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
     return raw
   }
 
-  if (name === 'PanelWindows') {
-    // Keep emissive tint pure white so multi-hue window colors in panel_windows_emissive.png
-    // (warm tungsten #ffd28a, cool TV blue #7aa8ff, dim stairwell green #b8e6c8) render true-to-hue!
-    raw.emissive.setHex(0xffffff)
-    raw.emissiveIntensity = 1.65
-    raw.roughness = 0.28
-    raw.metalness = 0.12
-    raw.envMapIntensity = 0.9
-    raw.side = T.FrontSide
-    // Shift ONLY U (column) by whole 1/8 steps per instanced building so apartment rows (0..2)
-    // and the stairwell fluorescent-green row (3) never cross!
+  if ((name === 'PanelWindows' || name === 'PanelBalcony') && raw.roughnessMap) {
+    // The Blender pack bakes a few lit rooms into both albedo and emission.
+    // Isolate actual glass via its low roughness, preserving frosted edges,
+    // transoms, solid parapets, reveals and the original tangent normals.
+    const balcony = name === 'PanelBalcony'
     const windows = new T.MeshStandardNodeMaterial().copy(raw)
-    const shift = varying(floor(fract(dot(instanceOrigin.xz, vec2(0.137, 0.041))).mul(8)).div(8))
-    const sample = uv().add(vec2(shift, 0))
-    if (raw.map) windows.colorNode = texture(raw.map, sample)
-    if (raw.emissiveMap)
-      windows.emissiveNode = texture(raw.emissiveMap, sample).rgb.mul(raw.emissiveIntensity)
-    if (raw.roughnessMap) windows.roughnessNode = texture(raw.roughnessMap, sample).g.mul(raw.roughness)
-    if (raw.normalMap)
-      windows.normalNode = normalMap(
-        texture(raw.normalMap, sample),
-        vec2(raw.normalScale.x, raw.normalScale.y),
-      )
+    windows.emissiveMap = null
+    windows.roughness = balcony ? 0.88 : 0.46
+    windows.metalness = balcony ? 0 : 0.09
+    windows.envMapIntensity = 0.9
+    windows.side = T.FrontSide
+    const atlas = uv().mul(vec2(balcony ? 4 : 8, balcony ? 1 : 4))
+    // Reuse the same binding for the BRDF and the pane mask.
+    const rough = texture(raw.roughnessMap, uv()).g
+    windows.roughnessNode = rough.mul(windows.roughness)
+    const glass = smoothstep(0.21, 0.59, rough).oneMinus()
+    const p = positionGeometry
+    const column = p.z
+      .div(reference('geometry.userData.baySpan', 'float', null))
+      .add(4)
+      .floor()
+      .clamp(0, 7)
+    const floor = p.y.sub(0.92).div(2.82).floor().max(0)
+    const face = p.x.greaterThan(0).select(1, 0)
+    const state = facadeLight(column, floor, face)
+    const pane = vec2(atlas.x.fract(), balcony ? atlas.y.mul(2).saturate() : atlas.y.fract())
+    const glow = interior(pane, state).mul(balcony ? 0.62 : 1)
+    windows.colorNode = mix(materialColor.rgb, vec3(0.007, 0.012, 0.022), glass)
+    // Subdued fluorescent landings, with a brighter patch on occupied floors.
+    const hall = vec3(0.14, 0.22, 0.177).mul(
+      state.a.mul(0.5).add(0.18).add(state.rgb.length().mul(0.58)),
+    )
+    windows.emissiveNode = (balcony ? glow : atlas.y.greaterThanEqual(3).select(hall, glow)).mul(glass)
     return windows
   }
 
@@ -142,11 +148,10 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
     return raw
   }
 
-  if (name === 'PanelBalcony' || name === 'PanelMetal') {
-    // Pure white emissive multiplier on PanelBalcony preserves exact window colors; PanelMetal uses warm sodium.
-    raw.emissive.setHex(name === 'PanelBalcony' ? 0xffffff : 0xffb35c)
-    raw.emissiveIntensity = name === 'PanelBalcony' ? 0.85 : 1.45
-    raw.roughness = name === 'PanelBalcony' ? 0.88 : 0.65
+  if (name === 'PanelMetal') {
+    raw.emissive.setHex(0xffb35c)
+    raw.emissiveIntensity = 1.45
+    raw.roughness = 0.65
     raw.side = T.FrontSide
     return raw
   }
@@ -310,6 +315,11 @@ export function loadWorldAssets(): Promise<WorldAssets> {
         const geo = obj.matrixWorld.equals(identity)
           ? obj.geometry
           : obj.geometry.clone().applyMatrix4(obj.matrixWorld)
+        if (rawMat.name === 'PanelWindows' || rawMat.name === 'PanelBalcony') {
+          // build_panels.py reserves 0.7 m at each end of its eight bays.
+          const span = ((key.startsWith('Panel5') ? 28 : 30) - 1.4) / 8
+          geo.userData.baySpan = span
+        }
         geo.computeBoundingSphere()
 
         const tintable =

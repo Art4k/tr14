@@ -1,8 +1,8 @@
 import * as T from 'three/webgpu'
 import * as N from 'three/tsl'
 
-// Capture the opaque block only after leaving the previous probe's inner
-// volume. The cube is never bound to the scene that writes it.
+// Capture an opaque block on arrival. While waiting at a stop, refresh
+// one face at a time so switching windows also change off-screen reflections.
 export function reflectionProbe(
   renderer: T.WebGPURenderer,
   scene: T.Scene,
@@ -17,25 +17,44 @@ export function reflectionProbe(
   const probe = new T.CubeCamera(0.28, 115, target)
   const center = N.uniform(new T.Vector3())
   const world = N.uniform(camera.matrixWorld)
-  let valid = false
+  let valid = false,
+    last = 0,
+    face = 0
   return {
-    update(active: boolean) {
+    update(active: boolean, seconds: number) {
       if (!active) {
         valid = false
         return
       }
-      if (valid && center.value.distanceToSquared(camera.position) < 22 ** 2) return
-      center.value.copy(camera.position)
-      center.value.y += 1.2
-      probe.position.copy(center.value)
+      const full =
+        !valid ||
+        center.value.distanceToSquared(camera.position) >= 22 ** 2 ||
+        seconds < last ||
+        seconds - last > 30
+      if (!full && seconds - last < 0.6) return
+      const previous = renderer.getRenderTarget()
+      const index = renderer.getActiveCubeFace()
+      const mip = renderer.getActiveMipmapLevel()
       const visible = vehicle.visible,
         transparent = renderer.transparent
       try {
         vehicle.visible = false
         renderer.transparent = false
-        probe.update(renderer, scene)
+        if (full) {
+          center.value.copy(camera.position)
+          center.value.y += 1.2
+          probe.position.copy(center.value)
+          probe.update(renderer, scene)
+          face = 0
+        } else {
+          renderer.setRenderTarget(target, face)
+          renderer.render(scene, probe.children[face] as T.Camera)
+          face = (face + 1) % 6
+        }
+        last = seconds
         valid = true
       } finally {
+        renderer.setRenderTarget(previous, index, mip)
         vehicle.visible = visible
         renderer.transparent = transparent
       }

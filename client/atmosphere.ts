@@ -94,3 +94,44 @@ export function atmosphere() {
   const angle = Number(params.get('sun') ?? (params.has('day') && params.has('balt') ? 9 : -18))
   return (sky ??= skyRadiance(Number.isFinite(angle) ? T.MathUtils.clamp(angle, -18, 18) : -18))
 }
+
+// Bilinear repeat sampling in the sky shader's normalized texture space.
+// Average a small patch around the source so fine cloud detail cannot
+// flash the entire street between frames. No readback from the renderer.
+export function cloudTransmission(
+  noise: T.DataTexture,
+  direction: T.Vector3,
+  seconds: number,
+  storm: number,
+) {
+  const { width, height, data } = noise.image
+  const field = (x: number, y: number) => {
+    x = (x - Math.floor(x)) * width - 0.5
+    y = (y - Math.floor(y)) * height - 0.5
+    const u = (Math.floor(x) + width) % width,
+      v = (Math.floor(y) + height) % height
+    const next = (u + 1) % width
+    const row = (j: number) =>
+      T.MathUtils.lerp(data![j * width + u], data![j * width + next], x - Math.floor(x))
+    return T.MathUtils.lerp(row(v), row((v + 1) % height), y - Math.floor(y)) / 255
+  }
+  // Match both drifting decks in nature.sky, including the high deck's
+  // distortion of the lower one and increased optical depth during gusts.
+  const scale = 1 / (Math.max(0, direction.y) + 0.22)
+  const drift = seconds * (1 + storm * 0.45)
+  const u = drift * 0.011,
+    v = drift * 0.006
+  let sum = 0
+  for (let j = -2; j <= 2; j++)
+    for (let i = -2; i <= 2; i++) {
+      const x = direction.x * scale + i * 0.019,
+        z = direction.z * scale + j * 0.015
+      const high = field(x * 0.51 + u * 0.47, z * 0.51 + v * 0.47)
+      const a = x * 0.44 + u + high * 0.22,
+        b = z * 0.67 + v + high * 0.22
+      const raw = T.MathUtils.lerp(field(a, b), field(a * 2.65 - u, b * 2.65 - v), 0.18)
+      const cover = T.MathUtils.smoothstep(raw + storm * 0.08, 0.28, 0.76)
+      sum += Math.exp(-2.6 * cover - 0.75 * high - 0.55 * storm)
+    }
+  return sum / 25
+}

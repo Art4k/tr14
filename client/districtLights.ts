@@ -17,6 +17,7 @@ export type LightSpot = {
   kind?: 'street' | 'sconce' | 'shop' | 'room' | 'headlamp'
   yaw?: number
   width?: number
+  room?: number
 }
 type Candidate = LightSpot & { dist: number }
 
@@ -32,6 +33,22 @@ export function parkedLights(spots: LightSpot[], car: Pose, base: number) {
       distance: 26,
       priority: 1,
     })
+}
+
+// Encode the cosine ramp used by the clustered pass in four floats.
+// Snow and fog use this lobe too, with a softened edge for the IES lamps.
+const axis = new T.Vector3()
+export function lightCone(light: T.Light, cone: T.Vector4) {
+  if (light instanceof T.SpotLight) {
+    const edge = Math.cos(light.angle)
+    const inner = Math.cos(light.angle * (1 - Math.max(light.penumbra, 0.34)))
+    const scale = 1 / Math.max(0.001, inner - edge)
+    axis.subVectors(light.target.position, light.position).normalize().multiplyScalar(scale)
+    cone.set(axis.x, axis.y, axis.z, edge * scale)
+  } else {
+    axis.set(0, 0, -1).applyQuaternion(light.quaternion)
+    cone.set(axis.x, axis.y, axis.z, 0)
+  }
 }
 
 function fixture(profile: T.Texture, angle: number) {
@@ -50,7 +67,7 @@ export class DistrictLights {
   readonly sconces = [fixture(optics.sconce, 1.05), fixture(optics.sconce, 1.05)]
   readonly headlights = [fixture(optics.projector, 0.52), fixture(optics.projector, 0.52)]
   readonly shops = [new T.RectAreaLight(), new T.RectAreaLight()]
-  readonly local = Array.from({ length: 384 }, () => new T.PointLight(0xffffff, 0, 1))
+  readonly local = Array.from({ length: 384 }, () => new T.SpotLight(0xffffff, 0, 1, 1.48, 0.85))
   readonly lamps = [...this.street, ...this.sconces, ...this.headlights, ...this.shops, ...this.local]
   readonly sources: LightSpot[] = []
   readonly weather: T.Light[] = []
@@ -77,6 +94,12 @@ export class DistrictLights {
       clustered = 0
     const cap = [40, 110, 240, this.local.length][pref.quality]
     this.sources.length = this.weather.length = 0
+    const weather = (light: T.Light, dist: number) => {
+      // Prefer lights with a visible contribution to nearby snow and fog.
+      // Keep street lamps in the budget on densely populated facades.
+      light.userData.rank = (64 + dist * dist) / Math.sqrt(Math.max(0.01, light.intensity))
+      this.weather.push(light)
+    }
     for (const light of this.lamps) light.intensity = 0
     for (const s of candidates) {
       const room = s.kind === 'room',
@@ -111,7 +134,7 @@ export class DistrictLights {
         l.color.setHex(s.color)
         emitted = car ? 1 : 1 - T.MathUtils.smoothstep(s.dist, 18, 42)
         l.intensity = power * emitted * (road ? 2.45 : car ? 1 : 2.2)
-        if (emitted > 0.5) this.weather.push(l)
+        if (emitted > 0.5) weather(l, s.dist)
       } else if (shop && signs < this.shops.length) {
         const panel = this.shops[signs++]
         panel.position.set(s.x, s.y, s.z)
@@ -121,18 +144,28 @@ export class DistrictLights {
         panel.height = 1.86
         emitted = 1 - T.MathUtils.smoothstep(s.dist, 24, 46)
         panel.intensity = (power * emitted) / (panel.width * panel.height)
-        if (emitted > 0.5) this.weather.push(panel)
+        if (emitted > 0.5) weather(panel, s.dist)
       }
       if (emitted < 1 && clustered < cap) {
         const light = this.local[clustered++]
         light.position.set(s.x, s.y, s.z)
+        // Clustered spots confine the spill to the exterior half-space.
+        // Tilt towards the receiving snow. Avoid lighting the glass itself.
+        const wall = room || shop || s.kind === 'sconce'
+        light.target.position.set(s.x + (wall ? dx : 0), s.y - (wall ? 0.34 : 1), s.z + (wall ? dz : 0))
+        light.angle = wall ? 1.49 : 1.43
+        light.penumbra = wall ? 0.92 : 0.52
         light.distance = s.distance
         light.color.setHex(s.color)
         light.intensity = power * (1 - emitted)
-        if (emitted <= 0.5) this.weather.push(light)
+        if (emitted <= 0.5) weather(light, s.dist)
       }
     }
-    for (let i = 0; i < this.local.length; i++) this.local[i].visible = i < clustered
+    this.weather.sort((a, b) => a.userData.rank - b.userData.rank)
+    for (let i = 0; i < this.local.length; i++) {
+      this.local[i].visible = i < clustered
+      this.local[i].target.visible = i < clustered
+    }
     document.body.dataset.clustered = String(clustered)
     document.body.dataset.photometric = [this.street, this.sconces, this.headlights, this.shops]
       .map((group) => group.filter((l) => l.intensity > 0).length)

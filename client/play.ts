@@ -263,7 +263,7 @@ export class Playing {
     this.lastT = t
     this.mirrors()
     bus.lod(dist(loc, b))
-    districtLight(b.district)
+    districtLight(b.district, t, g.storm)
     balt.switch(b.district)
     if (b.district) balt.update(loc, t, g.storm)
     else city.update(s, route, pref.quality === 0 ? 1 : pref.quality > 1 ? 3 : 2, t, g.storm, loc.x)

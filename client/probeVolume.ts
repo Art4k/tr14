@@ -17,6 +17,8 @@ export class WinterProbes {
   private atlas = new Uint16Array(volume * 7 * 4)
   private coefficients = new Float32Array(nx * ny * nz * 27)
   private last = ''
+  private lastStatic = ''
+  private lastTime = -1
   constructor(scene: T.Scene) {
     const tex = new T.Data3DTexture(this.atlas, nx, ny, 7 * (nz + 2))
     tex.type = T.HalfFloatType
@@ -32,25 +34,32 @@ export class WinterProbes {
     lamps: LightSpot[],
     height: (x: number, z: number) => number,
     daylight: boolean,
+    seconds = 0,
   ) {
     const x = spacing * Math.round(eye.x / spacing),
       z = spacing * Math.round(eye.z / spacing)
     const y = layer * Math.round((height(x, z) + 7) / layer)
     // Rank can change on every step. Keep the sum order-independent, but
     // invalidate if a streaming boundary swaps two same-size sets of lights.
-    let fingerprint = 0
+    let fingerprint = 0,
+      dynamic = 0
     if (!daylight)
       for (const lamp of lamps) {
         if (lamp.kind === 'headlamp') continue
         const cell =
           Math.imul(Math.round(lamp.x * 100), 73856093) ^ Math.imul(Math.round(lamp.z * 100), 19349663)
-        fingerprint =
-          (fingerprint +
-            Math.imul(cell ^ lamp.color, Math.round(lamp.y * 100 + lamp.intensity * 1000))) |
-          0
+        const hash = Math.imul(cell ^ lamp.color, Math.round(lamp.y * 100 + lamp.intensity * 1000))
+        if (lamp.room) dynamic = (dynamic + hash) | 0
+        else fingerprint = (fingerprint + hash) | 0
       }
-    const key = [x, y, z, fingerprint, daylight].join('/')
+    const fixed = [x, y, z, fingerprint, daylight].join('/')
+    const key = fixed + '/' + dynamic
     if (key === this.last) return
+    // Rebuild immediately for travel and streaming. Small variations in
+    // room color only need a fresh indirect bounce four times a second.
+    if (fixed === this.lastStatic && seconds > this.lastTime && seconds - this.lastTime < 0.25) return
+    this.lastTime = seconds
+    this.lastStatic = fixed
     this.last = key
     const grid = this.grid
     grid.position.set(x, y, z)
@@ -72,8 +81,14 @@ export class WinterProbes {
       const offset = wall ? Math.min(5, h * 0.5) : 0
       const px = light.x - Math.sin(light.yaw ?? 0) * offset,
         pz = light.z - Math.cos(light.yaw ?? 0) * offset
+      // Match the quartic range cutoff of the direct fixtures. An upper
+      // storey can light the facing wall without reaching street snow.
+      const distance2 = h * h + offset * offset
+      const range = Math.max(0, 1 - (distance2 / (light.distance * light.distance)) ** 2)
+      if (!range) continue
       const patch = new T.Vector3(px, floor + 0.12, pz)
-      const power = (light.intensity * radius * radius * 0.27) / (h * h + radius * radius)
+      const power =
+        (light.intensity * radius * radius * 0.27 * range * range) / (distance2 + radius * radius)
       rgb.setHex(light.color)
       const ix = Math.round((px - x) / spacing) + (nx - 1) / 2,
         iz = Math.round((pz - z) / spacing) + (nz - 1) / 2

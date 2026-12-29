@@ -39,6 +39,8 @@ Pick a style in the top right of the main menu before starting or continuing a s
 
 **Winter squall** keeps existing saves. Snow blows across the road from the start of the shift. Gusts shorten the view to a [near whiteout](screenshots/winter/whiteout.jpg). Medium and higher add lamp bloom and low drifting powder. High and Ultra add two ranges of moon shadows, shadowed headlights, contact shading and live reflections on wet tyre tracks. High and Ultra also add coloured light bounce, a local reflection probe and volumetric light shafts. All presets calculate falling snow on the GPU. See the [WebGPU view from the cab](screenshots/webgpu/lighting-cab.jpg) or compare the same Baltupiai bend in [snow](screenshots/webgpu/lighting.jpg) and a [whiteout](screenshots/webgpu/lighting-whiteout.jpg).
 
+**Apartment lighting** follows the shift clock on both routes. Compare the same Baltupiai courtyard at [23:17](screenshots/webgpu/courtyard.jpg) and [23:19](screenshots/webgpu/courtyard-later.jpg). Watch the [live courtyard](http://127.0.0.1:1615/?balt=74,391,-48,5,9,84) for a minute to see individual rooms change. In the `?balt=` and `?world=` inspectors, add `&lightTime=0` or `&lightTime=120` to hold the scene at either time. This setting has no effect on a playable shift.
+
 The [winter lighting view](screenshots/webgpu/lighting.jpg) shows the Ikarus on Didlaukio Street. Select **High** or **Ultra** and open the [same bend](http://127.0.0.1:1615/?balt=128.3,434.7,-59,4,0,90,119.9,425.8,-59.5,0.16). Try a [low winter sun](http://127.0.0.1:1615/?sun=5&balt=74,391,-24,5,4,94) or [blue hour](http://127.0.0.1:1615/?sun=-4&balt=74,391,-24,5,4,94). These visual previews leave the shift clock and saves alone.
 
 Add `&buffers` to a winter survey URL for a [live lighting check](http://127.0.0.1:1615/?buffers&balt=128.3,434.7,-59,4,0,90,119.9,425.8,-59.5,0.16) on High or Ultra. Read the [nine views](screenshots/webgpu/buffers.png) left to right.
@@ -177,6 +179,8 @@ node_modules/.bin/tsx tests/snowBench.ts
 sh tests/server-run.sh node tests/snow.mjs
 sh tests/server-run.sh node tests/webgpu.mjs
 sh tests/server-run.sh node tests/lighting.mjs
+sh tests/server-run.sh node tests/apartments.mjs
+CLASSIC=1 sh tests/server-run.sh node tests/apartments.mjs
 sh tests/server-run.sh node tests/reconnect.mjs
 QUALITY=3 sh tests/server-run.sh node tests/skyline.mjs
 SNOW=1 DISTRICT=1 sh tests/server-run.sh node tests/network.mjs

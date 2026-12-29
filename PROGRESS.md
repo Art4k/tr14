@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-29 · Apartments after dark
+
+Two minutes pass between the [first courtyard view](screenshots/webgpu/courtyard.jpg) and the [second](screenshots/webgpu/courtyard-later.jpg). The room color behind the glass, nearby spill, snow bounce and light scattered in the air use the same shift time. Window placement comes from the surveyed wall and floor in Baltupiai or the instance and bay in Classic. No room state travels over the network.
+
+The lighting model draws on [Richardson et al. on household activity and available daylight](https://www.sciencedirect.com/science/article/abs/pii/S0378778809000449). Pairs of rooms share a bedtime but switch separately. Warm lamps shift towards amber as they dim, following [US Department of Energy guidance on dim-to-warm lighting](https://www.energy.gov/cmei/ssl/understanding-led-color-tunable-products). A minority of rooms receive dim, cooler screen light. These are authored colors and timings for the game.
+
+[Joost van Dongen’s interior mapping technique](https://www.proun-game.com/Oogst3D/CODING/InteriorMapping/InteriorMapping.pdf) informed the view-dependent wall and lamp pool behind each pane. Glass roughness distinguishes Classic window glass from the frames, and Baltupiai reuses its atlas masks for blinds and curtains. The game samples the same moving cloud decks for the sky, direct light and diffuse fill. The treatment of low cloud over the city draws on [Kyba et al. on urban skyglow](https://www.nature.com/articles/srep08409).
+
+The production build and 99 automated tests passed. The two-client Classic check on Low covered delivery, moving passengers, driver handover, disconnection, recovery, synchronized restart and solo Continue. The [lighting tests](tests/apartments.test.ts) exercise shift timing, gradual changes, indirect bounce and cloud attenuation. The [browser checks](tests/apartments.mjs) compare rendered windows at the start, two minutes later and after returning to the start.
+
+A four-client district run matched 3,129 snow cells after driving and reconnecting. The first Medium style check timed out at the cab controls. A repeat with input and state logging completed both drives, continued both saves independently and checked the Lithuanian menu at phone width. The unmodified Medium check also passed on the final run. The original timeout had no GPU validation error and its cause is unconfirmed.
+
 ## 2026-12-29 · First cab render and co-op
 
 The production build and all 94 tests passed. The WebGPU lighting run visited three survey positions, reaching 386 nonzero clustered lights in the apartment district. The test read the light records on their way to the GPU and checked that every region of the nine-view diagnostic contained image detail.

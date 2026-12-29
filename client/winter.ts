@@ -1,3 +1,4 @@
+import { lightCone } from './districtLights.ts'
 import * as N from 'three/tsl'
 import { screenPrint } from './edition.ts'
 import { squall } from './squall.ts'
@@ -17,6 +18,7 @@ export class Winter {
   amount = 0
   drift = new T.Vector2()
   private lampVecs = Array.from({ length: 8 }, () => new T.Vector4(0, -100, 0, 0))
+  private lampCones = Array.from({ length: 8 }, () => new T.Vector4())
   private lampCols = Array.from({ length: 8 }, () => new T.Vector3())
   private lastBusPos = new T.Vector3()
   private lastTime = -1
@@ -38,6 +40,7 @@ export class Winter {
     motion: N.uniform(this.moveVel),
     resolution: N.uniform(this.resolution),
     lampPos: N.uniformArray(this.lampVecs, 'vec4' as const),
+    lampCone: N.uniformArray(this.lampCones, 'vec4' as const),
     lampCol: N.uniformArray(this.lampCols, 'vec3' as const),
   }
 
@@ -179,8 +182,9 @@ export class Winter {
     for (let i = 0; i < this.lampVecs.length; i++) {
       const lamp = u.lampPos.element(i)
       const delta = world.sub(lamp.xyz)
-      const cone = N.smoothstep(-1, 2.2, delta.y)
-        .oneMinus()
+      const axis = u.lampCone.element(i)
+      const direction = delta.mul(N.inverseSqrt(delta.dot(delta).max(0.01)))
+      const cone = N.smoothstep(0, 1, direction.dot(axis.xyz).sub(axis.w))
         .mul(lamp.w)
         .div(delta.dot(delta).mul(0.052).add(delta.xz.dot(delta.xz).mul(0.07)).add(1))
       lit = lit.add(u.lampCol.element(i).mul(cone.mul(1.27)))
@@ -323,6 +327,7 @@ export class Winter {
       for (let k = 0; k < 8; k++) {
         const l = lamps[k]
         if (l && l.intensity > 1) {
+          lightCone(l, this.lampCones[k])
           this.lampVecs[k].set(
             l.position.x,
             l.position.y,

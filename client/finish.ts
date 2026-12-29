@@ -152,7 +152,7 @@ export function finish(
     beam.value = root.visible && winter.uniforms.light.value ? winter.amount * 0.66 : 0
     camera.updateMatrixWorld()
     volume.enable(q >= 2 && !ink)
-    lighting.begin(q, q >= 2 && !ink)
+    lighting.begin(q, q >= 2 && !ink, winter.uniforms.t.value)
     pipeline.render()
     lighting.end()
   }

@@ -1,5 +1,7 @@
 import {
   abs,
+  attribute,
+  varying,
   floor,
   fract,
   fwidth,
@@ -13,6 +15,7 @@ import {
   vec2,
   vec3,
 } from 'three/tsl'
+import { interior, roomLight } from './windowLight.ts'
 import { screenPrint } from './edition.ts'
 import * as T from 'three/webgpu'
 import { rng } from './art.ts'
@@ -396,7 +399,16 @@ function paint() {
   // The atlas alpha carries room lighting, independent of surface opacity.
   // Read it before the opaque material forces fragment alpha to one.
   const atlas = texture(map, uv())
-  const lit = smoothstep(0.14, 0.41, atlas.a)
+  // One flat value per aperture. Fetch in the vertex stage so the district
+  // stays within the 16 sampled texture limit even with all shadows active.
+  const room = attribute('room', 'float')
+  const state = varying(roomLight(room))
+  const home = varying(room).greaterThan(0.5)
+  const mask = atlas.a.mul(255 / 16).saturate()
+  const lit = home.select(
+    state.rgb.length().mul(1.5).saturate().mul(mask),
+    smoothstep(0.14, 0.41, atlas.a),
+  )
   const bulb = mix(vec3(1), vec3(1.42, 0.97, 0.56), lit)
   const bounce = atlas.rgb.mul(vec3(0.032, 0.039, 0.051).add(bulb.mul(atlas.a).mul(2.3)))
   material.roughnessNode = texture(normalMap, uv()).a
@@ -411,7 +423,11 @@ function paint() {
     smoothstep(0.018, 0.056, min(pane.y, pane.y.oneMinus())).oneMinus(),
   )
   const glass = mix(vec3(0.002, 0.006, 0.009), vec3(0.93, 0.43, 0.015), lit)
-  material.emissiveNode = printWindows.select(mix(glass, vec3(0.24, 0.205, 0.15), frame), bounce)
+  const rooms = interior(pane, state).mul(mask).add(atlas.rgb.mul(0.032))
+  material.emissiveNode = printWindows.select(
+    mix(glass, vec3(0.24, 0.205, 0.15), frame),
+    home.select(rooms, bounce),
+  )
   const red = tile.lessThanEqual(2).and(atlas.r.greaterThan(atlas.g.mul(1.38)))
   const ink = red.select(
     vec3(0.68, 0.054, 0.014),
