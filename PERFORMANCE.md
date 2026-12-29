@@ -1,5 +1,21 @@
 # Performance
 
+## 2026-12-29 · Technical and architectural pass
+
+Implemented Track D while leaving gameplay rules, scoring, and progression untouched:
+
+- **Decoupled `WorldAdapter` & `shared/sim/` boundary** (`shared/worldAdapter.ts`, `shared/sim/index.ts`, `shared/gameplay/index.ts`, `shared/busPhysicsConfig.ts`, `shared/winterRoad.ts`, `shared/catenary.ts`, `shared/guidance.ts`, `shared/suspension.ts`, `shared/busDynamics.ts`, `shared/vehicle.ts`, `shared/route.ts`, `shared/obstacles.ts`): Isolated world/physics code behind `WorldAdapter` with zero transitive imports into gameplay modules (`game.ts`, `career.ts`, `expedition.ts`, `tickets.ts`, `payload.ts`).
+- **Binary survey loading on Node** (`server/main.ts`): Production server now decodes `dist/baltupiai/survey.bin` directly via `shared/baltBin.ts` instead of parsing 5.45 MB of JSON at startup.
+- **Fast snapshot encoder & opt-in delta protocol** (`shared/snapshot.ts`, `server/inbox.ts`, `server/main.ts`, `client/net.ts`): Replaced `JSON.stringify` per-property replacer callbacks with `packFast` (byte-identical 4-decimal rounding). Added opt-in recursive delta snapshots (`delta: true` / `?delta=1`) preserving legacy full `m.state` JSON for existing test harnesses and tools.
+
+Verification (`npm run build` `1.13 s`, `npm test` `113/113` passing):
+
+- `tests/snapshot.test.ts`: steady-state active driving delta averaged `1,299 B` vs `3,377 B` full (`61.6%` smaller; `38,866 B` vs `101,743 B` total over 30 ticks with chat and disconnect tombstone).
+- `tests/network.mjs` (Classic): `Snapshot 4,714 B` JSON (`8.5 kB/s`); live delta client baseline `3,068 B`, avg delta `1,110 B` (`63.8%` smaller).
+- `SNOW=1 DISTRICT=1 tests/network.mjs` (Baltupiai): `3,236` snow cells matched on reconnect (`18.6 kB/s` while driving); live delta client baseline `4,182 B`, avg delta `1,421 B` (`66.0%` smaller).
+- `tests/snow.mjs`: `19,711 ms`, `maxSink: 0.14`, `updates: 431`, `body: 100`, `5,808` snow cells restored.
+- `DISTRICT=1 node tests/browser.mjs` (Škoda Baltupiai multiplayer) and `LOW=1 node tests/browser.mjs` (Classic two-client + solo Continue): both passed cleanly.
+
 ## 2026-12-29 · Mechanical and audio realism pass
 
 Implemented Track C while preserving 30/60/144 Hz simulation determinism and leaving gameplay objectives unchanged:

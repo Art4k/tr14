@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-29 · Technical and architectural pass
+
+Completed Track D (world decoupling, module boundaries, binary survey loading on Node, and compact/delta snapshot sync) without changing gameplay rules or objectives:
+
+- Added `shared/worldAdapter.ts` (`WorldAdapter` interface, `classicWorld`, `baltupiaiWorld`, `worldFor`, `resolveWorld`, `worldHeight`) and moved map-specific queries (`groundHeight`, `roadHit`, `restAttitude`, `isWired`, `gridLive`, `courseAt`, `routeS`, `progressS`, `resolveMove`) out of `shared/vehicle.ts`, `shared/guidance.ts`, `shared/suspension.ts`, and `shared/busDynamics.ts`.
+- Split pure simulation types (`VehicleUpgrades`, `defaultVehicleUpgrades`, `emptyPayload`, `Payload` in `shared/busPhysicsConfig.ts`), moved `sideStreetKeepouts` into `shared/route.ts`, extracted `roofPivot` into `shared/catenary.ts`, and added explicit boundary barrels `shared/sim/index.ts` and `shared/gameplay/index.ts`. Verified via `tests/worldAdapter.test.ts` that `shared/sim/index.ts` has zero transitive imports from gameplay modules (`game.ts`, `career.ts`, `expedition.ts`, `tickets.ts`, `payload.ts`).
+- Switched production Node startup (`server/main.ts`) to decode `dist/baltupiai/survey.bin` directly via `shared/baltBin.ts` (keeping JSON fallback in development).
+- Added `shared/snapshot.ts` (`packFast`, `quantizeValue`, `diffSnapshot`, `applySnapshotDelta`) wired into `server/inbox.ts`, `server/main.ts`, and `client/net.ts`. Legacy full `m.state` snapshots remain default for compatibility while clients opting in via `delta: true` (or `?delta=1` in the browser) receive recursive structural deltas with `$del` tombstones.
+- Updated `ARCHITECTURE.md` and added `tests/worldAdapter.test.ts`, `tests/snapshot.test.ts`, and a live `verifyDeltaClient()` check in `tests/network.mjs`.
+
+Verified with `npm run build` (`1.13 s`, 0 errors, 0 warnings), `npm test` (`113/113`), `tests/network.mjs` (Classic delta `63.8%` smaller), `SNOW=1 DISTRICT=1 tests/network.mjs` (Baltupiai delta `66.0%` smaller), `tests/snow.mjs`, `DISTRICT=1 tests/browser.mjs`, and `LOW=1 tests/browser.mjs` (Classic two-client + solo Continue). See [PERFORMANCE.md](PERFORMANCE.md) for measurements.
+
 ## 2026-12-29 · Mechanical and audio realism pass
 
 Completed Track C (mechanical, cab, and Web Audio realism):

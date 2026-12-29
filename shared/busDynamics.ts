@@ -1,4 +1,4 @@
-import { BUS_PHYSICS_CONFIG as C } from './busPhysicsConfig.ts'
+import { BUS_PHYSICS_CONFIG as C, type VehicleUpgrades } from './busPhysicsConfig.ts'
 import { airBrakes } from './airBrakes.ts'
 import { dieselDrive } from './fleet.ts'
 import { clamp, world } from './route.ts'
@@ -7,7 +7,7 @@ import { solveTyre } from './tyre.ts'
 import type { Bus, Input } from './vehicle.ts'
 import type { Snowpack } from './snowpack.ts'
 import type { RoadProbe } from './winterRoad.ts'
-import type { Upgrades } from './career.ts'
+import type { WorldAdapter } from './worldAdapter.ts'
 
 const D = C.drivetrain,
   A = C.aids,
@@ -94,14 +94,22 @@ export function advanceChassis(
   h: Input,
   powered: boolean,
   storm: number,
-  up: Upgrades,
+  up: VehicleUpgrades,
   guide?: Guidance,
   probe?: RoadProbe,
   bed?: Snowpack,
+  adapter?: WorldAdapter,
 ) {
   const m = C.chassis[b.model],
     d = b.dynamics
-  const grade = sampleSuspension(b, storm, up.tyres, probe, bed)
+  const grade = sampleSuspension(
+    b,
+    storm,
+    up.tyres,
+    probe,
+    bed,
+    adapter ? (p, rise, branch) => adapter.roadHit(p, rise, branch) : undefined,
+  )
   steering(b, h.right, guide)
   const reverse = h.reverse && b.v < D.reverseEngage
   const automatic = guide ? clamp((b.v - guide.speed) * S.speedGain, 0, D.service) : 0

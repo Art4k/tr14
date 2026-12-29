@@ -1,6 +1,5 @@
-import { BUS_PHYSICS_CONFIG as C, type RoadSurface } from './busPhysicsConfig.ts'
+import { BUS_PHYSICS_CONFIG as C, type Payload, type RoadSurface } from './busPhysicsConfig.ts'
 import type { Model } from './fleet.ts'
-import type { Payload } from './payload.ts'
 import { clamp, world, type Pose } from './route.ts'
 import { pressSnow, sampleSnow, type Snowpack } from './snowpack.ts'
 import { roadHit, type RoadProbe } from './winterRoad.ts'
@@ -71,12 +70,17 @@ export function sampleSuspension(
   tyres: number,
   probe?: RoadProbe,
   bed?: Snowpack,
+  roadQuery?: (p: { x: number; z: number }, rise: number, branch: number) => ReturnType<typeof roadHit>,
 ) {
   const d = b.dynamics,
     m = C.chassis[b.model]
   const hits = d.wheels.map((_, i) => {
     const p = world(b, wheelX(i), wheelZ(b.model, i))
-    const hit = probe ? probe(p.x, p.z) : roadHit(p, b.district, b.rise, Math.max(0, b.branch))
+    const hit = probe
+      ? probe(p.x, p.z)
+      : roadQuery
+        ? roadQuery(p, b.rise, Math.max(0, b.branch))
+        : roadHit(p, b.district, b.rise, Math.max(0, b.branch))
     const depth = hit.depth ?? 0
     const upper = b.rise > C.road.bridgeTolerance
     const imprint = bed && depth ? sampleSnow(bed, p.x, p.z, upper) : undefined

@@ -1,5 +1,7 @@
 import { readSnow, snowpack, snowPacket, type Snowpack } from '../shared/snowpack.ts'
 import { BUS_PHYSICS_CONFIG } from '../shared/busPhysicsConfig.ts'
+import { decodeSurvey } from '../shared/baltBin.ts'
+import { diffSnapshot, quantizeValue } from '../shared/snapshot.ts'
 import { modelOf } from '../shared/fleet.ts'
 import { useDistrict } from '../shared/baltGeo.ts'
 import { districtSpawn } from '../shared/game.ts'
@@ -18,9 +20,19 @@ import { buy, newCareer, noUpgrades, prepare, settle, type Career } from '../sha
 const port = Number(process.env.PORT || 1615),
   host = process.env.HOST || '127.0.0.1'
 const prod = process.argv.includes('--production')
-const surveyFile = (name: string) =>
-  JSON.parse(readFileSync((prod ? 'dist' : 'public') + '/baltupiai/' + name + '.json', 'utf8'))
-useDistrict(surveyFile('map'), surveyFile('height'))
+const surveyRoot = (prod ? 'dist' : 'public') + '/baltupiai/'
+const surveyBinPath = surveyRoot + 'survey.bin'
+if (prod && existsSync(surveyBinPath)) {
+  const raw = readFileSync(surveyBinPath)
+  const { map, dem } = decodeSurvey(
+    raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength),
+  )
+  useDistrict(map, dem)
+} else {
+  const surveyFile = (name: string) =>
+    JSON.parse(readFileSync(surveyRoot + name + '.json', 'utf8'))
+  useDistrict(surveyFile('map'), surveyFile('height'))
+}
 const server = http.createServer()
 const handler = prod
   ? sirv('dist', { single: true, etag: true, brotli: true })
@@ -88,6 +100,7 @@ type Room = {
   careerFile: string
 }
 const syncedBed = new WeakMap<WebSocket, { bed: Snowpack; missed: Set<number> }>()
+const deltaClients = new WeakMap<WebSocket, { baseline: Record<string, unknown> | null }>()
 const rooms = new Map<string, Room>()
 const id = () => randomBytes(8).toString('hex')
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -289,8 +302,16 @@ sockets.on('connection', (ws) => {
       r.inbox[uid] = new Inbox()
       r.g.players[uid].online = true
       r.input[uid] = { ...idle(), yaw: r.g.players[uid].yaw }
+      if (m.delta === true) deltaClients.set(ws, { baseline: null })
       if (r.solo && r.g.phase === 'lobby') reset(r)
-      send(ws, { welcome: true, id: uid, code: r.code, token: r.tokens[uid], solo: r.solo })
+      send(ws, {
+        welcome: true,
+        id: uid,
+        code: r.code,
+        token: r.tokens[uid],
+        solo: r.solo,
+        ...(deltaClients.has(ws) ? { delta: true } : {}),
+      })
       return
     }
     if (!r || r.clients.get(uid) !== ws) return
@@ -448,27 +469,49 @@ setInterval(() => {
     const { bed, ...state } = r.g
     const base = { state, host: r.host, tickMs, ack }
     const snow = snowPacket(bed)
-    const msg = pack({ ...base, snow })
+    let hasLegacy = false
+    let hasDelta = false
+    for (const ws of r.clients.values()) {
+      if (deltaClients.has(ws)) hasDelta = true
+      else hasLegacy = true
+    }
+    const msg = hasLegacy ? pack({ ...base, snow }) : undefined
+    const qState = hasDelta ? (quantizeValue(state) as Record<string, unknown>) : undefined
     let full: string | undefined
     for (const ws of r.clients.values()) {
       const sync = syncedBed.get(ws)
+      const dSync = deltaClients.get(ws)
       if (ws.readyState !== 1) continue
       if (ws.bufferedAmount >= 16000) {
         if (sync?.bed === bed) {
           for (const key of bed.dirty) sync.missed.add(key)
-          if (sync.missed.size > BUS_PHYSICS_CONFIG.snow.maxCells) syncedBed.delete(ws)
+          if (sync.missed.size > BUS_PHYSICS_CONFIG.snow.maxCells) {
+            syncedBed.delete(ws)
+            if (dSync) dSync.baseline = null
+          }
         }
         continue
       }
-      if (sync?.bed !== bed) {
-        full ??= pack({ ...base, snow: snowPacket(bed, true), freshSnow: true })
+      if (sync?.bed !== bed || (dSync && !dSync.baseline)) {
+        full ??= pack({ state: qState ?? state, host: r.host, tickMs, ack, snow: snowPacket(bed, true), freshSnow: true })
         ws.send(full)
         syncedBed.set(ws, { bed, missed: new Set() })
+        if (dSync && qState) dSync.baseline = qState
+      } else if (dSync && qState) {
+        let cellPacket = snow
+        if (sync.missed.size) {
+          for (const key of bed.dirty) sync.missed.add(key)
+          cellPacket = snowPacket(bed, false, sync.missed)
+          sync.missed.clear()
+        }
+        const delta = diffSnapshot(dSync.baseline!, qState) ?? {}
+        ws.send(pack({ delta, host: r.host, tickMs, ack, snow: cellPacket }))
+        dSync.baseline = qState
       } else if (sync.missed.size) {
         for (const key of bed.dirty) sync.missed.add(key)
         ws.send(pack({ ...base, snow: snowPacket(bed, false, sync.missed) }))
         sync.missed.clear()
-      } else ws.send(msg)
+      } else ws.send(msg!)
     }
     bed.dirty.clear()
   }

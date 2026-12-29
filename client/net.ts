@@ -1,4 +1,5 @@
 import { readSnow, snowpack } from '../shared/snowpack.ts'
+import { applySnapshotDelta } from '../shared/snapshot.ts'
 import { BUS_PHYSICS_CONFIG } from '../shared/busPhysicsConfig.ts'
 import { copyBus, interpolateBus } from './vehicleSample.ts'
 
@@ -22,6 +23,7 @@ export class Link {
   retry = false
   private retries = 0
   private resume?: object
+  private wireState?: Record<string, unknown>
   private lastState = 0
   private checking?: WebSocket
   current?: Game
@@ -65,8 +67,9 @@ export class Link {
     const ws = (this.ws = new WebSocket(
       (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/room',
     ))
+    const wantDelta = new URLSearchParams(location.search).has('delta')
     ws.onopen = () => {
-      if (this.ws === ws) this.send(hello)
+      if (this.ws === ws) this.send(wantDelta ? { ...hello, delta: true } : hello)
     }
     ws.onmessage = (e) => {
       if (ws !== this.ws) return
@@ -83,19 +86,24 @@ export class Link {
         this.pending = []
         this.trips = []
         this.lastState = performance.now()
+        this.wireState = undefined
         this.rewind()
-        this.resume = { type: 'resume', code: m.code, token: m.token }
+        this.resume = { type: 'resume', code: m.code, token: m.token, ...(wantDelta ? { delta: true } : {}) }
         const resume = JSON.stringify(this.resume)
         sessionStorage['rejoin'] = resume
         localStorage['lastRoom'] = resume
       }
-      if (m.state) {
+      if (m.state || (m.delta && this.wireState)) {
+        const state = m.state
+          ? (m.state as Game)
+          : (applySnapshotDelta(this.wireState!, m.delta) as unknown as Game)
+        this.wireState = state as unknown as Record<string, unknown>
         this.lastState = performance.now()
         this.host = m.host
         this.tickMs = m.tickMs
         const bed = m.freshSnow || !this.current ? snowpack() : this.current.bed
-        m.state.bed = readSnow(bed, m.snow ?? [])
-        this.receive(m.state, m.ack?.[this.id] ?? 0, performance.now())
+        state.bed = readSnow(bed, m.snow ?? [])
+        this.receive(state, m.ack?.[this.id] ?? 0, performance.now())
         this.onChange()
       }
       if (m.echo) {
@@ -129,6 +137,7 @@ export class Link {
     old?.close()
     this.current = undefined
     this.resume = undefined
+    this.wireState = undefined
     this.retries = 0
     this.latency = this.lastState = 0
     this.id = ''

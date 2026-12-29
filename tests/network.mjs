@@ -2,6 +2,7 @@ import WebSocket from 'ws'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
+import { applySnapshotDelta } from '../shared/snapshot.ts'
 const url = (process.env.BASE || 'http://127.0.0.1:1615').replace('http', 'ws') + '/room'
 const clients = []
 async function join(data) {
@@ -210,6 +211,43 @@ async function run() {
       'After 45 seconds offline supplies moved to the locker exactly once, including on late resume',
     )
   }
+  await verifyDeltaClient()
+}
+async function verifyDeltaClient() {
+  const ws = new WebSocket(url)
+  clients.push({ ws })
+  await once(ws, 'open')
+  let state,
+    fullBytes = 0,
+    deltaBytes = 0,
+    deltas = 0,
+    welcomedDelta = false
+  ws.on('message', (raw) => {
+    const m = JSON.parse(raw.toString())
+    if (m.welcome) {
+      welcomedDelta = m.delta === true
+      return
+    }
+    if (m.state) {
+      state = m.state
+      fullBytes = raw.length
+    } else if (m.delta && state) {
+      state = applySnapshotDelta(state, m.delta)
+      deltaBytes += raw.length
+      deltas++
+    }
+  })
+  ws.send(JSON.stringify({ type: 'create', solo: true, name: 'Delta', delta: true, district: !!process.env.DISTRICT }))
+  await untilState(() => welcomedDelta && deltas >= 12, 'live delta snapshots')
+  const avgDelta = deltaBytes / deltas
+  assert(state.phase === 'play' && state.time > 0 && state.bus)
+  assert(
+    avgDelta < fullBytes * 0.45,
+    `expected delta (${avgDelta.toFixed(0)} B) < 45% of full (${fullBytes} B)`,
+  )
+  console.log(
+    `Delta sync live: baseline ${fullBytes} B, avg delta ${avgDelta.toFixed(0)} B (${((1 - avgDelta / fullBytes) * 100).toFixed(1)}% smaller)`,
+  )
 }
 try {
   await run()

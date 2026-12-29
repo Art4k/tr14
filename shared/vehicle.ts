@@ -1,16 +1,17 @@
 import { refillSnow, type Snowpack } from './snowpack.ts'
-import { emptyPayload } from './payload.ts'
-import { fleet, type Model } from './fleet.ts'
-import { elevation, grade, clamp, line, sites, world, wireY } from './route.ts'
-import { ground, roadOpen, nextRise } from './baltGeo.ts'
-import { terminus } from './baltRoute.ts'
-import { BUS_PHYSICS_CONFIG as C } from './busPhysicsConfig.ts'
+import type { Model } from './fleet.ts'
+import { elevation, clamp, line, wireY } from './route.ts'
+import {
+  BUS_PHYSICS_CONFIG as C,
+  defaultVehicleUpgrades,
+  emptyPayload,
+  type VehicleUpgrades,
+} from './busPhysicsConfig.ts'
 import { advanceChassis, halt, speedOf } from './busDynamics.ts'
-import { chassisState, comZ } from './suspension.ts'
-import { checkCatenary } from './catenary.ts'
-import { guidance, progress } from './guidance.ts'
-import { near, touches } from './obstacles.ts'
-import { noUpgrades, type Upgrades } from './career.ts'
+import { comZ, chassisState } from './suspension.ts'
+import { roofPivot } from './catenary.ts'
+import { guidance } from './guidance.ts'
+import { resolveWorld, type WorldAdapter } from './worldAdapter.ts'
 export const newBus = (model: Model = 'skoda') => ({
   model,
   district: false,
@@ -74,23 +75,19 @@ export const idle = () => ({
   retarder: false,
 })
 export type Input = ReturnType<typeof idle>
-export const wired = (b: Bus) => !b.district && b.model === 'skoda'
-export const live = (b: Bus, grid: boolean[]) =>
-  b.power &&
-  (!wired(b) || b.poles.every(Boolean)) &&
-  !b.fault &&
-  b.trip <= 0 &&
-  b.body > 0 &&
-  (!wired(b) || grid.every((on, i) => on || -b.z < sites[i ? 4 : 1].s + 2))
-function levelAt(b: Bus, x: number, z: number) {
-  const pt = world(b, x, z)
-  return ground(pt.x, pt.z) + (b.rise > 0 ? (nextRise(pt, b.rise) ?? b.rise) : 0)
+export const wired = (b: Bus, world?: WorldAdapter) => resolveWorld(b, world).isWired(b.model)
+export const live = (b: Bus, grid: boolean[], world?: WorldAdapter) => {
+  const w = resolveWorld(b, world)
+  return (
+    b.power &&
+    (!w.isWired(b.model) || b.poles.every(Boolean)) &&
+    !b.fault &&
+    b.trip <= 0 &&
+    b.body > 0 &&
+    (!w.isWired(b.model) || w.gridLive(b, grid))
+  )
 }
-function roadGrade(b: Bus) {
-  const span = fleet[b.model].wheelbase
-  return (levelAt(b, 0, -span / 2) - levelAt(b, 0, span / 2)) / span
-}
-export function attitude(b: Bus) {
+export function attitude(b: Bus, world?: WorldAdapter) {
   const d = b.dynamics
   if (d.ready)
     return {
@@ -98,32 +95,13 @@ export function attitude(b: Bus) {
       roll: Math.atan(d.roll),
       base: d.height + (comZ(b.model) + b.payload.z) * d.pitch - b.payload.x * d.roll,
     }
-  const half = fleet[b.model].wheelbase / 2
-  if (b.district)
-    return {
-      pitch: Math.atan(roadGrade(b)),
-      roll: Math.atan((levelAt(b, 1, 0) - levelAt(b, -1, 0)) / 2),
-      base: (levelAt(b, 0, -half) + levelAt(b, 0, half)) * 0.5 + C.road.pavement + C.road.crown / 2,
-    }
-  const slope = grade(-b.z)
-  return {
-    pitch: Math.atan(slope * Math.cos(b.yaw)),
-    roll: Math.atan(slope * Math.sin(b.yaw)),
-    base: elevation(-b.z),
-  }
+  return resolveWorld(b, world).restAttitude(b)
 }
 // The roof rotates in YXZ order. Express each pivot in world space before
 // intersecting its 6.51 m sphere with the actual four-metre wire segments.
 const wire = C.catenary
-export function pivot(b: Bus, i: number) {
-  const { pitch, roll, base } = attitude(b)
-  const dx = (i ? 1 : -1) * wire.pivotX
-  const x = dx * Math.cos(roll) - wire.pivotY * Math.sin(roll)
-  const y = dx * Math.sin(roll) + wire.pivotY * Math.cos(roll)
-  return {
-    ...world(b, x, wire.pivotZ * Math.cos(pitch) + y * Math.sin(pitch)),
-    y: base + y * Math.cos(pitch) - wire.pivotZ * Math.sin(pitch),
-  }
+export function pivot(b: Bus, i: number, world?: WorldAdapter) {
+  return roofPivot(b, i, attitude(b, world))
 }
 export function contact(b: Bus, i: number) {
   const foot = pivot(b, i),
@@ -159,14 +137,15 @@ function move(
   h: Input,
   storm: number,
   active: boolean,
-  up: Upgrades,
+  up: VehicleUpgrades,
   grid: boolean[],
   bed?: Snowpack,
+  adapter?: WorldAdapter,
 ) {
+  const w = resolveWorld(b, adapter)
   const from = { x: b.x, z: b.z, yaw: b.yaw, travel: b.travel },
     s = -b.z
   const impact = speedOf(b)
-  const route = Math.max(0, b.branch)
   const hit = (canSlide?: (cand: typeof from) => boolean) => {
     if (impact > collision.safeSpeed)
       b.body = Math.max(0, b.body - impact * collision.impact * (1 - collision.reinforcement * up.body))
@@ -185,7 +164,7 @@ function move(
           b.v *= 0.42
           b.dynamics.side *= -0.25
           b.dynamics.yawRate = clamp(b.dynamics.yawRate * 0.4, -0.6, 0.6)
-          for (const w of b.dynamics.wheels) w.omega = b.v / C.wheel.radius
+          for (const wheel of b.dynamics.wheels) wheel.omega = b.v / C.wheel.radius
           return
         }
       }
@@ -193,48 +172,13 @@ function move(
     Object.assign(b, from)
     halt(b)
   }
-  advanceChassis(b, h, active, storm, up, guidance(b, h.right), undefined, bed)
-  if (b.district) {
-    if (b.x === from.x && b.z === from.z && b.yaw === from.yaw) return
-    const rise = nextRise(b, b.rise, collision.deckMargin)
-    if (rise === undefined || !roadOpen(b))
-      return hit(
-        (cand) => roadOpen(cand) && nextRise(cand, b.rise, collision.deckMargin) !== undefined,
-      )
-    b.rise = rise
-    b.s = progress(b)
-    if (b.assist && b.s >= terminus(route) && b.v > 0) {
-      b.s = terminus(route)
-      halt(b)
-    }
-    return
-  }
-  if (wired(b)) {
-    const left = pivot(b, 0),
-      right = pivot(b, 1)
-    checkCatenary(b, { x: (left.x + right.x) / 2, z: (left.z + right.z) / 2 }, s, up.poles)
-  }
-  const ns = -b.z
-  if (Math.abs(b.x - line(ns, route)) > collision.classicEdge) return hit()
-  for (let i = 0; i < 2; i++) {
-    const end = sites[i ? 4 : 1].s + collision.gateOffset
-    if (wired(b) && !grid[i] && ns >= end) {
-      b.z = -end
-      halt(b)
-    }
-  }
-  if (b.z > collision.begin || b.z < -collision.end) {
-    b.z = clamp(b.z, -collision.end, collision.begin)
-    halt(b)
-  }
-  if (b.x === from.x && b.z === from.z && b.yaw === from.yaw) return
-  const solid = near(-b.z)
-  const overlap = ({ x, z, yaw }: typeof from) => {
-    const box = { x, z, yaw, w: collision.width, d: fleet[b.model].length }
-    return solid.some((o) => touches(box, o))
-  }
-  if (overlap(b) && !overlap(from))
-    hit((cand) => !overlap(cand) && Math.abs(cand.x - line(-cand.z, route)) <= collision.classicEdge)
+  advanceChassis(b, h, active, storm, up, guidance(b, h.right, w), undefined, bed, w)
+  const res = w.resolveMove(b, from, s, grid, up.poles)
+  if (!res.ok)
+    return hit(res.canSlide ? (cand) => res.canSlide!(cand) : undefined)
+  if (res.rise !== undefined) b.rise = res.rise
+  if (res.s !== undefined) b.s = res.s
+  if (res.halt) halt(b)
 }
 
 // Network and walking commands run at 30 Hz. A bounded accumulator also
@@ -245,8 +189,9 @@ export function vehicleStep(
   grid: boolean[],
   dt: number,
   storm: number,
-  up: Upgrades = noUpgrades(),
+  up: VehicleUpgrades = defaultVehicleUpgrades(),
   bed?: Snowpack,
+  world?: WorldAdapter,
 ) {
   if (!Number.isFinite(dt) || dt <= 0) return
   const clean = {
@@ -259,9 +204,17 @@ export function vehicleStep(
   d.remainder += Math.min(dt, C.maxCatchUp)
   const steps = Math.floor(d.remainder / C.step + 1e-9)
   d.remainder = Math.max(0, d.remainder - steps * C.step)
-  for (let i = 0; i < steps; i++) tick(b, clean, grid, gust, up, bed)
+  for (let i = 0; i < steps; i++) tick(b, clean, grid, gust, up, bed, world)
 }
-function tick(b: Bus, h: Input, grid: boolean[], storm: number, up: Upgrades, bed?: Snowpack) {
+function tick(
+  b: Bus,
+  h: Input,
+  grid: boolean[],
+  storm: number,
+  up: VehicleUpgrades,
+  bed?: Snowpack,
+  world?: WorldAdapter,
+) {
   const dt = C.step
   b.grace = Math.max(0, b.grace - speedOf(b) * dt)
   b.trip = Math.max(0, b.trip - dt)
@@ -270,8 +223,8 @@ function tick(b: Bus, h: Input, grid: boolean[], storm: number, up: Upgrades, be
     1.57 * (b.airBar >= 6 ? 1 : clamp((b.airBar - 1.5) / 4.5, 0.35, 1))
   b.open = clamp(b.open + dt * (b.doors ? doorSpeed : -doorSpeed), 0, 1)
   b.airBar = Math.max(0, b.airBar - Math.abs(b.open - prevOpen) * C.air.doorStroke)
-  const active = live(b, grid)
-  move(b, h, storm, active, up, grid, bed)
+  const active = live(b, grid, world)
+  move(b, h, storm, active, up, grid, bed, world)
   if (bed && storm > 0.55) refillSnow(bed, storm, dt)
   // Auto-cancel left/right turn indicator after completing a turn.
   if (b.signal === -1 || b.signal === 1) {

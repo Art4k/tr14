@@ -1,8 +1,23 @@
 import { BUS_PHYSICS_CONFIG as C } from './busPhysicsConfig.ts'
-import { heading, line, type Point } from './route.ts'
+import { heading, line, world, type Point } from './route.ts'
 import type { Bus } from './vehicle.ts'
 
 const wire = C.catenary
+export function roofPivot(
+  b: { x: number; z: number; yaw: number },
+  i: number,
+  att: { pitch: number; roll: number; base: number },
+) {
+  const { pitch, roll, base } = att
+  const dx = (i ? 1 : -1) * wire.pivotX
+  const x = dx * Math.cos(roll) - wire.pivotY * Math.sin(roll)
+  const y = dx * Math.sin(roll) + wire.pivotY * Math.cos(roll)
+  return {
+    ...world(b, x, wire.pivotZ * Math.cos(pitch) + y * Math.sin(pitch)),
+    y: base + y * Math.cos(pitch) - wire.pivotZ * Math.sin(pitch),
+  }
+}
+
 // The shoe slides along the spline. Measure the normal component to the
 // nearest segment at the roof pivot, not the offset to a trailing shoe.
 export function checkCatenary(b: Bus, mount: Point, previous: number, upgrade: number) {

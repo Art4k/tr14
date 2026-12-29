@@ -1,11 +1,8 @@
-import { BUS_PHYSICS_CONFIG as C } from './busPhysicsConfig.ts'
+import { BUS_PHYSICS_CONFIG as C, emptyPayload, type Payload } from './busPhysicsConfig.ts'
 import type { Game } from './game.ts'
 import type { Point } from './route.ts'
 
-// Differences from the empty bus, expressed about its original centre of
-// mass. A snapshot only needs these moments to replay the suspension.
-export const emptyPayload = () => ({ kg: 0, x: 0, y: 0, z: 0, roll: 0, pitch: 0, yaw: 0 })
-export type Payload = ReturnType<typeof emptyPayload>
+export { emptyPayload, type Payload }
 const P = C.occupants
 export const rescueSeat = (i: number) => ({ x: i ? P.rescueX : -P.rescueX, z: P.rescueZ })
 

@@ -1,5 +1,27 @@
 import { fleet, type Model } from './fleet.ts'
 
+export type VehicleUpgrades = {
+  heat: number
+  battery: number
+  poles: number
+  tyres: number
+  body: number
+  motor: number
+}
+export const defaultVehicleUpgrades = (): VehicleUpgrades => ({
+  heat: 0,
+  battery: 0,
+  poles: 0,
+  tyres: 0,
+  body: 0,
+  motor: 0,
+})
+
+// Differences from the empty bus, expressed about its original centre of
+// mass. A snapshot only needs these moments to replay the suspension.
+export const emptyPayload = () => ({ kg: 0, x: 0, y: 0, z: 0, roll: 0, pitch: 0, yaw: 0 })
+export type Payload = ReturnType<typeof emptyPayload>
+
 type Chassis = {
   mass: number
   wheelbase: number

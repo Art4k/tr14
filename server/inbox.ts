@@ -36,6 +36,7 @@ export class Inbox {
     this.queue = []
   }
 }
+import { packFast } from '../shared/snapshot.ts'
+
 // Tenth-of-a-millimetre precision is ample on the wire and halves the size of a snapshot.
-export const pack = (data: unknown) =>
-  JSON.stringify(data, (_, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v))
+export const pack = packFast

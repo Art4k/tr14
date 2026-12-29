@@ -8,6 +8,15 @@ export const sites = [
   { s: 1920, label: 'ŽALIASIS TILTAS', kind: 'grid' },
   { s: end, label: 'SAULĖTEKIS', kind: 'exit' },
 ]
+// Side-street clearance reservations shared by obstacle generation and collections.
+export const sideStreetKeepouts = [
+  { s: 96, dx: 36 },
+  { s: 576, dx: -42 },
+  { s: 896, dx: 41 },
+  { s: 1376, dx: 38 },
+  { s: 1696, dx: -43 },
+  { s: 2016, dx: 39 },
+] as const
 export const clamp = (a: number, l: number, h: number) => Math.max(l, Math.min(h, a))
 export function line(s: number, branch = 0) {
   const d = clamp(s - 80, 0, 2220)

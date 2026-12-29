@@ -1,7 +1,7 @@
 import { BUS_PHYSICS_CONFIG as C } from './busPhysicsConfig.ts'
-import { chainage, track } from './baltRoute.ts'
 import { fleet } from './fleet.ts'
-import { dist, heading, line, local } from './route.ts'
+import { dist, local } from './route.ts'
+import { resolveWorld, type WorldAdapter } from './worldAdapter.ts'
 import type { Guidance } from './busDynamics.ts'
 import type { Bus } from './vehicle.ts'
 
@@ -10,22 +10,16 @@ const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 // Project the new pose onto the nearby route tangent. Fall back to the full
 // search when leaving the route or changing branches. Never move the bus.
-export function progress(b: Bus) {
-  let s = b.s
-  for (let i = 0; i < 2; i++) {
-    const p = track(s, b.branch)
-    if (dist(p, b) > S.guideDistance) return chainage(b, b.branch)
-    s -= local(p, b).z
-  }
-  return s
+export function progress(b: Bus, world?: WorldAdapter) {
+  return resolveWorld(b, world).progressS(b)
 }
 
-export function guidance(b: Bus, right: number): Guidance | undefined {
-  if (!b.assist || b.v < 0 || (b.district && Math.abs(right) > S.deadzone)) return
+export function guidance(b: Bus, right: number, world?: WorldAdapter): Guidance | undefined {
+  const w = resolveWorld(b, world)
+  if (!b.assist || b.v < 0 || (w.manualOverridesAssist && Math.abs(right) > S.deadzone)) return
   const branch = Math.max(0, b.branch),
-    s = b.district ? b.s : -b.z
-  const course = (at: number) =>
-    b.district ? track(at, branch) : { x: line(at, branch), z: -at, yaw: heading(at, branch) }
+    s = w.routeS(b)
+  const course = (at: number) => w.courseAt(at, branch)
   const here = course(s),
     error = local(here, b).x
   const headingError = angle(b.yaw - here.yaw)

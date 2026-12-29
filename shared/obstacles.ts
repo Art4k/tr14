@@ -1,6 +1,5 @@
 import type { Model } from './fleet.ts'
-import { mail } from './expedition.ts'
-import { clamp, dist, heading, line, local, site, sites, world, type Point } from './route.ts'
+import { clamp, dist, heading, line, local, sideStreetKeepouts, site, sites, world, type Point } from './route.ts'
 // Everything solid beside the road. The city draws these same boxes, so what is seen is what is hit.
 type Kind =
   | 'building'
@@ -285,7 +284,7 @@ export function obstacles(j: number, b: number) {
             [9, 27.0],
             [10, 34.5],
           ])
-            if (r(n) < 0.74 && !mail.some((m) => m.s === s && Math.abs(m.dx - d * at) < 5)) {
+            if (r(n) < 0.74 && !sideStreetKeepouts.some((m) => m.s === s && Math.abs(m.dx - d * at) < 5)) {
               const jyaw = (r(n + 11) - 0.5) * 0.1
               put('car', x + at * d, z + 2.9 * d, Math.PI / 2 + jyaw, 1.88, 4.65, d, r(n + 3))
             }
