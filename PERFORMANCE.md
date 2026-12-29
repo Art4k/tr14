@@ -1,5 +1,9 @@
 # Performance
 
+## 2026-12-29 · Ikarus menu artwork
+
+The 1672 × 941 [WebP](public/night-shift.webp) shrank from 279,764 to 242,208 bytes. The browser fetched it once across the title and loading screens. The ten initial resources totalled 370,282 bytes on disk. Menu navigation opened no room and requested no WebGPU adapter.
+
 ## 2026-12-29 · Technical and architectural pass
 
 Implemented Track D while leaving gameplay rules, scoring, and progression untouched:

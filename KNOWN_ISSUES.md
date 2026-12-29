@@ -1,5 +1,9 @@
 # Known limitations
 
+## Menu artwork
+
+The winter illustration always shows the Ikarus 260. The highlighted vehicle in the picker determines a new solo shift. A resumed shift keeps its saved vehicle.
+
 ## Terrain and camera clearance
 
 - The chase camera checks mapped collision footprints, ground height and overhead road decks. Small decorations without collision footprints can still enter the view, especially during a tight orbit. The walking gloves retract near walls and vehicle sides. Cab controls and ticket punching use their own poses.

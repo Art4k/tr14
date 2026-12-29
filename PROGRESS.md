@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-29 · Ikarus menu artwork
+
+The [title screen](screenshots/dispatch/title.jpg) now shows a blue and yellow Ikarus 260 on a snowy Vilnius street without overhead wires or trolley poles. The [phone layout](screenshots/dispatch/phone.jpg), [settings](screenshots/dispatch/settings.jpg), [loading screen](screenshots/dispatch/loading.jpg) and [WebGPU guide](screenshots/dispatch/setup.jpg) reuse the same illustration. Vehicle selection, saved shifts and the in-game overhead network are unchanged.
+
+The production build and all 113 tests passed. Browser checks covered the menu, both lobby forms, vehicle selection, cancellation during loading and five WebGPU setup cases. The artwork was checked at 390 × 844, 1280 × 720 and 1680 × 720.
+
 ## 2026-12-29 · Technical and architectural pass
 
 Completed Track D (world decoupling, module boundaries, binary survey loading on Node, and compact/delta snapshot sync) without changing gameplay rules or objectives:
