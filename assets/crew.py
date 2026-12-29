@@ -567,11 +567,12 @@ def body(k):
                     (0.18 * a, y + 0.012, -0.101),
                 ],
             )
-        if k not in (0, 1):
+        # The placket and badge only occur once, unlike the pocket welts.
+        if s == 1 and k not in (0, 1):
             for i in range(7):
                 y = 1.27 - i * 0.059
                 oval(0x161B1F, 0.021, y, -0.159, 0.006, 0.007, 0.004)
-        if k == 0:
+        if s == 1 and k == 0:
             oval(brass, 0.128, 1.255, -0.137, 0.006, 0.006, 0.004)
             tube(leather, 0.011, [(0.08, 1.323, -0.145), (0.15, 1.33, -0.125)])
             tube(brass, 0.005, [(0.08, 1.326, -0.156), (0.15, 1.332, -0.136)])
@@ -1130,13 +1131,15 @@ for i in range(3):
             (88, y, 35),
             (77 + tuck, y, 24),
             (70 + tuck, y, 9),
-            (63 + tuck, y, -6),
-            (63 + tuck, y, -16),
-            (66 + tuck, y, -21),
-            (77 + tuck, y, -25),
-            (90 + tuck, y, -24),
-            (97 + tuck, y, -20),
-            (101 + tuck, y, -17),
+            # Keep the curl radius wider than the glove padding so the
+            # inside of the finger cannot fold through the previous ring.
+            (64 + tuck, y, -4),
+            (64 + tuck, y, -13),
+            (69 + tuck, y, -22),
+            (78 + tuck, y, -26),
+            (88 + tuck, y, -26),
+            (96 + tuck, y, -22),
+            (102 + tuck, y, -15),
         ],
         [16, 15, 13.3, 13.4, 13, 12.6, 12, 11.4, 8, 3],
         0.96 - i * 0.05,

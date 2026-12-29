@@ -117,7 +117,9 @@ def vintage_body_ring(
             arch_lift = max(arch_lift, u * (wheel_r * 0.72))
 
     zb = z_bot
-    h = max(0.18, z_top - zb)
+    # This profile is also used for the thin roof. A chassis-sized
+    # minimum used to put its middle ring above the shoulder and invert it.
+    h = z_top - zb
     w_low = half_w * (0.93 + 0.04 * boxiness)
     w_mid = half_w * (1.00 + arch_flare)
     w_sh = half_w * (0.985 - tumble * 0.4 + arch_flare * 0.5)

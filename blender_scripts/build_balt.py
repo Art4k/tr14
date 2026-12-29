@@ -11,6 +11,7 @@ from common import (
     make_pbr_material,
     add_box as box,
     add_cylinder as pipe,
+    add_loft,
     add_snow_pillow as drift,
     finalize_mesh as finish,
     export_glb,
@@ -67,14 +68,13 @@ for name, rgb in [
     ("Plastic", (0.71, 0.46, 0.046)),
 ]:
     shell, bits, cap = (bmesh.new() for _ in range(3))
-    for z, a, b, h in [
-        (0.09, 0.60, 0.625, 0.18),
-        (0.53, 0.625, 0.581, 0.7),
-        (0.965, 0.581, 0.52, 0.17),
-        (1.13, 0.52, 0.39, 0.16),
-        (1.24, 0.39, 0.24, 0.06),
-    ]:
-        pipe(shell, 0, 0, z, a, b, h, 16)
+    # A continuous bell has no coincident interior lids between sections.
+    profile = [(0, 0.60), (0.18, 0.625), (0.88, 0.581),
+               (1.05, 0.52), (1.21, 0.39), (1.27, 0.24)]
+    add_loft(shell, [
+        [(r * math.cos(j * math.tau / 16), r * math.sin(j * math.tau / 16), z)
+         for j in range(16)] for z, r in profile
+    ], smooth=False)
     for z in (0.14, 0.89):
         r = 0.633 if z < 0.5 else 0.59
         pipe(bits, 0, 0, z, r, r, 0.037, 16)

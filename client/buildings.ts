@@ -2,7 +2,8 @@ import { fract, normalGeometry, texture, uv, vec2, vec3, mix, smoothstep } from 
 import { facadeLight, interior } from './windowLight.ts'
 import * as T from 'three/webgpu'
 import { canvas, rng } from './art.ts'
-import { trodden, buildNormalFromHeight, buildGrayTexture } from './nature.ts'
+import { entrancePath } from './baltWinter.ts'
+import { buildNormalFromHeight, buildGrayTexture } from './nature.ts'
 import type { Box } from '../shared/obstacles.ts'
 // Puts one instanced piece in the frame of a building or car.
 export type Prop = (
@@ -426,7 +427,7 @@ export function cottage(prop: Prop, o: Box, near: Prop) {
     )
   // Porch, and a trodden path to the pavement.
   const z = -d * 0.36
-  prop(0xbcc1c6, front - s * 3.7, 0.03, z, 7.4, 0.06, 1.2, trodden)
+  prop(0xbcc1c6, front - s * 3.7, 0.03, z, 7.4, 0.06, 1.2, entrancePath)
   prop(0x3c2c22, front - s * 0.03, 1.5, z, 0.1, 2, 0.95)
   prop(0x5d5348, front - s * 0.75, 0.2, z, 1.5, 0.4, 1.8)
   prop(0xaab5be, front - s * 0.75, 2.75, z, 1.8, 0.6, 2.1, undefined, gable)

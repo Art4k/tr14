@@ -83,7 +83,8 @@ export function deformSnow(m: T.MeshStandardNodeMaterial) {
     0,
     height(coord.sub(dz)).sub(height(coord.add(dz))),
   ).div(2 * scale)
-  m.normalNode = N.materialNormal.add(N.cameraViewMatrix.mul(N.vec4(slope, 0)).xyz).normalize()
+  const baseNormal = (m.normalNode as T.Node<'vec3'> | null) ?? N.materialNormal
+  m.normalNode = baseNormal.add(N.cameraViewMatrix.mul(N.vec4(slope, 0)).xyz).normalize()
 
   const rut = read(coord),
     cut = N.smoothstep(0.003, 0.136, rut.r),

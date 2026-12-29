@@ -1,25 +1,10 @@
+import { district, type Footprint as House } from '../shared/baltGeo.ts'
 import { landmark } from './baltLabels.ts'
 import { households } from './apartments.ts'
 import type { LightSpot } from './districtLights.ts'
 import * as T from 'three'
 import { letters, masonry, surface as mat } from './baltArchitectureAtlas.ts'
 
-type House = {
-  id: string
-  ring: number[]
-  holes?: number[][]
-  kind: string
-  name: string
-  address: string
-  estimatedLevels?: number
-  levels: number
-  height: number
-  roof: string
-  color: string
-  material: string
-  year: number
-  entrances?: number[]
-}
 type LOD = 0 | 1 | 2
 type OpenYard = (x: number, z: number, radius: number) => boolean
 type Grade = (x: number, z: number) => number
@@ -96,6 +81,7 @@ class Wall {
   v: number
   width: number
   entries: number[] = []
+  neighbourRoof?: number
   constructor(
     readonly out: Tile,
     readonly x: number,
@@ -276,7 +262,17 @@ function cap(out: Tile, rings: T.Vector2[][], y: number, texture: number = mat.s
     )
   }
   out.paint(all.length, 0, 1, 0, c, 1)
-  for (const [a, b, c] of tri) out.indices.push(offset + a, offset + c, offset + b)
+  // Triangulation uses doubles but the GPU sees float32. Nearly collinear
+  // roof edges can change orientation on upload at survey coordinates.
+  for (const [a, b, c] of tri) {
+    const p = all[a],
+      q = all[b],
+      r = all[c],
+      f = Math.fround
+    const cross = (f(q.x) - f(p.x)) * (f(r.y) - f(p.y)) - (f(q.y) - f(p.y)) * (f(r.x) - f(p.x))
+    if (cross > 0) out.indices.push(offset + a, offset + c, offset + b)
+    else if (cross < 0) out.indices.push(offset + a, offset + b, offset + c)
+  }
 }
 
 // Split the two tagged hipped roofs along the main axis. The eaves
@@ -712,14 +708,14 @@ function retainingEdge(w: Wall, level: number, grade: Grade, open: OpenYard) {
   }
 }
 
-function add(out: Tile, b: House, grade: Grade, lod: LOD, open?: OpenYard) {
+function outline(b: House, grade: Grade, joints: Set<string>) {
   const ext = polygon(b.ring)
   if (ext.length < 3) return
   const rings = [ext, ...(b.holes ?? []).map((h) => polygon(h, true)).filter((r) => r.length >= 3)]
   const a = fabric(b, Math.abs(T.ShapeUtils.area(ext)))
   // An entry node can be an endpoint of both of the adjoining segments.
   // Merge near-collinear runs without changing the polygon used for the roof.
-  const walls: Wall[] = []
+  const edges: { p: T.Vector2; q: T.Vector2 }[] = []
   const heights: number[] = []
   for (const original of rings) {
     const ring = [...original]
@@ -729,25 +725,65 @@ function add(out: Tile, b: House, grade: Grade, lod: LOD, open?: OpenYard) {
         next = ring[(i + 1) % ring.length]
       const a = cur.clone().sub(prev),
         b = next.clone().sub(prev)
+      if (joints.has(cur.x + ',' + cur.y)) continue
       if (Math.abs(a.cross(b)) < 0.009 * b.length() && a.dot(b) > 0 && a.lengthSq() < b.lengthSq())
         ring.splice(i, 1)
     }
     for (let i = 0; i < ring.length; i++) {
       const p = ring[i],
         q = ring[(i + 1) % ring.length]
-      const w = new Wall(out, p.x, p.y, q.x, q.y)
-      if (w.width < 0.006) continue
-      walls.push(w)
+      if (p.distanceTo(q) < 0.006) continue
+      edges.push({ p, q })
       heights.push(grade(p.x, p.y))
     }
   }
-  if (!walls.length) return
+  if (!edges.length) return
   heights.sort((a, b) => a - b)
   const ground = heights[heights.length >> 1]
+  return { a, edges, rings, ground, roof: ground + a.height, min: heights[0] - 0.67 }
+}
+
+// Party walls have no exterior windows or projecting cornices below the
+// adjoining roof. Index reversed edges across the entire survey, so the
+// result is independent of which neighbouring tiles have streamed in.
+const frames = new WeakMap<House, ReturnType<typeof outline>>()
+const roofs = new Map<string, number>()
+const edgeKey = (p: T.Vector2, q: T.Vector2) => [p.x, p.y, q.x, q.y].join(',')
+let survey: typeof district | undefined
+function sharedWalls(grade: Grade) {
+  if (survey === district) return
+  survey = district
+  roofs.clear()
+  // Keep the vertex where a long flat facade meets a shorter neighbour.
+  const seen = new Set<string>(),
+    joints = new Set<string>()
+  for (const house of district.houses)
+    for (const ring of [house.ring, ...(house.holes ?? [])])
+      for (let i = 0; i < ring.length; i += 2) {
+        const key = ring[i] + ',' + ring[i + 1]
+        if (seen.has(key)) joints.add(key)
+        seen.add(key)
+      }
+  for (const house of district.houses) {
+    const frame = outline(house, grade, joints)
+    frames.set(house, frame)
+    if (!frame || frame.a.canopy) continue
+    for (const { p, q } of frame.edges) roofs.set(edgeKey(p, q), frame.roof)
+  }
+}
+
+function add(out: Tile, b: House, grade: Grade, lod: LOD, open?: OpenYard) {
+  const frame = frames.get(b)
+  if (!frame) return
+  const { a, edges, rings, ground, roof, min } = frame
+  const walls = edges.map(({ p, q }) => {
+    const w = new Wall(out, p.x, p.y, q.x, q.y)
+    if (!a.canopy) w.neighbourRoof = roofs.get(edgeKey(q, p))
+    return w
+  })
   const base = ground + Math.min(0.64, a.height * 0.044)
-  const floor = (a.height - (base - ground) - 0.23) / a.levels
-  const roof = ground + a.height
-  const min = heights[0] - 0.67
+  const cornice = 0.23
+  const floor = (roof - base - cornice) / a.levels
   const longest = walls.reduce((a, b) => (a.width > b.width ? a : b))
   const entries = b.entrances ?? []
   for (let i = 0; i < entries.length; i += 2) {
@@ -755,7 +791,7 @@ function add(out: Tile, b: House, grade: Grade, lod: LOD, open?: OpenYard) {
       distance = 2.4,
       at = 0
     for (const w of walls) {
-      if (w.width < 1.46) continue
+      if (w.width < 1.46 || w.neighbourRoof !== undefined) continue
       const x = entries[i] - w.x,
         z = entries[i + 1] - w.z
       const s = clamp(x * w.u + z * w.v, 0, w.width)
@@ -788,6 +824,11 @@ function add(out: Tile, b: House, grade: Grade, lod: LOD, open?: OpenYard) {
     hip(out, rings[0], roof, longest, b.roof === 'half-hipped')
   } else cap(out, rings, roof)
   for (const [wallNo, w] of walls.entries()) {
+    if (w.neighbourRoof !== undefined) {
+      const sill = Math.max(min, w.neighbourRoof)
+      if (roof > sill) w.face(a.wall, a.base, 0, sill, 0, w.width, roof - sill)
+      continue
+    }
     if (a.primary && Math.max(w.z, w.z + w.width * w.v) > 320) {
       const deck = grade(-3.65, 324.75) + 4.16
       w.face(mat.plinth, 0xa9b088, 0, min, 0, w.width, base - min)
@@ -832,7 +873,7 @@ function add(out: Tile, b: House, grade: Grade, lod: LOD, open?: OpenYard) {
       )
     }
     if (lod && open && w.width >= 8 && (a.flats || a.school)) retainingEdge(w, ground, grade, open)
-    w.face(mat.stone, cement, 0, roof - 0.235, 0, w.width, 0.235)
+    w.face(mat.stone, cement, 0, roof - cornice, 0, w.width, cornice)
     if (lod) w.ledge(mat.metal, iron, 0, roof - 0.127, 0.055, w.width, 0.13, 0.11, true)
     const count = Math.max(
       1,
@@ -957,8 +998,13 @@ function add(out: Tile, b: House, grade: Grade, lod: LOD, open?: OpenYard) {
   }
 }
 
-export function buildings(houses: House[], heightAt: Grade, lod: LOD, open?: OpenYard): T.Group {
+export function buildingSurfaces(houses: House[], heightAt: Grade, lod: LOD, open?: OpenYard) {
+  sharedWalls(heightAt)
   const out = new Tile()
   for (const house of houses) add(out, house, heightAt, lod, open)
-  return out.finish()
+  return out
+}
+
+export function buildings(houses: House[], heightAt: Grade, lod: LOD, open?: OpenYard): T.Group {
+  return buildingSurfaces(houses, heightAt, lod, open).finish()
 }

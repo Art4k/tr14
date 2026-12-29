@@ -11,6 +11,9 @@ function stop(i, dx, dy, dz, tx, ty, tz, fov) {
 const shots = {
   incline: [line(43), 1.6, -43, line(72), 1.7, -72, 54],
   descent: [line(601), 1.65, -601, line(637), 2.1, -637, 56],
+  fork: [line(670) - 2, 8, -664, line(676) - 1.8, 0, -676, 68],
+  merge: [line(1252) - 2, 7.5, -1259, line(1244) - 1.8, 0, -1244, 68],
+  courtyard: [line(57) + 4.8, 1.66, -53, line(59) + 5.3, 0.1, -59, 71],
   press: [line(96) + 31, 1.66, -98, line(96) + 36, 1.63, -93, 65],
   cinema: [line(576) - 38, 1.65, -580, line(576) - 42, 2.04, -574, 58],
   market: [line(896) + 37, 1.55, -899, line(896) + 41, 1.95, -894, 62],
@@ -57,7 +60,10 @@ try {
         new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
     )
     assert.deepEqual(errors, [])
-    await p.screenshot({ path: 'screenshots/' + name + '.jpg', quality: 94 })
+    await p.screenshot({
+      path: (process.env.SHOTS ?? 'screenshots') + '/' + name + '.jpg',
+      quality: 94,
+    })
     console.log(name, 'rendered, retained sections', sections)
   }
   assert.deepEqual(errors, [])

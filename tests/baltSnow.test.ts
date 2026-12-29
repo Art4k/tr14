@@ -3,7 +3,18 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { cellSize, district, ground, roadsAt, useDistrict, wardKey } from '../shared/baltGeo.ts'
 import { terminus, track } from '../shared/baltRoute.ts'
-import { bankLift, bankPoint, plowRow, snowGrid, snowLift, type Cover } from '../client/baltSnow.ts'
+import { chasePosition, handReach } from '../client/chase.ts'
+import {
+  surfaceMask,
+  maskStep,
+  laneClearance,
+  bankLift,
+  bankPoint,
+  plowRow,
+  snowGrid,
+  snowLift,
+  type Cover,
+} from '../client/baltSnow.ts'
 
 const load = (name: string) => JSON.parse(readFileSync('public/baltupiai/' + name + '.json', 'utf8'))
 useDistrict(load('map'), load('height'))
@@ -73,4 +84,49 @@ test('plows leave both guided routes and mapped stops clear', () => {
   }
   for (const [kind, x, z] of district.points) if (kind === 'bus_stop') clear(x, z)
   assert.ok(bankLift(100, 422) > 0.1, 'bank on the Didlaukio shoulder')
+})
+
+test('footprints, stop paving and slush share a continuous field across streamed tiles', () => {
+  const centre = surfaceMask(-2, 4),
+    north = surfaceMask(-2, 3),
+    east = surfaceMask(-1, 4)
+  const { side, data } = centre
+  const texel = (p: typeof centre, x: number, z: number) =>
+    p.data.subarray(4 * (z * side + x), 4 * (z * side + x + 1))
+  assert.equal((side - 1) * maskStep, cellSize)
+  for (let n = 0; n < side; n++) {
+    assert.deepEqual(texel(centre, n, 0), texel(north, n, side - 1))
+    assert.deepEqual(texel(centre, side - 1, n), texel(east, 0, n))
+  }
+  // From the snowy yard to the stop in front of Didlaukio 27.
+  const at = (x: number, z: number, c: number) =>
+    data[4 * (((z - 384) / maskStep) * side + (x + 192) / maskStep) + c]
+  assert.equal(at(-102, 385, 0), 0)
+  assert.equal(at(-100, 385, 0), 255)
+  const ramp = Array.from({ length: 7 }, (_, i) => at(-101.75 + i * maskStep, 385, 0))
+  assert.ok(ramp.slice(1).every((v, k) => v > ramp[k]))
+  assert.equal(at(-100, 388, 1), 255)
+  assert.equal(at(-100, 388, 0), 255)
+  assert.deepEqual(surfaceMask(-2, 4).data, data)
+})
+
+test('crossing roads use a single asphalt surface and agree on the churned junction', () => {
+  const legs = roadsAt(-317, 401).filter((l) => Math.hypot(l.ax + 317.3, l.az - 401.11) < 0.01)
+  const a = legs.find((l) => l.way[0] === 4926514)!
+  const b = legs.find((l) => l.way[0] === 151276966)!
+  const cross = (l: typeof a) => laneClearance(l)(-316, 400, 0, 1)
+  assert.ok(cross(a).distance > 0 && cross(b).distance < 0)
+  assert.ok(cross(a).junction < 0 && cross(b).junction < 0)
+  assert.ok(laneClearance(b)(-316, 400, 6.84, 1).distance > 0, 'bridge decks stay separate')
+})
+
+test('external camera clears the roof, rear wall and negative road elevations', () => {
+  const bus = { x: 0, z: 10, yaw: 0, model: 'skoda' as const, district: false, rise: 0 }
+  const camera = chasePosition(bus, 0, 0.5, 0, () => 0)
+  assert.ok(camera.z <= 12.93 && camera.y >= 4.2)
+  const free = chasePosition({ ...bus, z: -150 }, 0, 0, -4.5, () => -4.5)
+  assert.ok(free.y < 0 && free.y > -4.5)
+  const eye = { x: 1.48, z: 10, yaw: Math.PI / 2 }
+  assert.ok(handReach(bus, eye, false) < 1)
+  assert.equal(handReach(bus, { ...eye, x: 0 }, true), 1)
 })

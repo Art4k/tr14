@@ -30,6 +30,7 @@ export function buildNormalFromHeight(field: Float32Array, w: number, h: number,
     }
   }
   const tex = new T.DataTexture(buf, w, h)
+  tex.flipY = true // Match the albedo canvas and its upward UV axis.
   tex.wrapS = tex.wrapT = T.RepeatWrapping
   tex.anisotropy = 8
   tex.generateMipmaps = true
@@ -49,6 +50,7 @@ export function buildGrayTexture(field: Float32Array, w: number, h: number) {
     buf[i * 4 + 3] = 255
   }
   const tex = new T.DataTexture(buf, w, h)
+  tex.flipY = true // Match the albedo canvas and its upward UV axis.
   tex.wrapS = tex.wrapT = T.RepeatWrapping
   tex.anisotropy = 8
   tex.generateMipmaps = true
@@ -159,6 +161,8 @@ const baseSnowRough = new Float32Array(snowTexSize * snowTexSize)
 const baseSnowGlint = new Float32Array(snowTexSize * snowTexSize)
 {
   const r = rng(89)
+  // Whole wave periods prevent a crease each time a 4.8 m patch repeats.
+  const phase = (2 * Math.PI) / snowTexSize
   for (let y = 0; y < snowTexSize; y++) {
     const row = y * snowTexSize
     for (let x = 0; x < snowTexSize; x++) {
@@ -167,8 +171,8 @@ const baseSnowGlint = new Float32Array(snowTexSize * snowTexSize)
       const warpX = x + (h0 - 0.5) * 44
       const warpY = y + (baseClodLarge[idx] - 0.5) * 28
       const sastrugi =
-        Math.sin(warpX * 0.032 + warpY * 0.015 + h0 * 3.8) * 0.068 +
-        Math.cos(warpX * 0.064 - warpY * 0.022) * 0.026
+        Math.sin((5 * warpX + 2 * warpY) * phase + h0 * 3.8) * 0.068 +
+        Math.cos((10 * warpX - 4 * warpY) * phase) * 0.026
       const clodL = baseClodLarge[idx]
       const clodF = baseClodFine[idx]
       const microGrain = (r() - 0.5) * 0.026
@@ -298,42 +302,15 @@ const swSnowRough = new Float32Array(baseSnowRough)
 const swSnowDepth = new Float32Array(swSnowSize * swSnowSize)
 const swSnowGrit = new Float32Array(swSnowSize * swSnowSize)
 
-const sidewalkSnowMap = (() => {
-  const n = swSnowSize
-  const r = rng(192)
+// Shared metric boot stamp with a heel, arch, tread and displaced rim.
+function bootStamp(heights: Float32Array, depths: Float32Array, roughness: Float32Array) {
+  const n = snowTexSize
   const smin = (a: number, b: number, k: number) => {
     const h = Math.max(k - Math.abs(a - b), 0) / k
     return Math.min(a, b) - h * h * k * 0.25
   }
-  const latScale = 3.4 / 4.8
-
-  // 1. Compacted grey-beige slushy pedestrian walking trough centered around u = 0.5 + dirty road-flank salt fringe
-  for (let y = 0; y < n; y++) {
-    const row = y * n
-    for (let x = 0; x < n; x++) {
-      const idx = row + x
-      const u = x / n
-      const du = Math.abs(u - 0.5) / latScale
-      const trough = 1 - T.MathUtils.smoothstep(du, 0.065, 0.23)
-      if (trough > 0.001) {
-        swSnowHeight[idx] -= trough * 0.088
-        swSnowRough[idx] = Math.max(0.74, swSnowRough[idx] - trough * 0.08)
-        swSnowDepth[idx] = trough * 0.16
-        swSnowGrit[idx] = Math.max(swSnowGrit[idx], trough * (0.24 + 0.18 * baseDriftNoise[idx]))
-      }
-      // Subtle dirty brown-grey salt-slush fringe along the road-facing flank (u < 0.25)
-      if (u < 0.25) {
-        const edge = 1 - u / 0.25
-        const nVal = baseDriftNoise[idx]
-        if (nVal > 0.38) {
-          swSnowGrit[idx] = Math.max(swSnowGrit[idx], edge * edge * (nVal - 0.34) * 0.85)
-        }
-      }
-    }
-  }
-
   // 2. Stamp realistic anatomically-shaped winter boot footprints (true 1:1 proportions on 4.8 m x 4.8 m grid)
-  const stampBoot = (
+  return (
     cx: number,
     cy: number,
     dirSign: number,
@@ -352,8 +329,7 @@ const sidewalkSnowMap = (() => {
       const py = ((Math.round(cy + dy) % n) + n) % n
       const row = py * n
       for (let dx = -rxMax; dx <= rxMax; dx++) {
-        const px = Math.round(cx + dx)
-        if (px < 0 || px >= n) continue
+        const px = ((Math.round(cx + dx) % n) + n) % n
         const lx = (dx * ca - dy * sa) / wHalf
         const ly = (dx * sa + dy * ca) / lHalf
         if (Math.abs(lx) > 1.65 || Math.abs(ly) > 1.55) continue
@@ -378,14 +354,46 @@ const sidewalkSnowMap = (() => {
           const lugTread = isArch ? 0 : Math.sin(ly * 22.0) * 0.016 * wall
           const press = 0.28 * zoneDepth * depthScale * wall - lugTread
           const targetH = Math.max(0.18, 0.58 - press)
-          if (targetH < swSnowHeight[idx]) swSnowHeight[idx] = targetH
+          if (targetH < heights[idx]) heights[idx] = targetH
           const cavity = wall * depthScale * (0.58 + 0.42 * zoneDepth)
-          if (cavity > swSnowDepth[idx]) swSnowDepth[idx] = cavity
+          if (cavity > depths[idx]) depths[idx] = cavity
           const compRough = Math.max(0.76, 0.91 - wall * depthScale * 0.13)
-          if (compRough < swSnowRough[idx]) swSnowRough[idx] = compRough
+          if (compRough < roughness[idx]) roughness[idx] = compRough
         } else if (d < 0.46) {
           const rim = Math.sin((1 - d / 0.46) * Math.PI) * 0.05 * depthScale
-          swSnowHeight[idx] = Math.min(0.88, swSnowHeight[idx] + rim)
+          heights[idx] = Math.min(0.88, heights[idx] + rim)
+        }
+      }
+    }
+  }
+}
+
+const sidewalkSnowMap = (() => {
+  const n = swSnowSize
+  const r = rng(192)
+  const stampBoot = bootStamp(swSnowHeight, swSnowDepth, swSnowRough)
+  const latScale = 3.4 / 4.8
+
+  // 1. Compacted grey-beige slushy pedestrian walking trough centered around u = 0.5 + dirty road-flank salt fringe
+  for (let y = 0; y < n; y++) {
+    const row = y * n
+    for (let x = 0; x < n; x++) {
+      const idx = row + x
+      const u = x / n
+      const du = Math.abs(u - 0.5) / latScale
+      const trough = 1 - T.MathUtils.smoothstep(du, 0.065, 0.23)
+      if (trough > 0.001) {
+        swSnowHeight[idx] -= trough * 0.088
+        swSnowRough[idx] = Math.max(0.74, swSnowRough[idx] - trough * 0.08)
+        swSnowDepth[idx] = trough * 0.16
+        swSnowGrit[idx] = Math.max(swSnowGrit[idx], trough * (0.24 + 0.18 * baseDriftNoise[idx]))
+      }
+      // Subtle dirty brown-grey salt-slush fringe along the road-facing flank (u < 0.25)
+      if (u < 0.25) {
+        const edge = 1 - u / 0.25
+        const nVal = baseDriftNoise[idx]
+        if (nVal > 0.38) {
+          swSnowGrit[idx] = Math.max(swSnowGrit[idx], edge * edge * (nVal - 0.34) * 0.85)
         }
       }
     }
@@ -480,31 +488,20 @@ const trGrit = new Float32Array(snowTexSize * snowTexSize)
   for (let i = 0; i < n * n; i++) {
     trGrit[i] = Math.max(0, (baseDriftNoise[i] - 0.44) * 0.45)
   }
-  for (let i = 0; i < 210; i++) {
-    const cx = 110 + r() * (n - 220),
-      cy = r() * n,
-      rx = 10 + r() * 6,
-      ry = 22 + r() * 10
-    const ang = (r() - 0.5) * 0.55,
-      ca = Math.cos(-ang),
-      sa = Math.sin(-ang)
-    for (let dy = -34; dy <= 34; dy++) {
-      const py = ((Math.floor(cy + dy) % n) + n) % n
-      for (let dx = -22; dx <= 22; dx++) {
-        const px = Math.floor(cx + dx)
-        if (px < 0 || px >= n) continue
-        const d = Math.hypot((dx * ca - dy * sa) / rx, (dx * sa + dy * ca) / ry)
-        if (d < 1) {
-          const w = 1 - d * d
-          const idx = py * n + px
-          trHeight[idx] = Math.max(0.14, trHeight[idx] - w * 0.22)
-          trDepth[idx] = Math.max(trDepth[idx], w * 0.72)
-          trGrit[idx] = Math.max(trGrit[idx], w * (0.28 + r() * 0.14))
-          trRough[idx] = Math.min(trRough[idx], 0.78)
-        }
-      }
+  // Overlapping trails of different ages. Alternating heels are 60 cm
+  // apart, with enough sideways drift to interrupt the repeating rows.
+  const stamp = bootStamp(trHeight, trDepth, trRough)
+  for (let lane = 0; lane < 12; lane++) {
+    const phase = r(),
+      dir = r() > 0.5 ? 1 : -1
+    for (let i = 0; i < 8; i++) {
+      const side = i % 2 ? dir : -dir
+      const t = (i + phase + (r() - 0.5) * 0.14) / 8
+      const x = n * ((lane + 0.5) / 12 + 0.023 * Math.sin(2 * Math.PI * t + lane)) + side * 18
+      stamp(x, t * n, dir, side, (r() - 0.5) * 0.39, 0.51 + 0.36 * r(), 0.93 + 0.15 * r())
     }
   }
+  for (let i = 0; i < trDepth.length; i++) trGrit[i] += trDepth[i] * 0.26
 }
 const pathTex = renderSnowAlbedo(trHeight, trDepth, snowTexSize, 179, trGrit)
 pathTex.wrapS = pathTex.wrapT = T.RepeatWrapping
@@ -860,27 +857,6 @@ export const parkingAsphalt = new T.MeshStandardMaterial({
   polygonOffset: true,
   polygonOffsetFactor: -1,
   polygonOffsetUnits: -4,
-})
-
-// Courtyard walkway slab paving (weathered concrete slabs with snow/grit seams & damp puddles)
-const cyWalkMap = trinkelesMap.clone()
-cyWalkMap.repeat.set(1.2, 4.5)
-cyWalkMap.needsUpdate = true
-const cyWalkNorm = trinkelesNormalMap.clone()
-cyWalkNorm.repeat.set(1.2, 4.5)
-cyWalkNorm.needsUpdate = true
-const cyWalkRough = trinkelesRoughMap.clone()
-cyWalkRough.repeat.set(1.2, 4.5)
-cyWalkRough.needsUpdate = true
-
-export const courtyardWalkMat = new T.MeshStandardMaterial({
-  map: cyWalkMap,
-  normalMap: cyWalkNorm,
-  normalScale: new T.Vector2(1.45, 1.45),
-  roughnessMap: cyWalkRough,
-  roughness: 1.0,
-  metalness: 0.0,
-  envMapIntensity: 1.3,
 })
 
 // Shared weathered Soviet concrete material (1024x1024 full PBR for depot walls, retaining walls, bridge piers, plinths).

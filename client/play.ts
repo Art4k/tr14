@@ -1,7 +1,8 @@
 import { nearestPunch } from '../shared/tickets.ts'
 import { fleet } from '../shared/fleet.ts'
 import * as T from 'three/webgpu'
-import { ground, blockedAt } from '../shared/baltGeo.ts'
+import { chasePosition, handReach } from './chase.ts'
+import { ground } from '../shared/baltGeo.ts'
 import { haltsAt, track } from '../shared/baltRoute.ts'
 import { kitAt, phoneAt } from '../shared/game.ts'
 import { coord } from '../shared/expedition.ts'
@@ -320,28 +321,14 @@ export class Playing {
     this.phone.group.position.set(phone.x, height(phone), phone.z)
     this.phone.group.rotation.y = angle + Math.PI / 2
     this.phone.lift(Object.values(g.players).some((q) => q.online && q.call))
+    // Give distant trim and decals more depth precision outside. Keep
+    // the short near plane for close switches, gloves and the ticket punch.
+    camera.near = this.external ? 0.16 : p.inside ? 0.038 : 0.062
     camera.fov = this.external ? 62 : pref.fov
     camera.updateProjectionMatrix()
     if (this.external && p.inside) {
-      // Keep the camera in front of the depot doors at z = 13.7 m.
-      const offset = world({ x: b.x, z: b.z, yaw }, -3.37, 11.83)
-      if (!b.district) offset.z = Math.min(12.93, offset.z)
-      else
-        for (let j = 1; j <= 20; j++) {
-          const pt = world({ x: b.x, z: b.z, yaw }, (-3.37 * j) / 20, (11.83 * j) / 20)
-          if (blockedAt(pt.x, pt.z, 0.44)) {
-            Object.assign(
-              offset,
-              world({ x: b.x, z: b.z, yaw }, (-3.37 * (j - 1)) / 20, (11.83 * (j - 1)) / 20),
-            )
-            break
-          }
-        }
-      camera.position.set(
-        offset.x,
-        height(offset) + b.rise + clamp(3.25 - this.pitch * 5, 1.3, 10),
-        offset.z,
-      )
+      const eye = chasePosition(b, yaw, this.pitch, base, height)
+      camera.position.set(eye.x, eye.y, eye.z)
       camera.lookAt(b.x, base + 1.85, b.z)
     } else {
       const y = p.down
@@ -374,8 +361,12 @@ export class Playing {
     }
     const usingPunch = bus.active.validators.update(g, p, camera, this.external)
     this.hands.group.visible = !this.external && !p.down && !usingPunch
-    if (this.hands.group.visible)
+    if (this.hands.group.visible) {
+      this.hands.group.scale.setScalar(
+        mode === 'cab' ? 1 : handReach(b, { x: loc.x, z: loc.z, yaw }, p.inside),
+      )
       this.hands.update(camera, bus.root, p.look, b.model, mode, b.steer, p.walk, t)
+    }
     camera.updateMatrixWorld()
     this.ray.setFromCamera(new T.Vector2(), camera)
     this.ray.far = 1.9

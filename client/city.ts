@@ -6,26 +6,22 @@ import { mail } from '../shared/expedition.ts'
 import { collection } from './post.ts'
 import * as T from 'three/webgpu'
 import { V, canvas, plane, sign, rng, fade } from './art.ts'
+import { winterWalk, wheelway, entrancePath, parkingPad, courtyardPaving } from './baltWinter.ts'
 import { road, roadSnowProfile } from './road.ts'
 import { station, shutter } from './stops.ts'
 import { workshopGlass, depotSign } from './transit.ts'
 import { air, veil, airTime, airWind } from './haze.ts'
 import { riverSurface, current, spacing } from './neris.ts'
 import {
-  courtyardWalkMat,
   flat,
-  parkingAsphalt,
   pool,
   shade,
-  sidewalkSnowMat,
   sky,
   snowfield,
-  snowVergeMat,
   spill,
   trinkelesMap,
   trinkelesNormalMap,
   trinkelesRoughMap,
-  trodden,
   weatheredConcreteMat,
 } from './nature.ts'
 import { line, heading, site, sites, wireY, world, elevation, grade } from '../shared/route.ts'
@@ -74,7 +70,7 @@ const cube = new T.BoxGeometry(),
   cylinder = new T.CylinderGeometry(0.76, 1, 1, 6)
 const concrete = weatheredConcreteMat,
   electric = new T.MeshBasicMaterial(),
-  asphalt = road()
+  asphalt = road(wheelway)
 const white = 0xbec8d0,
   iron = 0x323438
 
@@ -349,14 +345,14 @@ function panelBuilding(
 
   // Continuous raised concrete-slab courtyard sidewalk running along the ENTIRE front of the panel block!
   prop(0x6c7178, -hw - 1.5, -0.02, 0, 2.7, 0.22, len + 2.4)
-  prop(0xd2dae2, -hw - 1.5, 0.095, 0, 2.58, 0.015, len + 2.2, courtyardWalkMat)
+  prop(0xd2dae2, -hw - 1.5, 0.095, 0, 2.58, 0.015, len + 2.2, courtyardPaving)
   // Low concrete walkway curb separating courtyard sidewalk from snow hills & parking lot
   prop(0x8a8f96, -hw - 2.84, 0.06, 0, 0.16, 0.14, len + 2.4)
 
   // Compacted snowy footpaths, warm entrance lamps, deluxe benches, bins & snow-covered hedges at both entrances
   for (const dz of [-len * 0.25, len * 0.25]) {
     // Trodden snowy footpath stepping off the courtyard walkway toward the parking lot / main street
-    prop(0xd8e0e8, -hw - 3.6, 0.036, dz, 1.8, 0.03, 2.0, trodden)
+    prop(0xd8e0e8, -hw - 3.6, 0.036, dz, 1.8, 0.03, 2.0, entrancePath)
 
     // Wall-mounted warm sodium entrance lamp right above the snow-laden stogelis canopy
     const lampPt = world(frame, -hw - 0.85, dz - 0.78)
@@ -415,7 +411,7 @@ function panelBuilding(
     // Aligned with bayX = 16.2..17.2 m (for building at 29.8 m, hw = 6.2 -> padX = -hw - 7.1 puts pad at 16.5 m!)
     const padX = -hw - 7.1
     // Matte winter slushy parking lot asphalt pad
-    prop(0xffffff, padX, 0.024, 0, 8.2, 0.03, 27.6, parkingAsphalt)
+    prop(0xffffff, padX, 0.024, 0, 8.2, 0.03, 27.6, parkingPad)
     // Raised concrete curbs along the building-side & ends of the courtyard parking pad
     prop(0x82878e, padX + 4.15, 0.09, 0, 0.22, 0.18, 27.8)
     for (const endZ of [-13.9, 13.9]) {
@@ -436,7 +432,7 @@ function panelBuilding(
     // Connecting concrete-slab courtyard path from the main street sidewalk past the parking end to the building walkway!
     for (const pathZ of [-15.8, 15.8]) {
       prop(0x6c7178, padX - 3.0, -0.02, pathZ, 12.8, 0.18, 1.95)
-      prop(0xd2dae2, padX - 3.0, 0.075, pathZ, 12.6, 0.015, 1.82, courtyardWalkMat)
+      prop(0xd2dae2, padX - 3.0, 0.075, pathZ, 12.6, 0.015, 1.82, courtyardPaving)
     }
     // Courtyard lamp pole casting warm sodium light across parked realistic snow-covered cars
     const clPt = world(frame, padX + 4.45, r() < 0.5 ? -3.0 : 3.0)
@@ -467,9 +463,9 @@ function placeKiosk(B: Batch, fine: Batch, assets: WorldAssets, o: Box, lightSpo
 
   // Deeply grounded concrete plinth + interlocking brick (trinkelės) sidewalk plaza apron (zero floating gaps!)
   prop(0x6e747c, -0.7, -0.02, 0, o.w + 3.1, 0.24, o.d + 2.7)
-  prop(0xc8d0d8, -0.7, 0.116, 0, o.w + 3.05, 0.014, o.d + 2.65, plazaPaving)
+  prop(0xc8d0d8, -0.7, 0.116, 0, o.w + 3.05, 0.014, o.d + 2.65, courtyardPaving)
   // Compacted slushy footsteps area right in front of the ordering hatch
-  prop(0x9ca4ad, -o.w * 0.5 - 1.15, 0.128, 0, 2.2, 0.012, o.d * 0.9, trodden)
+  prop(0x9ca4ad, -o.w * 0.5 - 1.15, 0.128, 0, 2.2, 0.012, o.d * 0.9, entrancePath)
 
   // Blender Draco-compressed PBR Kiosk model sitting cleanly on sidewalk level (y = 0.12)
   B.asset(assets, isKebab ? 'Kebabai' : 'Spauda', o.x, 0.12, o.z, faceYaw)
@@ -878,25 +874,6 @@ const paving = new T.MeshStandardMaterial({
   metalness: 0.0,
   envMapIntensity: 1.4,
 })
-const plazaTrinkMap = trinkelesMap.clone()
-plazaTrinkMap.repeat.set(2.2, 2.2)
-plazaTrinkMap.needsUpdate = true
-const plazaTrinkNormal = trinkelesNormalMap.clone()
-plazaTrinkNormal.repeat.set(2.2, 2.2)
-plazaTrinkNormal.needsUpdate = true
-const plazaTrinkRough = trinkelesRoughMap.clone()
-plazaTrinkRough.repeat.set(2.2, 2.2)
-plazaTrinkRough.needsUpdate = true
-const plazaPaving = new T.MeshStandardMaterial({
-  map: plazaTrinkMap,
-  normalMap: plazaTrinkNormal,
-  normalScale: new T.Vector2(1.3, 1.3),
-  roughnessMap: plazaTrinkRough,
-  roughness: 1.0,
-  metalness: 0.0,
-  envMapIntensity: 1.35,
-})
-
 // Place individual non-identical 1.0 m precast concrete curb stones (intact, worn, chipped, broken, sunken)
 // separating the narrowed snow-rutted road (dx = ±3.20 m) cleanly from the concrete-slab sidewalk!
 function placeCurbStones(B: Batch, assets: WorldAssets, start: number, b: number) {
@@ -952,11 +929,16 @@ function buildSnowRoad(start: number, b: number) {
     // Smooth depot apron flare for s < 14 so trolleybus 1615 & player spawn sit on the wide depot yard
     const depotFlare = 1 - T.MathUtils.smoothstep(s, 7, 15)
     const halfW = curb + 0.04 + depotFlare * 3.6
+    // The alternate alignment always diverges to the left. End its mesh
+    // on the main carriageway's left edge instead of stacking both roads.
+    const span = b ? Math.min(halfW * 2, line(s, 0) - cx) : halfW * 2
+    const seam = b ? roadSnowProfile(-halfW, s).y : 0
     for (let ix = 0; ix < nX; ix++) {
-      const f = fracCols[ix]
-      const dx = f * halfW
+      const dx = -halfW + (span * (fracCols[ix] + 1)) / 2
+      const f = dx / halfW
       const prof = roadSnowProfile(dx, s)
-      at.push(cx + dx, prof.y - b * 0.002, -s)
+      const join = b && span < halfW * 2 ? 1 - T.MathUtils.smoothstep(span - halfW - dx, 0, 0.35) : 0
+      at.push(cx + dx, T.MathUtils.lerp(prof.y, seam, join), -s)
       // Break up the 16 m print over long, straight roads with continuous
       // lateral drift and staggered stretches of compressed slush.
       const offset =
@@ -981,8 +963,9 @@ function buildSnowRoad(start: number, b: number) {
       const c = a + 1
       const e = a + nX
       const f = e + 1
-      // Upward (+Y) front-face winding!
-      inds.push(a, c, e, c, f, e)
+      // Each fork terminates at a point. Only one triangle has area there.
+      if (at[a * 3] !== at[c * 3]) inds.push(a, c, e)
+      if (at[e * 3] !== at[f * 3]) inds.push(c, f, e)
     }
   }
 
@@ -998,9 +981,6 @@ function buildSnowRoad(start: number, b: number) {
   return mesh
 }
 
-// Weathered concrete-slab sidewalks directly behind the 3D concrete curbs (mesh 1)
-// PLUS a realistic 3D unevenly-cleaned sidewalk snow overlay (mesh 2) with shoveled channels,
-// unshoveled crusty snow patches, and discontinuous curb snow drifts leaving concrete curbs visible!
 // Shared undulating snow depth along the sidewalk-to-courtyard edge (dx = 6.50 m) so kerbs()
 // and sculptedSnowVerge() meet seamlessly with organic 3D wave height instead of a cliff seam.
 function sidewalkEdgeSnowHeight(s: number, d: number) {
@@ -1017,11 +997,14 @@ const cSnowShadow = new T.Color(0xa6b8cc)
 const cSnowMid = new T.Color(0xcfdbe7)
 const cSnowCrest = new T.Color(0xedf4fb)
 
+const walkStep = 0.8
 function kerbs(start: number, b: number, solid: Box[]) {
   const walkAt: number[] = [],
     walkTint: number[] = [],
     walkUv: number[] = [],
     walkInds: number[] = []
+  const cover: number[] = []
+  const seams = new Map<number, number>()
   const snowAt: number[] = [],
     snowTint: number[] = [],
     snowUv: number[] = [],
@@ -1031,7 +1014,6 @@ function kerbs(start: number, b: number, solid: Box[]) {
   const stoneTop = new T.Color(0x9ea2a6),
     slushFoot = new T.Color(0x665e56),
     slushMid = new T.Color(0x958f88),
-    slabClean = new T.Color(0xb4bbc3),
     slabFrost = new T.Color(0xd2dce6),
     tmpSnowCol = new T.Color()
 
@@ -1067,9 +1049,13 @@ function kerbs(start: number, b: number, solid: Box[]) {
     section: (s: number) => ProfilePt[],
   ) => {
     for (let s = start, joined = false; s <= start + 64 + 0.001; s += stepS) {
-      const points = section(s),
-        x = line(s, b)
+      const x = line(s, b)
       if (open(s) || s < first || other(s, x + d * curb)) {
+        joined = false
+        continue
+      }
+      const points = section(s)
+      if (!points.length) {
         joined = false
         continue
       }
@@ -1089,23 +1075,9 @@ function kerbs(start: number, b: number, solid: Box[]) {
   }
 
   for (const d of [-1, 1]) {
-    // 1. Weathered concrete-slab sidewalk sitting cleanly right behind the proud 0.215 m 3D concrete curbs!
-    appendStrip(walkAt, walkTint, walkUv, walkInds, 1.0, 1.0, d, 14, (s) => {
-      const heave = 0.009 * Math.sin(s * 0.45 + d * 1.9) + 0.005 * Math.cos(s * 1.2)
-      const outX = outer(s, d)
-      return [
-        [curb + 0.18, 0.194 + heave, slabClean],
-        [curb + 1.15, 0.19 + heave * 0.6, slabClean],
-        [curb + 2.25, 0.188 + heave * 0.4, slabClean],
-        [6.5, 0.192 + heave * 0.8, slabFrost],
-        [outX, outX > 6.6 ? 0.18 : 0.04, slabFrost],
-        [outX, -0.06, cSnowShadow],
-      ]
-    })
-
-    // 2. Smoothly feathered, unevenly-cleaned 3D winter sidewalk snow overlay (starting behind the concrete curbs
-    // so intact, chipped & broken curb blocks stay clearly visible separating the road from the sidewalk!)
-    appendStrip(snowAt, snowTint, snowUv, snowInds, 0.28, 0.8, d, 14, (s) => {
+    // A single continuous paving profile carries the snow depth. Partially
+    // shovelled patches only change shading, never intersect a second plane.
+    appendStrip(snowAt, snowTint, snowUv, snowInds, 0.28, walkStep, d, 14, (s) => {
       const stop = Math.min(...sites.map((o) => Math.abs(o.s - s)))
       const gap = Math.min(s - 14, street(s) - 5.4)
       const endFade = Math.min(1, Math.max(0, stop - 6) / 5) * Math.min(1, Math.max(0, gap) / 3.5)
@@ -1133,7 +1105,7 @@ function kerbs(start: number, b: number, solid: Box[]) {
       const wz = -s
       const outerEdgeH = sidewalkEdgeSnowHeight(s, d) * endFade
       const cols = [
-        curb + 0.22,
+        curb + 0.18,
         curb + 0.52,
         curb + 0.94,
         curb + 1.38,
@@ -1143,7 +1115,7 @@ function kerbs(start: number, b: number, solid: Box[]) {
         curb + 2.94,
         6.5,
       ]
-      return cols.map((dx, idx): ProfilePt => {
+      const profile = cols.map((dx, idx): ProfilePt => {
         const wx = cx + d * dx
         // Clear snow smoothly around any roadside parked car so snow never clips into car bumpers!
         let carClear = 1.0
@@ -1169,8 +1141,12 @@ function kerbs(start: number, b: number, solid: Box[]) {
             ? outerEdgeH
             : Math.max(edgePile, outerPile, uncleanedBlanket + shovelBank * 0.72)) * carClear
 
-        // Continuous smooth ramp through concrete slab plane (y=0.192) — ZERO hard zig-zag step edges!
-        const y = 0.168 + totalSnow
+        const heave = 0.009 * Math.sin(s * 0.45 + d * 1.9) + 0.005 * Math.cos(s * 1.2)
+        const y = Math.max(0.19 + heave, 0.168 + totalSnow)
+        const weight = T.MathUtils.smoothstep(totalSnow, 0.005, 0.088)
+        if (idx === 8 && district(s) !== 'town')
+          seams.set(d * (1 + Math.round((s - start) / walkStep)), cover.length / 2)
+        cover.push(weight, T.MathUtils.smoothstep(dx, 5.62, 6.5))
         let col: T.Color
         if (idx === 0) {
           col = slushFoot
@@ -1185,22 +1161,29 @@ function kerbs(start: number, b: number, solid: Box[]) {
         // Align u = 0.5 directly with pathCenter on the isotropic 4.8 m x 4.8 m snow sheet!
         const u = 0.5 + (dx - pathCenter) / 4.8
         const v = s / 4.8
-        return [dx, y, col, u, v]
+        return [dx, y, slabFrost.clone().lerp(col, weight), u, v]
       })
+      const x = outer(s, d)
+      cover.push(0, 0, 0, 0)
+      profile.push([x, x > 6.6 ? 0.18 : 0.065, slabFrost], [x, -0.06, cSnowShadow])
+      return profile
     })
 
     if (start + 64 > river[0] - 4 && start < river[1] + 4) {
-      const deck = (s: number, p: ProfilePt[]): ProfilePt[] =>
-        s >= river[0] - 2 && s <= river[1] + 2 ? p : p.map(([x, , c]): ProfilePt => [x, 0, c])
+      // Stop at the abutments. Flattening the soffit outside the bridge
+      // used to put its underside and collapsed fascia on the terrain.
       const green = new T.Color(0x2c5a4c)
       appendStrip(walkAt, walkTint, walkUv, walkInds, 1.0, 1.0, d, 14, (s) =>
-        deck(s, [
-          [7.0, 0.15, stoneTop],
-          [7.0, -0.4, stoneTop],
-          [6.5, -0.4, green],
-          [6.5, -1.5, green],
-          [0, -1.6, stoneTop],
-        ]),
+        s < river[0] - 2 || s > river[1] + 2
+          ? []
+          : [
+              [6.5, 0.15, stoneTop],
+              [7.0, 0.15, stoneTop],
+              [7.0, -0.4, stoneTop],
+              [6.5, -0.4, green],
+              [6.5, -1.5, green],
+              [0, -1.6, stoneTop],
+            ],
       )
     }
   }
@@ -1226,31 +1209,48 @@ function kerbs(start: number, b: number, solid: Box[]) {
     return m
   }
   if (walkInds.length) group.add(buildMesh(walkAt, walkTint, walkUv, walkInds, paving, false))
+  sculptedSnowVerge(start, b, solid, {
+    at: snowAt,
+    col: snowTint,
+    uv: snowUv,
+    inds: snowInds,
+    cover,
+    seams,
+  })
   if (snowInds.length) {
-    // Disable self-shadow casting on the sidewalk snow edge so it never drops a razor-sharp seam line onto the verge.
-    const bank = buildMesh(snowAt, snowTint, snowUv, snowInds, sidewalkSnowMat, false)
-    bank.renderOrder = 2
+    const bank = buildMesh(snowAt, snowTint, snowUv, snowInds, winterWalk, true)
+    bank.geometry.setAttribute('cover', new T.Float32BufferAttribute(cover, 2))
     group.add(bank)
   }
   return group
 }
 
-// High-resolution sculpted 3D courtyard snow hills & roadside topography (dx = 5.85..46 m)!
-// Builds unmistakable rolling winter snow hills (0.35..1.28 m tall) between sidewalks, playgrounds,
-// benches, trees, and panel buildings while keeping parking pads, courtyard walkways & kiosks clean!
-function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
-  const at: number[] = [],
-    uv: number[] = [],
-    col: number[] = [],
-    inds: number[] = []
-
-  if (start + 64 > river[0] - 4 && start < river[1] + 4) return null
-
-  const stepS = 1.6
-  const nS = 40
+// Join each hill to the actual edge vertices of its walk. This also
+// shares colour and normals after the longitudinal grade has been applied.
+function sculptedSnowVerge(
+  start: number,
+  b: number,
+  solid: Box[],
+  {
+    at,
+    uv,
+    col,
+    inds,
+    cover,
+    seams,
+  }: {
+    at: number[]
+    uv: number[]
+    col: number[]
+    inds: number[]
+    cover: number[]
+    seams: Map<number, number>
+  },
+) {
+  if (start + 64 > river[0] - 4 && start < river[1] + 4) return
+  const nS = 64 / walkStep
   const dxCols = [
-    6.28, 6.5, 6.95, 7.55, 8.35, 9.3, 10.5, 11.9, 13.5, 15.3, 17.4, 19.7, 22.4, 25.5, 29.0, 33.0, 38.0,
-    46.0,
+    6.5, 6.95, 7.55, 8.35, 9.3, 10.5, 11.9, 13.5, 15.3, 17.4, 19.7, 22.4, 25.5, 29.0, 33.0, 38.0, 46,
   ]
   const nX = dxCols.length
 
@@ -1268,9 +1268,9 @@ function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
   }
 
   for (const d of [-1, 1]) {
-    const baseVert = at.length / 3
+    const vertices: number[] = []
     for (let is = 0; is <= nS; is++) {
-      const s = start + is * stepS
+      const s = start + is * walkStep
       const cx = line(s, b)
       const wz = -s
       const depotFade = T.MathUtils.smoothstep(s, 10, 20)
@@ -1278,12 +1278,20 @@ function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
       const stopDist = Math.min(...sites.map((st) => Math.abs(st.s - s)))
       const stopFade = d > 0 ? T.MathUtils.smoothstep(stopDist, 6.0, 12.0) : 1.0
       const townSidewalk = district(s) === 'town'
+      const seam = seams.get(d * (is + 1))
       const edgeFade =
         Math.min(1, Math.max(0, stopDist - 6) / 5) *
         Math.min(1, Math.max(0, Math.min(s - 14, streetDist(s) - 5.4)) / 3.5)
-      const edgeBaseY = 0.168 + sidewalkEdgeSnowHeight(s, d) * edgeFade
+      const edgeBaseY =
+        seam === undefined ? 0.168 + sidewalkEdgeSnowHeight(s, d) * edgeFade : at[seam * 3 + 1]
 
       for (let ix = 0; ix < nX; ix++) {
+        if (ix === 0 && seam !== undefined) {
+          vertices.push(seam)
+          continue
+        }
+        vertices.push(at.length / 3)
+        cover.push(1, 1)
         const dx = dxCols[ix]
         const wx = cx + d * dx
 
@@ -1396,15 +1404,13 @@ function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
           0.08 * Math.min(1, mask * 2.2)
 
         // Blend seamlessly from the exact sidewalk snow height at dx = 6.50 m into the 3D courtyard hills.
-        // Tuck dx = 6.28 m just 1.5 cm under the sidewalk edge to prevent any gap or z-fighting.
         let y: number
         if (mask <= 0.02) {
           y = -0.06
         } else if (!townSidewalk && dx <= 8.4) {
           const seamBlend = 1.0 - T.MathUtils.smoothstep(dx, 6.5, 8.4)
-          const seamY = dx < 6.5 ? edgeBaseY - 0.015 : edgeBaseY
           const clearFactor = Math.min(1, mask * 1.4)
-          const targetEdge = -0.06 + (seamY + 0.06) * clearFactor
+          const targetEdge = -0.06 + (edgeBaseY + 0.06) * clearFactor
           y = T.MathUtils.lerp(hillY, targetEdge, seamBlend)
         } else {
           y = hillY
@@ -1423,27 +1429,16 @@ function sculptedSnowVerge(start: number, b: number, solid: Box[]) {
 
     for (let is = 0; is < nS; is++) {
       for (let ix = 0; ix < nX - 1; ix++) {
-        const a = baseVert + is * nX + ix
-        const c = a + 1
-        const e = a + nX
-        const f = e + 1
+        const k = is * nX + ix
+        const a = vertices[k],
+          c = vertices[k + 1],
+          e = vertices[k + nX],
+          f = vertices[k + nX + 1]
         if (d > 0) inds.push(a, c, e, c, f, e)
         else inds.push(a, e, c, c, e, f)
       }
     }
   }
-
-  const g = new T.BufferGeometry()
-  g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
-  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  g.setAttribute('color', new T.Float32BufferAttribute(col, 3))
-  g.setIndex(inds)
-  g.computeVertexNormals()
-  const mesh = new T.Mesh(g, snowVergeMat)
-  mesh.receiveShadow = true
-  mesh.castShadow = true
-  mesh.renderOrder = 2
-  return mesh
 }
 
 // Both arms of a side street, with concrete curbs, snowdrifts, and arched streetlamps.
@@ -1778,8 +1773,8 @@ function chunk(j: number, b: number, assets: WorldAssets) {
 
       // Depot exit side parking pads & courtyard dressing (s = 0, visible directly ahead in driver.jpg!)
       if (s === 0 && b === 0) {
-        fine.add(cube, parkingAsphalt, 0xffffff, -14.8, 0.022, -22.2, 7.2, 0.03, 12.5)
-        fine.add(cube, parkingAsphalt, 0xffffff, 17.0, 0.022, -22.5, 7.2, 0.03, 12.5)
+        fine.add(cube, parkingPad, 0xffffff, -14.8, 0.022, -22.2, 7.2, 0.03, 12.5)
+        fine.add(cube, parkingPad, 0xffffff, 17.0, 0.022, -22.5, 7.2, 0.03, 12.5)
         for (const [sx, sz, rot, key, sc] of [
           [-9.0, -14.5, 0.2, 'SnowbankCorner', 1.0],
           [9.2, -15.5, -0.3, 'SnowbankCorner', 1.0],
@@ -1860,8 +1855,6 @@ function chunk(j: number, b: number, assets: WorldAssets) {
   // Narrow 3D sculpted packed-snow winter road with deep carved wheel grooves + concrete sidewalks + courtyard snow hills!
   const street = buildSnowRoad(start, b)
   B.group.add(street, kerbs(start, b, solid))
-  const snowVerge = sculptedSnowVerge(start, b, solid)
-  if (snowVerge) B.group.add(snowVerge)
   for (const s of [start, start + 32]) if (crossing(s)) sideStreet(B, fine, assets, s, b)
 
   const section = B.finish()

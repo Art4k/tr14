@@ -75,7 +75,7 @@ export function roadSnowProfile(dx: number, s: number) {
   return { y, groove: groove * snowZone, snowCover, fbm }
 }
 
-export function road() {
+export function road(roadbed: T.Node<'vec3'>) {
   const w = 1024,
     h = 1024,
     r = rng(423)
@@ -410,9 +410,28 @@ export function road() {
     churn.mul(0.012),
   )
   const albedo = district.select(salted, near)
-  mat.colorNode = albedo.mul(N.mix(N.vec3(1), wide.div(0.45), 0.24))
+  // Salt and slush collect in the gutter. Fade into the mottled roadbed
+  // under the kerb, retaining clean wheel tracks down the carriageway.
+  const edge = N.Fn((builder) =>
+    builder.geometry?.hasAttribute('shoulder') ? N.attribute('shoulder', 'vec4') : N.vec4(10),
+  )()
+  const gutter = N.smoothstep(0.02, 0.75, edge.x.add(churn.r.sub(0.3).mul(0.56))).oneMinus()
+  mat.maskNode = edge.x.greaterThanEqual(0)
+  // Match the salted shoulder of the underlying ground field, including
+  // its average vertex tint from the plough clearance pass.
+  const damp = roadbed.mul(N.vec3(0.43, 0.4, 0.38))
+  const lane = N.mix(albedo.mul(N.mix(N.vec3(1), wide.div(0.45), 0.24)), damp, gutter)
+  // Turning traffic breaks up the through tracks at intersections. Use
+  // a common material in metres on both sides, including its wet sheen.
+  const churned = N.smoothstep(0.31, 2.15, edge.y.add(churn.b.sub(0.36).mul(0.7))).oneMinus()
+  // Wheel paths from either direction expose wet asphalt. The darker
+  // sample wins where the two sets of tracks cross.
+  const across = N.texture(map, edge.zw).rgb
+  const crossing = N.min(near, across).mul(0.53).add(roadbed.mul(0.39)).add(churn.mul(0.054))
+  mat.colorNode = N.mix(lane, crossing, churned)
   const asphalt = N.texture(normalMap, local)
-  mat.roughnessNode = asphalt.a
+  mat.roughnessNode = N.mix(asphalt.a, churn.r.mul(0.35).add(0.32), gutter.max(churned))
+  mat.normalNode = N.mix(N.materialNormal, N.normalViewGeometry, churned.mul(0.62)).normalize()
 
   return { material: mat, district }
 }

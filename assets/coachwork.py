@@ -50,6 +50,21 @@ def finish():
     bm = bmesh.new()
     bm.from_mesh(mesh)
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    # Adjacent sections of one rigid part often share a whole cap. Remove
+    # both internal caps, or keep just one skin if their normals agree.
+    # Do this after orienting each closed solid and before unwrapping it.
+    if not edge:
+        skins = {}
+        hidden = set()
+        for face in bm.faces:
+            key = tuple(sorted(tuple(v.co) for v in face.verts))
+            other = skins.setdefault(key, face)
+            if other is not face:
+                hidden.add(face)
+                if face.normal.dot(other.normal) < 0:
+                    hidden.add(other)
+        if hidden:
+            bmesh.ops.delete(bm, geom=list(hidden), context="FACES")
     bm.to_mesh(mesh)
     bm.free()
     uv = mesh.uv_layers.new()
@@ -63,9 +78,15 @@ def finish():
     bpy.context.collection.objects.link(obj)
     if edge:
         b = obj.modifiers.new("Rolled edge", "BEVEL")
-        b.width = edge
+        # Keep a flat centre even on the smallest stamped parts. Blender’s
+        # overlap clamp alone can collapse that centre to a line.
+        shortest = min((mesh.vertices[e.vertices[0]].co - mesh.vertices[e.vertices[1]].co).length
+                       for e in mesh.edges)
+        b.width = min(edge, 0.4 * shortest)
         b.segments = 1 if label in ("Cab", "Roof", "Fascia") else 2
-        b.use_clamp_overlap = False
+        # Thin lenses, screw heads and grille slats can be narrower than
+        # two bevel widths. Clamping keeps their edge loops from folding.
+        b.use_clamp_overlap = True
         b.harden_normals = True
 
 
@@ -106,6 +127,8 @@ def box(k, x, y, z, w, h, d):
 
 
 def circle(x, y, w, h, r, n=5):
+    # Leave a short straight between the quadrants even on narrow lamps.
+    r = min(r, min(w, h) * 0.49)
     return [
         (
             x + sx * (w / 2 - r) + r * cos((j + t / n) * pi / 2),

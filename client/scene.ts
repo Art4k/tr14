@@ -4,7 +4,7 @@ import { turbulence } from './haze.ts'
 import { atmosphere, cloudTransmission } from './atmosphere.ts'
 import { WinterProbes } from './probeVolume.ts'
 import { deformSnow } from './snowTracks.ts'
-import { footSnow, grittedSnow, powder, wornYard } from './baltWinter.ts'
+import { grittedSnow, powder } from './baltWinter.ts'
 import { snowfield } from './nature.ts'
 import { loadCrew } from './worker.ts'
 import * as T from 'three/webgpu'
@@ -24,7 +24,7 @@ import { attitude, newBus } from '../shared/vehicle.ts'
 import { pref } from './text.ts'
 
 export async function makeScene(renderer: T.WebGPURenderer, model: Model, loaded: () => void) {
-  for (const m of [asphalt.material, powder, grittedSnow, footSnow, wornYard, snowfield]) deformSnow(m)
+  for (const m of [asphalt.material, powder, grittedSnow, snowfield]) deformSnow(m)
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(54, 1, 0.038, 380)
   camera.coordinateSystem = renderer.coordinateSystem

@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-29 · Winter paths, road junctions and mesh repairs
+
+The [original Didlaukio path](screenshots/terrain/didlaukio-before.jpg) used a rectangular surface over the snow. The [same camera in daylight](screenshots/terrain/didlaukio-after.jpg) and [at night](screenshots/terrain/didlaukio-night.jpg) shows paving exposed through compacted footprints, with wetter patches and irregular edges. A shared mask blends colour, surface normals and roughness across path, stop, cycleway and yard boundaries. Live [wheel ruts](screenshots/terrain/tracks.jpg) add their slope to the blended normals.
+
+At the [Baltupio crossing](screenshots/terrain/baltupio-crossing.jpg), only one road draws the asphalt where two streets meet at grade. The shader carries the transverse tracks through the junction and keeps the upper and lower decks of an overpass separate. Classic now joins the [courtyard sidewalk](screenshots/terrain/classic-courtyard.jpg) and snowbank at shared vertices. The second road at the fork and merge meets the edge of the first. The external camera retracts near obstructions and rises above the roof when crowded against the bus.
+
+Rebuilt the [Škoda](screenshots/reference.jpg), [Ikarus](screenshots/ikarus/reference.jpg), crew, parked cars and district props with Blender 5.3.1. All five exports retained their node hierarchies, transforms and mesh names. Recaptured the daylight inspection angles and regenerated the private reference comparison locally. The original GLBs had 2,136 duplicate and 416 collapsed triangles, 2,028 faces opposing their vertex normals and 40 inward-facing closed components. The same checks passed on 400,973 triangles across all 12 GLBs.
+
+Running `FULL_DISTRICT=1 node_modules/.bin/tsx --test tests/geometry.test.ts` checked 3,202 buildings at three levels of detail. All 10,413,145 building triangles passed after removing shared wall faces and checking winding at GPU precision. A separate grid check found no reversed or collapsed triangles across 23,771,270 road and ploughed bank triangles at two detail levels.
+
+All 104 tests and the production build passed. WebGPU checks covered seven Classic cameras, four Baltupiai daylight views and three Ultra night views. The driving check reached 0.1117 m peak sinkage and restored 6,552 snow cells on reconnect. The Škoda ticket run covered 20 tickets and all three validators. Two independent browsers completed a delivery, driver handover, reconnect and restart before the final Classic sidewalk and junction changes. See [performance notes](PERFORMANCE.md) for the limits on repeat runs.
+
+On the final build, a Classic cab drive passed with steering, wipers, beam changes, retarder and brake checks. A Baltupiai WebGPU guest rejoined an independent host and recovered position and inventory while the vehicle asset was still loading. Four independent network clients passed the authority and reconnect checks.
+
 ## 2026-12-29 · Didlaukio night shift
 
 The [title screen](screenshots/dispatch/title.jpg) uses a winter illustration, enamel line number, a perforated ticket cursor and two vehicle profiles. The [settings](screenshots/dispatch/settings.jpg), [lobby and loading flow](screenshots/dispatch/loading.jpg), map, pack, tickets, pause menu, depot and driving displays share the same lettering and colours. The title and lobby forms work before WebGPU starts. Only a request to create, join or resume a shift begins preparing the world. The server still chooses the vehicle and route for a returning crew.

@@ -1,5 +1,15 @@
 # Performance
 
+## 2026-12-29 · Winter ground
+
+At Didlaukio 27, a fixed 970 × 568 WebGPU view at quality 1 retained 16 sections in both builds. Draw calls fell from 110 to 91 after merging the paths, stop paving and yards into the terrain. Triangles increased from 323,983 to 479,763 with the finer 0.5 m grid near the camera. The two-frame capture is useful for comparing geometry counts only. No sustained frame rate was measured.
+
+Each 96 m terrain cell uses a 385 × 385 RGBA8 mask (592,900 bytes). The extra row and column align samples at cell boundaries. Streaming releases the mask with its material. Five 1024² surfaces share two mipmapped texture arrays, one for colour and one for normal RGB with roughness in alpha. Together the base levels use 40 MiB, about 53.3 MiB including mipmaps. Packing the maps this way kept the ground shader within the 16 sampled textures per stage available on the test adapter.
+
+The production build passed with the existing Vite chunk advisory for the 566.49 kB deferred Three renderer. A long Classic camera sequence stopped after nine views on the test machine. Shorter runs covered the affected junctions, approaches, courtyard and bridge.
+
+The first Low two-browser Classic run completed through delivery, driver handover and restart. After the last Classic changes, two repeats reached the local test group's memory limit during boarding and map capture (6,000 MiB and 5,850 MiB respectively). Linux reported an out-of-memory kill in each group. The second run used Chromium's low-memory mode. The four-client network test passed on the final build. It checks room state and reconnects without rendering four scenes.
+
 ## 2026-12-29 · Title before world loading
 
 A fresh production browser session made ten requests through navigation of the title, settings, vehicle selection, both lobby forms and credits. The HTML, entry CSS, entry script, six local WOFF2 subsets and [night scene](public/night-shift.webp) totalled 407,681 bytes on disk. The shared illustration accounts for 279,764 bytes. The entry script was 19.21 kB before compression and 8.49 kB gzipped. The title requested no WebGPU adapter, room, survey, audio, vehicle or 3D engine. The Vite chunk warning still applies to the deferred 566.47 kB Three renderer.

@@ -1,19 +1,22 @@
 import * as T from 'three'
 import { BUS_PHYSICS_CONFIG } from '../shared/busPhysicsConfig.ts'
-import { snowGrid, grain, noise, openKerb, bankPoint, plowRow, plowHeight } from './baltSnow.ts'
-import { powder, footSnow, glaze, grittedSnow, wornYard } from './baltWinter.ts'
+import {
+  laneClearance,
+  surfaceMask,
+  stopPad,
+  snowGrid,
+  grain,
+  noise,
+  openKerb,
+  bankPoint,
+  plowRow,
+  plowHeight,
+} from './baltSnow.ts'
+import { groundMaterial, glaze, grittedSnow } from './baltWinter.ts'
 import { pref } from './text.ts'
 import { V } from './art.ts'
 import { asphalt, Batch, type City } from './city.ts'
-import {
-  courtyardWalkMat,
-  flat,
-  sidewalkSnowMat,
-  weatheredConcreteMat,
-  snowVergeMat,
-  snowfield,
-  trodden,
-} from './nature.ts'
+import { flat, weatheredConcreteMat, snowVergeMat, snowfield, trodden } from './nature.ts'
 import {
   bridgeRise,
   cellSize,
@@ -27,14 +30,14 @@ import {
   type Cell,
 } from '../shared/baltGeo.ts'
 
-// A separate mesh per material, with all coordinates in metres. The vertical
-// order of surfaces resolves shared intersections and footway crossings.
+// One continuous ground surface, plus raised lanes, plough banks and ice.
 class Surface {
   p: number[] = []
   uv: number[] = []
   rgb: number[] = []
   idx: number[] = []
   deck: number[] = []
+  shoulder: number[] = []
   vertex(
     x: number,
     z: number,
@@ -63,7 +66,7 @@ class Surface {
         }
       }
   }
-  finish(group: T.Group, m: T.Material) {
+  finish(group: T.Group, m: T.Material, ownsMaterial = false) {
     if (!this.idx.length) return
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3))
@@ -71,16 +74,21 @@ class Surface {
     if ((m as T.MeshStandardMaterial).vertexColors)
       g.setAttribute('color', new T.Float32BufferAttribute(this.rgb, 3))
     g.setAttribute('snowDeck', new T.Uint8BufferAttribute(this.deck, 1))
+    if (this.shoulder.length) g.setAttribute('shoulder', new T.Float32BufferAttribute(this.shoulder, 4))
     g.setIndex(this.idx)
     g.computeVertexNormals()
     const o = new T.Mesh(g, m)
     o.receiveShadow = true
-    o.userData.dispose = () => g.dispose()
+    o.userData.dispose = () => {
+      g.dispose()
+      if (ownsMaterial) {
+        ;(m as T.MeshStandardMaterial).map?.dispose()
+        m.dispose()
+      }
+    }
     group.add(o)
   }
 }
-const red = sidewalkSnowMat.clone()
-red.color.setHex(0xcc8875)
 const ice = new T.MeshStandardMaterial({
   color: 0x9caebf,
   roughness: 0.34,
@@ -272,60 +280,65 @@ export function streets(
     if (!layers.has(m)) layers.set(m, new Surface())
     return layers.get(m)!
   }
-  const base = layer(powder)
-  const grid = snowGrid(i, j, lod === 2 && pref.quality > 0 ? 1 : lod ? 2 : 4)
+  const mask = surfaceMask(i, j)
+  const land = groundMaterial(mask.data, mask.side)
+  const base = layer(land)
+  const texel = (u: number) => (u * (mask.side - 1) + 0.5) / mask.side
+  const grid = snowGrid(i, j, lod === 2 && pref.quality > 0 ? 0.5 : lod ? 1 : 4)
   const n = grid.n
   base.grid(n, n, (u, v) => {
     const x = (i + u) * cellSize,
       z = (j + 1 - v) * cellSize
     const k = Math.round(u * n) + Math.round((1 - v) * n) * (n + 1)
     const c = grid.color
-    base.vertex(x, z, grid.height[k], x / 4.8, z / 4.8, c[k * 3], c[k * 3 + 1], c[k * 3 + 2])
+    base.vertex(x, z, grid.height[k], texel(u), texel(1 - v), c[k * 3], c[k * 3 + 1], c[k * 3 + 2])
   })
   for (const l of cell?.legs ?? []) {
     const w = l.way,
       walk = path(w),
       main = arterial(w),
       cycle = w[1] === 'cycleway'
-    const mat = cycle ? red : walk ? footSnow : main ? asphalt.material : wornYard
-    const s = layer(mat),
-      width = w[4],
-      extend = Math.min(width * 0.23, 1.05)
-    s.grid(
-      Math.ceil(width / (lod === 2 ? (walk ? 0.48 : 0.22) : 1.45)),
-      Math.ceil(l.length / (lod === 2 && !walk ? 0.38 : lod === 2 ? 1.09 : 1.85)),
-      (u, v) => {
-        const d = (l.length + 2 * extend) * v - extend,
-          { x, z } = legPoint(l, d, (u - 0.5) * width)
-        const crown = 1 - Math.abs(2 * u - 1)
-        const y = main
-          ? 0.015 + 0.016 * crown
-          : walk
-            ? cycle
-              ? -0.003
-              : -0.015 + 0.009 * (1 - crown)
-            : 0.007
-        const grit = walk && !cycle ? 0.2 + 0.51 * noise(x * 0.33, z * 0.33) + 0.23 * crown : 0
-        s.vertex(
-          x,
-          z,
-          y + bridgeRise(w, x, z),
-          main
-            ? (u * w[5]) / 2
-            : cycle
-              ? u
-              : walk
-                ? 0.5 + (u - 0.5) * Math.min(1, width / 4.3)
-                : x / 13,
-          main ? (d + l.offset) / 16 : walk ? (d + l.offset) / 4.8 : z / 21,
-          1 - grit * 0.21,
-          1 - grit * 0.34,
-          1 - grit * 0.42,
-          bridgeRise(w, x, z) > BUS_PHYSICS_CONFIG.road.bridgeTolerance,
-        )
-      },
-    )
-    if (bridgeRise(w, l.ax, l.az) || bridgeRise(w, l.bx, l.bz)) {
+    const width = w[4]
+    const elevated = bridgeRise(w, l.ax, l.az) || bridgeRise(w, l.bx, l.bz)
+    if (main || elevated) {
+      const s = layer(asphalt.material)
+      const clearance = laneClearance(l)
+      // A shared bisector at each station avoids laying two copies of the
+      // lane surface over one another on every bend and subdivision.
+      s.grid(
+        Math.ceil(width / (lod === 2 ? 0.22 : 1.45)),
+        Math.ceil(l.length / (lod === 2 ? 0.38 : 1.85)),
+        (u, v) => {
+          const d = l.length * v
+          const { x, z } = bankPoint(l, d, (u - 0.5) * width)
+          const rise = bridgeRise(w, x, z)
+          const crown = 1 - Math.abs(2 * u - 1)
+          const { distance, junction, transverse } = clearance(x, z, rise, (u - 0.5) * width)
+          const grade = T.MathUtils.smoothstep(junction, 0, 2.1)
+          s.vertex(
+            x,
+            z,
+            0.015 + 0.016 * crown * grade + rise,
+            (u * w[5]) / 2,
+            (d + l.offset) / 16,
+            1,
+            1,
+            1,
+            rise > BUS_PHYSICS_CONFIG.road.bridgeTolerance,
+          )
+          const r = transverse ?? l
+          const across = r.dx * (z - r.az) - r.dz * (x - r.ax)
+          const along = r.dx * (x - r.ax) + r.dz * (z - r.az)
+          s.shoulder.push(
+            distance,
+            junction,
+            ((0.5 + across / r.way[4]) * r.way[5]) / 2,
+            (r.offset + along) / 16,
+          )
+        },
+      )
+    }
+    if (elevated) {
       viaduct(B, l)
       continue
     }
@@ -442,27 +455,9 @@ export function streets(
   }
   for (const [kind, x, z, , , detail] of cell?.features ?? []) {
     if (kind !== 'bus_stop') continue
-    const road = roadsAt(x, z)
-      .filter((l) => arterial(l.way))
-      .sort((a, b) => gap(a, x, z) - gap(b, x, z))[0]
-    if (!road) continue
-    const side = road.dx * (z - road.az) < road.dz * (x - road.ax) ? -1 : 1
-    const cross = Math.max(
-      2.6,
-      Math.abs(road.dx * (z - road.az) - road.dz * (x - road.ax)) - road.way[4] * 0.5 + 1.52,
-    )
-    const pad = layer(courtyardWalkMat)
-    pad.grid(7, 11, (u, v) => {
-      const s = (v - 0.5) * 17
-      const d = (side === 1 ? u : 1 - u) * cross + 1.48 - cross
-      pad.vertex(
-        x + s * road.dx - road.dz * d * side,
-        z + s * road.dz + road.dx * d * side,
-        0.018,
-        u * cross * 0.43,
-        v * 1.45,
-      )
-    })
+    const pad = stopPad(x, z)
+    if (!pad) continue
+    const { road, side, cross } = pad
     for (let n = -7; n <= 7; n++) {
       const edge = 1.48 - cross + 0.067,
         ex = x + n * road.dx - road.dz * edge * side,
@@ -496,7 +491,6 @@ export function streets(
     }
   }
   for (const [kind, r, , , holes] of cell?.zones ?? []) {
-    if (!['apron', 'parking', 'water', 'pitch', 'works'].includes(kind)) continue
     if (lod && kind === 'works') {
       for (let k = 0; k < r.length; k += 2) {
         const x = r[k],
@@ -524,18 +518,16 @@ export function streets(
         }
       }
     }
+    if (kind !== 'water') continue
     const ring = (p: number[]) =>
       Array.from({ length: p.length / 2 }, (_, i) => new T.Vector2(p[2 * i], p[2 * i + 1]))
     const poly = ring(r),
       voids = holes.map(ring),
       vertices = [...poly, ...voids.flat()]
-    const s = layer(kind === 'water' ? ice : kind === 'pitch' ? trodden : wornYard)
+    const s = layer(ice)
     // Split large triangles against the rolling ground.
     function triangle(a: T.Vector2, b: T.Vector2, c: T.Vector2, depth: number) {
-      if (
-        depth < 7 &&
-        Math.max(a.distanceTo(b), a.distanceTo(c), b.distanceTo(c)) > (kind === 'water' ? 12 : 5)
-      ) {
+      if (depth < 7 && Math.max(a.distanceTo(b), a.distanceTo(c), b.distanceTo(c)) > 12) {
         const ab = a.clone().lerp(b, 0.5),
           ac = a.clone().lerp(c, 0.5),
           bc = b.clone().lerp(c, 0.5)
@@ -545,16 +537,13 @@ export function streets(
         triangle(ab, bc, ac, depth + 1)
       } else {
         const k = s.p.length / 3
-        for (const v of [a, b, c]) {
-          const scale = kind === 'water' ? 38 : 15
-          s.vertex(v.x, v.y, kind === 'apron' ? 0.002 : -0.028, v.x / scale, v.y / scale)
-        }
+        for (const v of [a, b, c]) s.vertex(v.x, v.y, -0.028, v.x / 38, v.y / 38)
         s.idx.push(k, k + 2, k + 1)
       }
     }
     for (const [a, b, c] of T.ShapeUtils.triangulateShape(poly, voids))
       triangle(vertices[a], vertices[b], vertices[c], 0)
   }
-  for (const [mat, s] of layers) s.finish(B.group, mat)
+  for (const [mat, s] of layers) s.finish(B.group, mat, mat === land)
   return grid
 }

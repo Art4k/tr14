@@ -1,5 +1,11 @@
 # Known limitations
 
+## Terrain and camera clearance
+
+- The chase camera checks mapped collision footprints, ground height and overhead road decks. Small decorations without collision footprints can still enter the view, especially during a tight orbit. The walking gloves retract near walls and vehicle sides. Cab controls and ticket punching use their own poses.
+- A 25 cm mask controls snow coverage between terrain samples. Very narrow features can soften at a distance. Raised kerbs, bridge decks and painted markings retain their physical edges. The visual blend leaves the server's traction and snow simulation unchanged.
+- The geometry tests detect coincident triangles within a mesh or building batch, collapsed faces, opposing normals and reversed closed shells. Partially intersecting objects and every possible pose of a moving part still need visual inspection.
+
 ## Winter handling
 
 - The simulation assigns 78 kg to each rider, rescued person and online crew member aboard. It treats each as a point mass. It does not model luggage separately or passenger balance during a sudden turn.

@@ -378,6 +378,9 @@ function paint() {
     tex.anisotropy = 4
   }
   const material = new T.MeshStandardNodeMaterial({ map, normalMap, vertexColors: true, roughness: 1 })
+  // Thin roof and wall sheets need to occlude the light from either
+  // direction, especially along the sun-facing edge of a foundation.
+  material.shadowSide = T.DoubleSide
   material.name = 'Baltupiai • precast, brick and glazing'
   // The atlas alpha carries room lighting, independent of surface opacity.
   // Read it before the opaque material forces fragment alpha to one.

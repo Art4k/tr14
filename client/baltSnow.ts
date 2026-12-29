@@ -96,29 +96,12 @@ function surroundings(i: number, j: number) {
   return neighbourhoods.get(cellKey(i, j))
 }
 
-export type Cover = ReturnType<typeof snowGrid>
-
-export function snowGrid(i: number, j: number, stride: 1 | 2 | 4) {
-  const n = cellSize / stride,
-    side = n + 1,
-    count = side * side
+// All surface fields use world positions, including a shared sample at the cell boundary.
+function raster(i: number, j: number, stride: number) {
   const ox = i * cellSize,
-    oz = j * cellSize
-  const cover = new Float32Array(count).fill(1)
-  const pile = new Float32Array(count)
-  const soil = new Float32Array(count)
-  const terrace = new Float32Array(count)
-  const wall = new Float32Array(count).fill(9)
-  const height = new Float32Array(count)
-  const color = new Float32Array(count * 3)
-  const lots = surroundings(i, j)
-  // Shared boundary samples are always four metres apart. The inner vertices
-  // have a smaller clearance footprint where there is more tessellation.
-  const pad = (k: number) => {
-    const x = k % side,
-      z = (k / side) | 0
-    return x === 0 || z === 0 || x === n || z === n ? 3.2 : stride * 0.78
-  }
+    oz = j * cellSize,
+    n = cellSize / stride,
+    side = n + 1
   function visit(
     x: number,
     z: number,
@@ -158,28 +141,137 @@ export function snowGrid(i: number, j: number, stride: 1 | 2 | 4) {
       },
     )
   }
+  function edge(r: number[], radius: number, fn: (k: number, d: number, x: number, z: number) => void) {
+    for (let a = 0, b = r.length - 2; a < r.length; b = a, a += 2)
+      segment(r[b], r[b + 1], r[a], r[a + 1], radius, fn)
+  }
+  return { visit, segment, edge, side }
+}
+
+export function stopPad(x: number, z: number) {
+  const road = roadsAt(x, z)
+    .filter((l) => arterial(l.way))
+    .sort((a, b) => gap(a, x, z) - gap(b, x, z))[0]
+  if (!road) return
+  const offset = road.dx * (z - road.az) - road.dz * (x - road.ax)
+  const side = offset < 0 ? -1 : 1
+  const cross = Math.max(2.6, Math.abs(offset) - road.way[4] * 0.5 + 1.52)
+  return { road, side, cross }
+}
+
+// Linear coverage in RGBA, independent of geometry LOD. Store signed distance
+// over a narrow band, leaving the final edge breakup to the fragment shader.
+// A max union means overlapping segments never double-darken their joins.
+export const maskStep = 0.25
+export function surfaceMask(i: number, j: number) {
+  const { side, segment, visit, edge } = raster(i, j, maskStep)
+  const data = new Uint8Array(side * side * 4)
+  const walk = 0,
+    paving = 1,
+    yard = 2,
+    cycle = 3
+  const feather = 0.76
+  function stamp(k: number, channel: number, d: number) {
+    const index = k * 4 + channel
+    data[index] = Math.max(data[index], Math.round(255 * clamp(0.5 - d / (2 * feather), 0, 1)))
+  }
+  let distances: Float32Array | undefined
+  for (const [kind, r, , , holes] of surroundings(i, j)?.clear ?? []) {
+    if (kind === 'water') continue
+    const channel = kind === 'pitch' ? walk : yard
+    const [x, z, u, v] = limits(r)
+    const contains = (x: number, z: number) => inside(x, z, r) && !holes.some((h) => inside(x, z, h))
+    // Only the perimeter needs distances, including the inside of a courtyard.
+    const band = (distances ??= new Float32Array(side * side)).fill(feather)
+    const nearest = (k: number, d: number) => {
+      band[k] = Math.min(band[k], d)
+    }
+    edge(r, feather, nearest)
+    for (const hole of holes) edge(hole, feather, nearest)
+    visit(x - feather, z - feather, u + feather, v + feather, (k, x, z) => {
+      stamp(k, channel, contains(x, z) ? -band[k] : band[k])
+    })
+  }
+  for (let u = i - 1; u <= i + 1; u++)
+    for (let v = j - 1; v <= j + 1; v++) {
+      const cell = cells.get(cellKey(u, v))
+      if (!cell) continue
+      for (const l of cell.legs) {
+        const w = l.way
+        if (bridgeRise(w, l.ax, l.az) || bridgeRise(w, l.bx, l.bz)) continue
+        const channel = w[1] === 'cycleway' ? cycle : path(w) ? walk : yard
+        // Extend the dark, salted roadbed just beyond the crowned lanes.
+        const half = w[4] / 2 + (arterial(w) ? 0.64 : 0)
+        segment(l.ax, l.az, l.bx, l.bz, half + feather, (k, d) => stamp(k, channel, d - half))
+      }
+      for (const [kind, x, z] of cell.features) {
+        if (kind !== 'bus_stop') continue
+        const pad = stopPad(x, z)
+        if (!pad) continue
+        const { road, side, cross } = pad
+        const radius = 9.5 + cross
+        visit(x - radius, z - radius, x + radius, z + radius, (k, wx, wz) => {
+          const along = road.dx * (wx - x) + road.dz * (wz - z)
+          const across = side * (road.dx * (wz - z) - road.dz * (wx - x))
+          stamp(
+            k,
+            paving,
+            Math.max(Math.abs(along) - 8.5, Math.abs(across - 1.48 + cross / 2) - cross / 2),
+          )
+        })
+      }
+    }
+  return { data, side }
+}
+
+export type Cover = ReturnType<typeof snowGrid>
+
+export function snowGrid(i: number, j: number, stride: 0.5 | 1 | 2 | 4) {
+  const n = cellSize / stride,
+    side = n + 1,
+    count = side * side
+  const ox = i * cellSize,
+    oz = j * cellSize
+  const cover = new Float32Array(count).fill(1)
+  const recess = new Float32Array(count)
+  const pile = new Float32Array(count)
+  const soil = new Float32Array(count)
+  const terrace = new Float32Array(count)
+  const wall = new Float32Array(count).fill(9)
+  const height = new Float32Array(count)
+  const color = new Float32Array(count * 3)
+  const lots = surroundings(i, j)
+  // Shared boundary samples are always four metres apart. The inner vertices
+  // have a smaller clearance footprint where there is more tessellation.
+  const pad = (k: number) => {
+    const x = k % side,
+      z = (k / side) | 0
+    return x === 0 || z === 0 || x === n || z === n ? 3.2 : stride * 0.78
+  }
+  const { visit, segment, edge } = raster(i, j, stride)
   function trim(k: number, gap: number) {
     cover[k] = Math.min(cover[k], smooth((gap - pad(k)) / 1.3))
   }
   function road(l: Leg) {
     const half = l.way[4] * 0.5
     const foot = path(l.way)
+    const raised = arterial(l.way)
     segment(l.ax, l.az, l.bx, l.bz, half + 5, (k, d) => {
       const edge = d - half
       trim(k, edge)
+      if (raised) recess[k] = Math.max(recess[k], 0.058 * smooth(1 - edge / 1.4))
       soil[k] = Math.max(soil[k], (foot ? 0.52 : 0.72) * smooth((2.35 - edge) * 0.63))
       // Churned snow left just outside a shovelled footpath.
       if (foot) pile[k] = Math.max(pile[k], 0.13 * smooth(1 - Math.abs(edge - 1.42) * 0.79))
     })
   }
-  function edge(r: number[], radius: number, fn: (k: number, d: number, x: number, z: number) => void) {
-    for (let a = 0, b = r.length - 2; a < r.length; b = a, a += 2)
-      segment(r[b], r[b + 1], r[a], r[a + 1], radius, fn)
-  }
-  for (const [, r, , , holes] of lots?.clear ?? []) {
+  for (const [kind, r, , , holes] of lots?.clear ?? []) {
     const [x, z, u, v] = limits(r)
     visit(x, z, u, v, (k, x, z) => {
-      if (inside(x, z, r) && !holes.some((h) => inside(x, z, h))) cover[k] = 0
+      if (inside(x, z, r) && !holes.some((h) => inside(x, z, h))) {
+        cover[k] = 0
+        if (kind === 'water') recess[k] = 0.058
+      }
     })
     edge(r, 5, trim)
     for (const hole of holes) edge(hole, 5, trim)
@@ -240,7 +332,7 @@ export function snowGrid(i: number, j: number, stride: 1 | 2 | 4) {
       const melt = Math.max(heat, soil[k] * 0.8)
       const depth = cover[k] ? drift(x, z) + pile[k] : 0
       const relief = depth * (1 - heat * 0.98) + terrace[k] * smooth((wall[k] - 1.15) * 0.54)
-      height[k] = -0.076 + cover[k] * (0.076 + relief)
+      height[k] = -(0.012 + recess[k]) * (1 - cover[k]) + cover[k] * relief
       const light = 0.7 + depth * 0.56 + noise(x * 0.45, z * 0.45) * 0.17
       color[3 * k] = light * (1 - 0.79 * melt)
       color[3 * k + 1] = light * (1 - 0.85 * melt)
@@ -327,6 +419,45 @@ function bankEnds(l: Leg) {
 export function bankPoint(l: Leg, t: number, side: number) {
   const { start, end } = bankEnds(l)
   return legPoint(l, t + side * (start + ((end - start) * t) / l.length), side)
+}
+
+// Roads that cross at grade have one owner at each point. Prefer the
+// wider way, with the survey id as a stable tiebreaker. Measure against
+// the same mitred ends as the road mesh, never across bridge levels.
+export function laneClearance(l: Leg) {
+  const w = l.way
+  const mx = (l.ax + l.bx) / 2,
+    mz = (l.az + l.bz) / 2
+  const candidates = roadsAt(mx, mz).filter((r) => {
+    const a = r.way
+    return a !== w && arterial(a) && gap(r, mx, mz) <= (l.length + w[4] + a[4]) / 2 + 2
+  })
+  return (x: number, z: number, rise: number, side: number) => {
+    let distance = w[4] / 2 - Math.abs(side)
+    let junction = 10
+    let transverse: Leg | undefined,
+      nearest = Infinity
+    for (const r of candidates) {
+      const offset = r.dx * (z - r.az) - r.dz * (x - r.ax)
+      const edge = Math.abs(offset) - r.way[4] / 2
+      if (edge > Math.max(junction, distance) || Math.abs(bridgeRise(r.way, x, z) - rise) > 0.34)
+        continue
+      const { start, end } = bankEnds(r)
+      const along = r.dx * (x - r.ax) + r.dz * (z - r.az)
+      const gap = Math.max(edge, offset * start - along, along - r.length - offset * end)
+      if (r.way[4] > w[4] || (r.way[4] === w[4] && r.way[0] < w[0])) distance = Math.min(distance, gap)
+      // Project the intersecting street's ruts through the junction.
+      // Select by distance to the finite segment so the continuation
+      // beyond a shared endpoint does not win over the actual lane.
+      if (gap < nearest && Math.abs(r.dx * l.dz - r.dz * l.dx) > 0.5) {
+        nearest = gap
+        transverse = r
+      }
+      // Cover both sides of the seam with the same world-space slush.
+      junction = Math.min(junction, gap)
+    }
+    return { distance, junction, transverse }
+  }
 }
 
 // A station samples both the clearance and the blade profile. Shared stations
