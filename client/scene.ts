@@ -5,8 +5,9 @@ import { turbulence } from './haze.ts'
 import { atmosphere, cloudTransmission } from './atmosphere.ts'
 import { WinterProbes } from './probeVolume.ts'
 import { deformSnow } from './snowTracks.ts'
-import { grittedSnow, powder, releaseBaltGroundSources } from './baltWinter.ts'
-import { sky as makeSky, snowfield } from './nature.ts'
+import { powder, snowfield } from './baltWinter.ts'
+import { loadGround } from './groundMaps.ts'
+import { sky as makeSky } from './nature.ts'
 import { loadCrew } from './worker.ts'
 import * as T from 'three/webgpu'
 import { SunLight } from 'three/addons/lights/SunLight.js'
@@ -30,7 +31,7 @@ export async function makeScene(
   district: boolean,
   loaded: () => void,
 ) {
-  for (const m of [asphalt.material, powder, grittedSnow, snowfield]) deformSnow(m)
+  for (const m of [asphalt, powder, snowfield]) deformSnow(m)
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(54, 1, 0.038, 380)
   camera.coordinateSystem = renderer.coordinateSystem
@@ -54,8 +55,8 @@ export async function makeScene(
     loadWorldAssets(district ? 'balt' : 'classic').then(report),
     loadCrew().then(report),
     district ? import('./baltCity.ts') : import('./city.ts'),
+    loadGround(),
   ])
-  if (district) releaseBaltGroundSources()
   const skyDome = makeSky()
   const illumination = new DistrictLights(scene)
   scene.add(skyDome)
@@ -88,21 +89,9 @@ export async function makeScene(
             return illumination.weather
           },
           chunks: new Map<string, T.Group>(),
-          update: (
-            _s: number,
-            _b: number,
-            _r: number,
-            _t?: number,
-            _st?: number,
-            _fx?: number,
-          ) => {},
+          update: (_s: number, _b: number, _r: number, _t?: number, _st?: number, _fx?: number) => {},
         }
-  if (district) {
-    balt.active = true
-    asphalt.district.value = true
-  } else {
-    asphalt.district.value = false
-  }
+  if (district) balt.active = true
   const winter = new Winter(scene, renderer)
   city.sky.userData.skyUniforms.uFogColor.value = winter.fog.color
 
@@ -240,7 +229,8 @@ export async function makeScene(
   const preDawn = new T.Color(0x6e8cb8)
   function districtLight(on: boolean, t: number, storm: number) {
     const rise = T.MathUtils.smoothstep(sky.elevation, -5, 9)
-    const lateShift = !daylight && sky.night && !fixedTime ? T.MathUtils.clamp((t - 600) / 1800, 0, 1) : 0
+    const lateShift =
+      !daylight && sky.night && !fixedTime ? T.MathUtils.clamp((t - 600) / 1800, 0, 1) : 0
     updateWindows(t, on, daylight ? 1 : rise)
     ambient.color.setHex(daylight ? 0xd4e1f3 : 0xacbad1)
     ambient.groundColor.setHex(daylight ? 0xa9a5a1 : 0x777586)

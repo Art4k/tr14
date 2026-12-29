@@ -1,0 +1,15 @@
+Winter ground surfaces
+
+Adapted from the 2K JPG packages published by ambientCG under the
+Creative Commons CC0 1.0 Universal dedication.
+https://docs.ambientcg.com/license/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Snow001          https://ambientcg.com/view?id=Snow001
+Footsteps001     https://ambientcg.com/view?id=Footsteps001
+Asphalt004       https://ambientcg.com/view?id=Asphalt004
+PavingStones036  https://ambientcg.com/view?id=PavingStones036
+
+The game uses repacked diffuse luminance, tangent normals and roughness.
+The footsteps tile combines four scanned impressions and derives roughness
+from their depth. The traffic and brine patterns are generated for this game.

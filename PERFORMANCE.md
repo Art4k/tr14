@@ -1,5 +1,20 @@
 # Performance
 
+## 2026-12-29 · Dry winter streets
+
+The five local WebPs total 9,407,188 bytes. The browser test saw zero ground requests at the title screen and one successful response per map during departure. Four 2048 × 2048 RGBA layers share a texture array. The 768 × 4096 traffic map uses a second binding. Their combined RGBA8 allocation is approximately 101 MiB with mipmaps, excluding staging buffers, terrain masks and other scene assets. These replace the old canvas-generated ground maps. The scan bake reproduced all five files byte for byte.
+
+Matched 1088 × 644 Medium WebGPU views on Intel Gen 9 used the same camera and retained sections. Counts are for individual frames. The short camera runs serve as visual checks only.
+
+| View | Sections | Draws before → after | Triangles before → after |
+|---|---:|---:|---:|
+| [Road](screenshots/ground/road.jpg) | 16 | 144 → 140 | 609,850 → 645,558 |
+| [Snowbank](screenshots/ground/bank.jpg) | 14 | 85 → 83 | 391,711 → 411,707 |
+
+The new pavement mesh subdivides near the plough profile and stitches tile boundaries at 25 cm intervals. The 96 m square at cell (−2, 4) has 86,952 triangles near the camera, 24,396 at intermediate distance and 5,746 at the far setting. The topology test checks upward winding, 9,216 m² of horizontal coverage, matching border samples and 1,536 perimeter edges at each level.
+
+The first two-client run was interrupted. The isolated Low WebGPU rerun passed in 4 min 46 s on the 15 GiB host. Its service reported a peak of 5.3 GiB resident memory and 2 GiB swap. Those figures cover the test service, which may exclude browser subprocesses in separate scopes.
+
 ## 2026-12-29 · Ikarus menu artwork
 
 The 1672 × 941 [WebP](public/night-shift.webp) shrank from 279,764 to 242,208 bytes. The browser fetched it once across the title and loading screens. The ten initial resources totalled 370,282 bytes on disk. Menu navigation opened no room and requested no WebGPU adapter.

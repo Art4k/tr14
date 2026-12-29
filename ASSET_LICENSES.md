@@ -1,5 +1,11 @@
 # Asset provenance
 
+## Winter ground surfaces
+
+The four 2K materials in `public/assets/ground/` use ambientCG’s [Snow001](https://ambientcg.com/view?id=Snow001), [Footsteps001](https://ambientcg.com/view?id=Footsteps001), [Asphalt004](https://ambientcg.com/view?id=Asphalt004) and [PavingStones036](https://ambientcg.com/view?id=PavingStones036). All four sources are available under [CC0 1.0](https://docs.ambientcg.com/license/). A [source notice](public/licenses/ground.txt) ships with the game.
+
+Run `node assets/ground.mjs` from the repository root with curl, unzip and the npm development dependencies to regenerate the five WebPs. The script verifies the archive hashes, caches the JPG packages under `.tools/ground/` and packs tangent normals, neutral diffuse luminance and roughness into each material. The footprint tile wraps four sole impressions across the edges and derives roughness from displacement. The separate `traffic.webp` is an original procedural map of wheel passes, salt and tread blocks. The game loads the baked files locally.
+
 ## Title, signage and dispatch
 
 The snowy illustration in `public/night-shift.webp` was generated for this project with OpenAI Imagegen. The selection strip uses hand-coded SVG profiles. The English departure announcement was generated with OpenAI Sound and filtered for a bus loudspeaker. The payphone uses the dialing and ringing from the original project recording. The English signs on kiosks and sand bins come from the project’s procedural texture generator. Only the affected image buffers changed in the GLBs.
@@ -20,7 +26,7 @@ The renderer normalizes the distributions and applies a custom dipped-beam shutt
 
 The [district database and notice](public/baltupiai/NOTICE.txt) ship alongside the game. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), supplied via Geofabrik. The derivative map database is available as [map.json](public/baltupiai/map.json) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Contains modified Copernicus Land Monitoring Service information 2012, European Environment Agency. [Elevation](public/baltupiai/height.json) is adapted from Lithuanian SSVA / NŽT INSPIRE data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Keep the notice and attribution with redistributed data.
 
-The [survey](geodata/README.md) records the data transformations. The [reference links](geodata/FIELDWORK.md) are for manual comparison. No third-party street photos, commercial map imagery or orthophoto tiles were imported into the scene. The district captures are game renders. Façade textures, street and shop lettering, road effects, the parcel locker, recycling containers and rack are original procedural work. Brand names identify local landmarks. Their owners retain their rights.
+The [survey](geodata/README.md) records the data transformations. The [reference links](geodata/FIELDWORK.md) are for manual comparison. No third-party street photos, commercial map imagery or orthophoto tiles were imported into the scene. The district captures are game renders. Façade textures, street and shop lettering, road markings, the parcel locker, recycling containers and rack are original procedural work. Brand names identify local landmarks. Their owners retain their rights.
 
 ## Crew, validators and paper tickets
 

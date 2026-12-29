@@ -1,5 +1,20 @@
 # Development log
 
+## 2026-12-29 · Dry winter streets
+
+Baltupiai and Classic now share matte asphalt, broken patches of powder and dried salt along the wheel paths. Car chevrons, twin tyres and an older offset track each have their own tread pitch. Crossing traffic clears both directions at junctions. The [four ambientCG materials](ASSET_LICENSES.md#winter-ground-surfaces) load during departure and share a single WebGPU texture array.
+
+The Baltupiai snowbanks and pavement now use one continuous surface. A rounded join preserves the raised crest and the sandy face toward the road. Fine snow detail comes from the material normals. Removing the bright square pattern leaves airborne flakes visible against the snow.
+
+| Didlaukio Street | Previous | Current |
+|---|---|---|
+| Carriageway | [Glossy ruts](screenshots/ground/road-before.jpg) | [Dry salt and tyre tracks](screenshots/ground/road.jpg) |
+| Pavement | [Separate ridge and bright squares](screenshots/ground/bank-before.jpg) | [Blended snowbank](screenshots/ground/bank.jpg) and [reverse angle](screenshots/ground/pavement.jpg) |
+
+Daylight views show [tread patterns](screenshots/ground/treads.jpg) and [footprints over paving](screenshots/ground/footpath.jpg). Night checks covered [Ultra reflections](screenshots/ground/ultra.jpg), five Classic views and [driving in Baltupiai](screenshots/ground/driving.jpg). The production build and all 116 tests passed. The WebGPU snow test saw 417 terrain updates, restored 6,013 cells after reconnecting and confirmed a clean restart.
+
+The independent Classic clients passed delivery, driver handover, reconnect, synchronized restart and solo continue on Low. A separate Blender 5.3.1 build produced both daylight inspection sets, the Škoda comparison and the overlay. The Ikarus and crew binaries matched the checked-in assets exactly. The Škoda had identical positions, indices, normals and nodes with a maximum UV difference below 0.00000024. The shipped models and six reference photos are unchanged.
+
 ## 2026-12-29 · Ikarus menu artwork
 
 The [title screen](screenshots/dispatch/title.jpg) now shows a blue and yellow Ikarus 260 on a snowy Vilnius street without overhead wires or trolley poles. The [phone layout](screenshots/dispatch/phone.jpg), [settings](screenshots/dispatch/settings.jpg), [loading screen](screenshots/dispatch/loading.jpg) and [WebGPU guide](screenshots/dispatch/setup.jpg) reuse the same illustration. Vehicle selection, saved shifts and the in-game overhead network are unchanged.

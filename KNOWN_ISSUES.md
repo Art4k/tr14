@@ -1,5 +1,11 @@
 # Known limitations
 
+## Winter surfaces
+
+The dry salt and powder are a visual treatment. The server still calculates traction, ice, slush and wheel sinkage independently, so a matte lane can still be slippery. Isolated frozen puddles remain on footpaths away from the driving lanes.
+
+The older tyre tracks and boot prints repeat with variation. The boot prints use roughness estimated from impression depth. Fresh bus ruts use the live, saved snow simulation. A player's walk does not add persistent footprints.
+
 ## Menu artwork
 
 The winter illustration always shows the Ikarus 260. The highlighted vehicle in the picker determines a new solo shift. A resumed shift keeps its saved vehicle.

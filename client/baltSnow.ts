@@ -97,7 +97,7 @@ function surroundings(i: number, j: number) {
 }
 
 // All surface fields use world positions, including a shared sample at the cell boundary.
-function raster(i: number, j: number, stride: number) {
+export function raster(i: number, j: number, stride: number) {
   const ox = i * cellSize,
     oz = j * cellSize,
     n = cellSize / stride,
@@ -396,7 +396,7 @@ export function openKerb(l: Leg, d: number, x: number, z: number) {
 // Mitre the ends of the bank on bends. Each side of the turn uses the same
 // bisector, so the outside of a curve doesn't expose the back of the mesh.
 const mitres = new WeakMap<Leg, { start: number; end: number }>()
-function bankEnds(l: Leg) {
+export function bankEnds(l: Leg) {
   const cached = mitres.get(l)
   if (cached) return cached
   function join(x: number, z: number, start: boolean) {

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { cellSize, district, ground, roadsAt, useDistrict, wardKey } from '../shared/baltGeo.ts'
 import { terminus, track } from '../shared/baltRoute.ts'
 import { chasePosition, handReach } from '../client/chase.ts'
+import { ploughMesh } from '../client/ploughMesh.ts'
 import {
   surfaceMask,
   maskStep,
@@ -44,6 +45,71 @@ test('snow joins at the same elevation across detailed and distant tiles', () =>
       const z = surface(south, index, 0) * (1 - t) + surface(south, index + 1, 0) * t
       assert.ok(Math.abs(surface(fine, fine.n, k) - x) < 0.00001)
       assert.ok(Math.abs(surface(fine, k, fine.n) - z) < 0.00001)
+    }
+  }
+})
+
+test('pavement and ploughed shoulders form a single continuous surface at every detail level', () => {
+  const border = (tile: ReturnType<typeof ploughMesh>) => {
+    const edge: number[][] = []
+    for (let k = 0; k < tile.points.length; k += 3)
+      if (tile.points[k] === -2 * cellSize)
+        edge.push([tile.points[k + 2], tile.points[k + 1], tile.plough[(2 * k) / 3]])
+    return edge.sort((a, b) => a[0] - b[0])
+  }
+  const west = border(ploughMesh(snowGrid(-3, 4, 0.5)))
+  assert.equal(west.length, 1 + cellSize / maskStep)
+  assert.ok(west.some(([, , weight]) => weight > 0.1))
+  for (const stride of [0.5, 1, 4] as const) {
+    const tile = ploughMesh(snowGrid(-2, 4, stride))
+    const { points: p, indices, plough, colors } = tile
+    const n = p.length / 3
+    assert.ok(p.every(Number.isFinite) && colors.every(Number.isFinite))
+    assert.equal(colors.length, p.length)
+    assert.equal(plough.length, 2 * n)
+    const east = border(tile)
+    assert.equal(east.length, west.length)
+    for (const [k, row] of east.entries())
+      assert.ok(row.every((x, j) => Math.abs(x - west[k][j]) < 0.0001))
+    // Cancel opposed edges. Only the outer perimeter can remain open.
+    const edges = new Set<number>()
+    let area = 0
+    for (let k = 0; k < indices.length; k += 3) {
+      const a = indices[k],
+        b = indices[k + 1],
+        c = indices[k + 2]
+      const up =
+        (p[3 * b + 2] - p[3 * a + 2]) * (p[3 * c] - p[3 * a]) -
+        (p[3 * c + 2] - p[3 * a + 2]) * (p[3 * b] - p[3 * a])
+      assert.ok(up > 0)
+      area += up / 2
+      for (const [i, j] of [
+        [a, b],
+        [b, c],
+        [c, a],
+      ]) {
+        if (edges.delete(j * n + i)) continue
+        assert.ok(!edges.has(i * n + j))
+        edges.add(i * n + j)
+      }
+    }
+    assert.equal(area, cellSize ** 2)
+    assert.equal(edges.size, (4 * cellSize) / maskStep)
+    if (stride === 0.5) {
+      const sample = (z: number) => {
+        const k = p.findIndex((x, k) => k % 3 === 0 && x === -124 && p[k + 2] === z)
+        assert.ok(k >= 0)
+        return {
+          height: p[k + 1] - ground(-124, z),
+          weight: plough[(2 * k) / 3],
+          grit: plough[(2 * k) / 3 + 1],
+        }
+      }
+      const crest = sample(395.5),
+        foot = sample(395)
+      assert.ok(crest.height > 0.4 && Math.abs(crest.height - bankLift(-124, 395.5)) < 0.05)
+      assert.ok(foot.weight > 0 && foot.weight < crest.weight)
+      assert.ok(sample(396).grit > crest.grit)
     }
   }
 })

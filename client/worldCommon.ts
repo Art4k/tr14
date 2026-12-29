@@ -1,7 +1,6 @@
 import { exp, materialOpacity, positionView, uniform } from 'three/tsl'
 import * as T from 'three/webgpu'
 import { V, canvas, fade, rng } from './art.ts'
-import { wheelway } from './baltWinter.ts'
 import { road } from './road.ts'
 import { air } from './haze.ts'
 import { flat, weatheredConcreteMat } from './nature.ts'
@@ -66,7 +65,7 @@ export const visor = new T.MeshStandardMaterial({ roughness: 0.72, side: T.Doubl
 export const cube = new T.BoxGeometry()
 export const cylinder = new T.CylinderGeometry(0.76, 1, 1, 6)
 export const electric = new T.MeshBasicMaterial()
-export const asphalt = road(wheelway)
+export const asphalt = road()
 
 // Authentic 1980s–1990s European & Post-Soviet car models with period factory paint palettes!
 export const carNames = [

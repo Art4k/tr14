@@ -4,7 +4,7 @@ import { illuminate } from './windowLight.ts'
 import { parkedLights } from './districtLights.ts'
 import * as T from 'three/webgpu'
 import { grain, snowLift, bankLift, type Cover } from './baltSnow.ts'
-import { glaze, brine } from './baltWinter.ts'
+import { brine } from './baltWinter.ts'
 import { world, type Point, type Pose } from '../shared/route.ts'
 import {
   bridgeRise,
@@ -30,7 +30,6 @@ import {
   glow,
   carNames,
   carPalettes,
-  asphalt,
   electric,
   signalDisc,
   signalHood,
@@ -578,10 +577,6 @@ function build(city: WorldHost, i: number, j: number, lod: Tier): Chunk {
               tilt(a.x, a.z, l.yaw),
             )
             const b = legPoint(l, s, l.way[4] / 2 - 0.31)
-            decal(B, brine, 0xaaa18d, b.x, b.z, 1.97, 3.04, l.yaw, 0.035)
-            decal(B, brine, 0xc7b394, a.x, a.z, 1.93, 2.04, l.yaw, 0.038)
-            const thaw = legPoint(l, s - 1.6, l.way[4] / 2 - 0.59)
-            decal(B, glaze, 0xcad3d8, thaw.x, thaw.z, 1.12, 2.96, l.yaw + 0.11, 0.039)
             B.asset(
               city.assets,
               'DrainGrate',
@@ -673,7 +668,6 @@ export class BaltCity {
   switch(on: boolean) {
     if (on === this.active) return
     this.active = on
-    asphalt.district.value = on
     this.onToggle?.(on)
     this.root.visible = on
     if (!on) {

@@ -6,20 +6,17 @@ import {
   stopPad,
   snowGrid,
   grain,
-  noise,
   openKerb,
   bankPoint,
-  plowRow,
-  plowHeight,
 } from './baltSnow.ts'
-import { groundMaterial, glaze, grittedSnow } from './baltWinter.ts'
+import { ploughMesh } from './ploughMesh.ts'
+import { groundMaterial, glaze } from './baltWinter.ts'
 import { pref } from './text.ts'
 import { V } from './art.ts'
 import { asphalt, Batch, type WorldHost } from './worldCommon.ts'
-import { flat, weatheredConcreteMat, snowVergeMat, snowfield, trodden } from './nature.ts'
+import { flat, weatheredConcreteMat } from './nature.ts'
 import {
   bridgeRise,
-  cellSize,
   ground,
   arterial,
   path,
@@ -38,6 +35,7 @@ class Surface {
   idx: number[] = []
   deck: number[] = []
   shoulder: number[] = []
+  plough?: number[]
   vertex(
     x: number,
     z: number,
@@ -74,6 +72,7 @@ class Surface {
     if ((m as T.MeshStandardMaterial).vertexColors)
       g.setAttribute('color', new T.Float32BufferAttribute(this.rgb, 3))
     g.setAttribute('snowDeck', new T.Uint8BufferAttribute(this.deck, 1))
+    if (this.plough) g.setAttribute('plough', new T.Float32BufferAttribute(this.plough, 2))
     if (this.shoulder.length) g.setAttribute('shoulder', new T.Float32BufferAttribute(this.shoulder, 4))
     g.setIndex(this.idx)
     g.computeVertexNormals()
@@ -93,9 +92,7 @@ const ice = new T.MeshStandardMaterial({
   color: 0x9caebf,
   roughness: 0.34,
   metalness: 0.12,
-  map: snowfield.map,
-  roughnessMap: trodden.roughnessMap,
-  normalMap: snowVergeMat.normalMap,
+  normalMap: weatheredConcreteMat.normalMap,
   normalScale: new T.Vector2(0.17, 0.17),
 })
 const paint = new T.MeshStandardMaterial({
@@ -132,33 +129,6 @@ export function stripes(B: Batch, l: Leg, s: number) {
     const { x, z } = legPoint(l, s, d)
     decal(B, paint, 0xd1cdc0, x, z, 0.46, 3.8, l.yaw, 0.049)
   }
-}
-function bank(s: Surface, l: Leg, d: number, spacing: number) {
-  const cuts = Math.ceil(l.length / spacing)
-  const sections = spacing > 0.85 ? 6 : 10
-  // Use one strip per side to share the edge normals as well as positions.
-  const rows = Array.from({ length: cuts + 1 }, (_, i) => plowRow(l, (l.length * i) / cuts, d))
-  if (rows.every((r) => r.h < 0.03)) return
-  s.grid(sections, cuts, (u, v) => {
-    const a = d === 1 ? u : 1 - u
-    const row = rows[Math.round(v * cuts)]
-    const { x, z } = bankPoint(l, l.length * v, d * (l.way[4] / 2 + row.front + a * row.width))
-    const chunks = noise(2.35 * x, 2.35 * z)
-    const h = plowHeight(row, a, chunks)
-    // Sand from the road clings to the bottom of the plough face.
-    const muck = (1 - Math.min(1, a / (row.crest + 0.13))) ** 0.68
-    const c = 0.64 + 0.51 * chunks + 0.08 * a
-    s.vertex(
-      x,
-      z,
-      h,
-      x * 0.53,
-      z * 0.53,
-      c * (1 - 0.71 * muck),
-      c * (1 - 0.82 * muck),
-      c * (1 - 0.94 * muck),
-    )
-  })
 }
 function edges(city: WorldHost, B: Batch, l: Leg, t: number, d: number, step: number) {
   const half = l.way[4] / 2
@@ -283,16 +253,14 @@ export function streets(
   const mask = surfaceMask(i, j)
   const land = groundMaterial(mask.data, mask.side)
   const base = layer(land)
-  const texel = (u: number) => (u * (mask.side - 1) + 0.5) / mask.side
   const grid = snowGrid(i, j, lod === 2 && pref.quality > 0 ? 0.5 : lod ? 1 : 4)
-  const n = grid.n
-  base.grid(n, n, (u, v) => {
-    const x = (i + u) * cellSize,
-      z = (j + 1 - v) * cellSize
-    const k = Math.round(u * n) + Math.round((1 - v) * n) * (n + 1)
-    const c = grid.color
-    base.vertex(x, z, grid.height[k], texel(u), texel(1 - v), c[k * 3], c[k * 3 + 1], c[k * 3 + 2])
-  })
+  const surface = ploughMesh(grid)
+  base.p = surface.points
+  base.uv = surface.uv
+  base.rgb = surface.colors
+  base.idx = surface.indices
+  base.deck = new Array(surface.points.length / 3).fill(0)
+  base.plough = surface.plough
   for (const l of cell?.legs ?? []) {
     const w = l.way,
       walk = path(w),
@@ -301,7 +269,7 @@ export function streets(
     const width = w[4]
     const elevated = bridgeRise(w, l.ax, l.az) || bridgeRise(w, l.bx, l.bz)
     if (main || elevated) {
-      const s = layer(asphalt.material)
+      const s = layer(asphalt)
       const clearance = laneClearance(l)
       // A shared bisector at each station avoids laying two copies of the
       // lane surface over one another on every bend and subdivision.
@@ -368,27 +336,24 @@ export function streets(
         }
       }
     }
-    if (main) {
-      const step = lod === 2 && pref.quality > 0 ? 0.47 : 1.19
-      if (lod === 2) {
-        const spacing = l.length / Math.ceil(l.length)
-        for (let a = spacing / 2; a < l.length; a += spacing) {
-          edges(city, B, l, a, 1, spacing)
-          edges(city, B, l, a, -1, spacing)
-        }
+    if (main && lod === 2) {
+      const spacing = l.length / Math.ceil(l.length)
+      for (let a = spacing / 2; a < l.length; a += spacing) {
+        edges(city, B, l, a, 1, spacing)
+        edges(city, B, l, a, -1, spacing)
       }
-      bank(layer(grittedSnow), l, 1, step)
-      bank(layer(grittedSnow), l, -1, step)
     }
-    if (lod === 2 && w[1] !== 'steps') {
+    if (lod === 2 && walk && w[1] !== 'steps') {
       const scatter = (17 - ((w[0] + l.offset) % 17)) % 17
       for (let d = scatter; d < l.length; d += 17) {
         const f = grain(w[0], Math.round(d + l.offset))
-        if (f > (walk ? 0.53 : 0.84)) continue
-        const a = legPoint(l, d, (f > 0.33 ? 1 : -1) * width * (walk ? 0.16 : 0.33))
-        // Pool against the gutter and on low-gradient paths. Steeper
-        // streets get just a short tongue of refrozen runoff.
-        const end = legPoint(l, d + 1, (f > 0.33 ? 1 : -1) * width * (walk ? 0.16 : 0.33))
+        if (f > 0.24) continue
+        // Keep isolated ice on footpaths away from driving lanes.
+        const offset = (f > 0.12 ? 1 : -1) * width * 0.16
+        const a = legPoint(l, d, offset)
+        const end = legPoint(l, d + 1, offset)
+        if (roadsAt(a.x, a.z).some((r) => arterial(r.way) && gap(r, a.x, a.z) < r.way[4] / 2 + 2.6))
+          continue
         const slope = Math.abs(ground(end.x, end.z) - ground(a.x, a.z))
         const size = slope > 0.065 ? 0.58 : 1
         decal(
@@ -400,7 +365,7 @@ export function streets(
           Math.min(width * 0.81, 1.3 + f * 0.79),
           size * (2.15 + f * 2.52),
           l.yaw + 0.38 * (f - 0.4),
-          main ? 0.041 : walk ? 0.012 : 0.028,
+          0.012,
         )
       }
     }

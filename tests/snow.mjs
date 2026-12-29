@@ -8,6 +8,11 @@ mkdirSync(out, { recursive: true })
 try {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
   const errors = []
+  const surfaces = []
+  page.on('response', (response) => {
+    const url = new URL(response.url())
+    if (url.pathname.startsWith('/assets/ground/') && response.ok()) surfaces.push(url.pathname)
+  })
   page.on('pageerror', (e) => {
     errors.push(e.message)
     console.error(e.message)
@@ -80,6 +85,7 @@ try {
   )
   await page.goto(base + (process.env.CLASSIC ? '/?classic' : '/'), { waitUntil: 'domcontentloaded' })
   assert(await page.locator('#departure').isHidden())
+  assert.deepEqual(surfaces, [])
   await page.evaluate(() => {
     document.addEventListener(
       'click',
@@ -109,6 +115,12 @@ try {
   await assertRenderer(page)
   await page.waitForSelector('#hud.play', { timeout: 90000 })
   await page.waitForSelector('#departure', { state: 'hidden' })
+  assert.deepEqual(
+    surfaces.sort(),
+    ['asphalt', 'footsteps', 'paving', 'snow', 'traffic'].map(
+      (name) => '/assets/ground/' + name + '.webp',
+    ),
+  )
   const stages = await page.evaluate(() => window.stages)
   console.log(
     'New game to HUD (ms)',

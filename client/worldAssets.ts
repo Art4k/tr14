@@ -16,7 +16,7 @@ import { facadeLight, interior } from './windowLight.ts'
 import * as T from 'three/webgpu'
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
 import { frostGlass } from './worldCommon.ts'
-import { snowNormalMap, weatheredConcreteMat } from './nature.ts'
+import { weatheredConcreteMat } from './nature.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 
@@ -270,11 +270,11 @@ function configureMaterial(raw: T.Material): T.Material {
     raw.depthWrite = false
     raw.side = T.FrontSide
   } else if (name === 'RoadPuddleMat') {
-    // Shallow reflective Baltic evening puddles (roughness: 0.15) catching sodium lamps & night sky
-    raw.color.setHex(0x161b24)
-    raw.roughness = 0.15
-    raw.metalness = 0.06
-    raw.envMapIntensity = 1.7
+    // Dry, compacted grit at the bottom of the Classic pothole mesh.
+    raw.color.setHex(0x454441)
+    raw.roughness = 0.92
+    raw.metalness = 0
+    raw.envMapIntensity = 0.54
     raw.polygonOffset = true
     raw.polygonOffsetFactor = -1
     raw.polygonOffsetUnits = -6
@@ -291,7 +291,7 @@ function configureMaterial(raw: T.Material): T.Material {
     raw.side = T.FrontSide
   } else if (name === 'RoadSlushMat') {
     raw.color.setHex(0x5b554f)
-    raw.normalMap = snowNormalMap
+    raw.normalMap = weatheredConcreteMat.normalMap
     raw.normalScale.set(1.55, 1.55)
     raw.roughness = 0.88
     raw.metalness = 0.0

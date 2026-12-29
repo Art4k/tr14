@@ -122,9 +122,7 @@ export function screenLight(
         hi.assign(N.max(hi, tap))
       }
       const filtered = sum.div(divisor)
-      const clampedOld = prevIndirect
-        .sample(uv)
-        .clamp(lo.mul(0.9).sub(0.02), hi.mul(1.1).add(0.02))
+      const clampedOld = prevIndirect.sample(uv).clamp(lo.mul(0.9).sub(0.02), hi.mul(1.1).add(0.02))
       return N.mix(filtered, clampedOld, reuse.select(N.float(0.76), 0))
     })(),
     null,
@@ -160,7 +158,7 @@ export function screenLight(
   const fade = N.smoothstep(0.01, 0.09, N.min(edge.x, edge.y))
   const fresnel = normals.xyz.dot(view.normalize().negate()).saturate().oneMinus().pow(5)
   const f0 = N.mix(N.float(0.036), 0.72, metal)
-  // Broaden the roughness envelope so damp winter tarmac catches soft sodium light streaks.
+  // Reserve reflected streaks for glass, metal and ice. Salted lanes stay above this cutoff.
   const weight = N.mix(f0, N.float(0.92), fresnel).mul(N.smoothstep(0.14, 0.72, rough).oneMinus())
   const shine = reflection.getTextureNode()
   const roughShine = shine.sample(N.screenUV).level(rough.pow2().mul(4))

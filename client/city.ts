@@ -19,23 +19,20 @@ import { mail } from '../shared/expedition.ts'
 import { collection } from './post.ts'
 import * as T from 'three/webgpu'
 import { V, canvas, plane, sign, rng } from './art.ts'
-import { winterWalk, entrancePath, parkingPad, courtyardPaving } from './baltWinter.ts'
+import {
+  snowfield,
+  paving,
+  winterWalk,
+  entrancePath,
+  parkingPad,
+  courtyardPaving,
+} from './baltWinter.ts'
 import { roadSnowProfile } from './road.ts'
 import { station, shutter } from './stops.ts'
 import { workshopGlass, depotSign } from './transit.ts'
 import { air, veil, airTime, airWind } from './haze.ts'
 import { riverSurface, current, spacing } from './neris.ts'
-import {
-  flat,
-  pool,
-  shade,
-  snowfield,
-  spill,
-  trinkelesMap,
-  trinkelesNormalMap,
-  trinkelesRoughMap,
-  weatheredConcreteMat,
-} from './nature.ts'
+import { flat, pool, shade, spill, weatheredConcreteMat } from './nature.ts'
 import { line, heading, site, sites, wireY, world, elevation, grade } from '../shared/route.ts'
 import { crossing, curb, district, obstacles, river, type Box } from '../shared/obstacles.ts'
 import { column, cottage, tower, town, type Prop } from './buildings.ts'
@@ -667,18 +664,6 @@ function wall(prop: Prop) {
   }
 }
 
-// Full PBR damp weathered concrete sidewalk tiles/slabs (roughness: 1.0 drives 0.15 puddles..0.92 dry)
-const paving = new T.MeshStandardMaterial({
-  vertexColors: true,
-  side: T.DoubleSide,
-  map: trinkelesMap,
-  normalMap: trinkelesNormalMap,
-  normalScale: new T.Vector2(1.45, 1.45),
-  roughnessMap: trinkelesRoughMap,
-  roughness: 1.0,
-  metalness: 0.0,
-  envMapIntensity: 1.4,
-})
 // Place individual non-identical 1.0 m precast concrete curb stones (intact, worn, chipped, broken, sunken)
 // separating the narrowed snow-rutted road (dx = ±3.20 m) cleanly from the concrete-slab sidewalk!
 function placeCurbStones(B: Batch, assets: WorldAssets, start: number, b: number) {
@@ -723,8 +708,8 @@ function buildSnowRoad(start: number, b: number) {
     col: number[] = [],
     inds: number[] = []
 
-  const cRut = new T.Color(0x9ea2a8)
-  const cSlush = new T.Color(0xbbb2a8)
+  const cRut = new T.Color(0xe4e5e7)
+  const cSlush = new T.Color(0xece8e4)
   const cSnow = new T.Color(0xf2f7fc)
   const tmp = new T.Color()
 
@@ -744,11 +729,7 @@ function buildSnowRoad(start: number, b: number) {
       const prof = roadSnowProfile(dx, s)
       const join = b && span < halfW * 2 ? 1 - T.MathUtils.smoothstep(span - halfW - dx, 0, 0.35) : 0
       at.push(cx + dx, T.MathUtils.lerp(prof.y, seam, join), -s)
-      // Break up the 16 m print over long, straight roads with continuous
-      // lateral drift and staggered stretches of compressed slush.
-      const offset =
-        (1 - f * f) * (0.022 * Math.sin(s * 0.19 + 2 * f) + 0.018 * Math.cos(s * 0.46 - 3 * f))
-      uv.push(0.5 + 0.5 * f + offset, s / 16 + 0.05 * Math.sin(s * 0.58 + 1.7 * f))
+      uv.push(0.5 + 0.5 * f, s / 16)
 
       // Vertex color depth shading: AO darkening inside carved tire grooves + bright packed snow crests!
       if (prof.snowCover < 0.45) {
@@ -780,7 +761,7 @@ function buildSnowRoad(start: number, b: number) {
   g.setAttribute('color', new T.Float32BufferAttribute(col, 3))
   g.setIndex(inds)
   g.computeVertexNormals()
-  const mesh = new T.Mesh(g, asphalt.material)
+  const mesh = new T.Mesh(g, asphalt)
   mesh.receiveShadow = true
   mesh.renderOrder = 1
   return mesh
@@ -1294,7 +1275,7 @@ function sideStreet(B: Batch, fine: Batch, assets: WorldAssets, s: number, b: nu
   g.setAttribute('color', new T.Float32BufferAttribute(col, 3))
   g.setIndex(inds)
   g.computeVertexNormals()
-  const mesh = new T.Mesh(g, asphalt.material)
+  const mesh = new T.Mesh(g, asphalt)
   mesh.receiveShadow = true
   mesh.renderOrder = 1
   B.group.add(mesh)

@@ -2,15 +2,7 @@ import * as N from 'three/tsl'
 import * as T from 'three/webgpu'
 import { placement } from './instanceNodes.ts'
 import { canvas, rng } from './art.ts'
-import {
-  sidewalkSnowMat,
-  snowVergeMat,
-  trinkelesMap,
-  trinkelesNormalMap,
-  trinkelesRoughMap,
-  trodden,
-  parkingAsphalt,
-} from './nature.ts'
+import { groundNormal, layer } from './groundMaps.ts'
 import { noise as textureNoise } from './road.ts'
 
 // Packed wind relief and scuffed crust. Use periodic samples at both ends
@@ -29,7 +21,7 @@ function windMap() {
       const d = Math.sin(x * 5 + z + warp) + 0.4 * Math.cos(x * 13 + z * 4 + 2 * warp)
       data[k * 4] = Math.round(128 + 84 * d)
       data[k * 4 + 1] = Math.round(255 * a[k])
-      data[k * 4 + 2] = Math.round(255 * r())
+      data[k * 4 + 2] = 0
       data[k * 4 + 3] = 255
     }
   const map = new T.DataTexture(data, size, size)
@@ -40,142 +32,73 @@ function windMap() {
   map.needsUpdate = true
   return map
 }
-// Array layers keep independent wrap and mip chains. Two GPU bindings for
-// all five PBR surfaces leave room for the shadow maps, fog and snow ruts
-// on WebGPU devices with the standard 16 sampled textures per stage.
-function groundMaps() {
-  const layers = [
-    [snowVergeMat.map!, snowVergeMat.normalMap!, snowVergeMat.roughnessMap!],
-    [trodden.map!, trodden.normalMap!, trodden.roughnessMap!],
-    [trinkelesMap, trinkelesNormalMap, trinkelesRoughMap],
-    [parkingAsphalt.map!, parkingAsphalt.normalMap!, parkingAsphalt.roughnessMap!],
-    [sidewalkSnowMat.map!, sidewalkSnowMat.normalMap!, sidewalkSnowMat.roughnessMap!],
-  ]
-  const size = (layers[0][0].image as HTMLCanvasElement).width
-  const pitch = size * 4
-  const color = new Uint8Array(size * pitch * layers.length)
-  const response = new Uint8Array(color.length)
-  for (const [layer, [map, normal, rough]] of layers.entries()) {
-    const canvas = map.image as HTMLCanvasElement
-    const pixels = canvas.getContext('2d')!.getImageData(0, 0, size, size).data
-    const slopes = (normal as T.DataTexture).image.data as Uint8Array
-    const gloss = (rough as T.DataTexture).image.data as Uint8Array
-    // The generators write canvas rows from the top. Flip all three maps
-    // together, once, before upload and reuse the spare normal alpha.
-    for (let y = 0; y < size; y++) {
-      const src = (size - 1 - y) * pitch,
-        dst = (layer * size + y) * pitch
-      color.set(pixels.subarray(src, src + pitch), dst)
-      response.set(slopes.subarray(src, src + pitch), dst)
-      for (let k = 3; k < pitch; k += 4) response[dst + k] = gloss[src + k - 2]
-    }
-  }
-  function array(bytes: Uint8Array<ArrayBuffer>) {
-    const map = new T.DataArrayTexture(bytes, size, size, layers.length)
-    map.wrapS = map.wrapT = T.RepeatWrapping
-    map.generateMipmaps = true
-    map.magFilter = T.LinearFilter
-    map.minFilter = T.LinearMipmapLinearFilter
-    map.anisotropy = 4
-    map.needsUpdate = true
-    return map
-  }
-  const albedo = array(color),
-    surface = array(response)
-  albedo.colorSpace = T.SRGBColorSpace
-  return (index: number, uv: T.Node<'vec2'>) => ({
-    color: N.texture(albedo, uv).depth(N.int(index)).rgb,
-    detail: N.texture(surface, uv).depth(N.int(index)),
-  })
-}
-function disposeTex(t?: T.Texture | null) {
-  if (!t) return
-  t.dispose()
-  if (typeof HTMLCanvasElement !== 'undefined' && t.image instanceof HTMLCanvasElement) {
-    t.image.width = t.image.height = 0
-  }
-}
-
-let baltSourcesReleased = false
-// Baltupiai samples brick paving strictly from the DataArrayTexture. Release
-// the standalone Classic paving maps when running Baltupiai-only.
-export function releaseBaltGroundSources() {
-  if (baltSourcesReleased) return
-  baltSourcesReleased = true
-  disposeTex(trinkelesMap)
-  disposeTex(trinkelesNormalMap)
-  disposeTex(trinkelesRoughMap)
-}
-
-const layer = groundMaps()
-// All 5 layers are now packed inside the DataArrayTextures; free duplicate
-// source canvases/textures that have no other consumer.
-disposeTex(parkingAsphalt.map)
-disposeTex(parkingAsphalt.normalMap)
-disposeTex(parkingAsphalt.roughnessMap)
-parkingAsphalt.dispose()
-disposeTex(sidewalkSnowMat.map)
-disposeTex(sidewalkSnowMat.normalMap)
-disposeTex(sidewalkSnowMat.roughnessMap)
-sidewalkSnowMat.dispose()
-disposeTex(trodden.map)
-disposeTex(trodden.normalMap)
-
 const metres = N.positionGeometry.xz
-const snowUV = metres.div(4.8)
 const wind = windMap()
 const drift = N.texture(wind, metres.mul(0.11))
 const grit = N.texture(wind, metres.mul(0.53))
-const fluting = N.mix(drift.r, grit.r, 0.37)
+const fluting = N.mix(drift.r, grit.r, 0.28)
 const frost = N.mix(
-  N.vec3(0.68, 0.76, 0.85),
-  N.vec3(1.13, 1.1, 1.04),
+  N.vec3(0.78, 0.84, 0.93),
+  N.vec3(1.05, 1.04, 1.01),
   N.smoothstep(0.22, 0.74, fluting),
 )
-const tint = N.attribute('color', 'vec3')
-// Coherent tongues of snow interspersed with gritty islands of bare paving.
-// Constrain the noise so an empty mask cannot expose patches of another layer.
-const breakup = drift.g
-  .sub(0.5)
-  .mul(0.64)
-  .add(grit.g.sub(0.5).mul(0.48))
-  .add(grit.b.sub(0.5).mul(0.19))
-  .clamp(-0.25, 0.25)
+const breakup = drift.g.sub(0.5).mul(0.72).add(grit.g.sub(0.5).mul(0.61)).clamp(-0.25, 0.25)
 function feather(weight: T.Node<'float'>) {
-  return N.smoothstep(0.25, 0.75, weight.add(breakup))
+  return N.smoothstep(0.19, 0.81, weight.add(breakup))
 }
-const { color: snowColor, detail: snow } = layer(0, snowUV)
-const powderColor = snowColor.mul(frost).mul(drift.g.mul(0.2).add(0.91))
-const { color: prints, detail: tread } = layer(1, snowUV)
-const { color: bricks, detail: stones } = layer(2, metres.mul(0.25))
-const { color: asphalt, detail: tar } = layer(3, metres.div(6.6))
+const snow = layer('snow', metres.div(3.2))
+const powderColor = snow.color.mul(frost).mul(drift.g.mul(0.2).add(0.91))
+const stones = layer('paving', metres.div(2.5))
+const bricks = stones.color.mul(N.vec3(0.78, 0.77, 0.75))
+const tar = layer('asphalt', metres.mul(0.42))
+const yardSalt = N.smoothstep(0.35, 0.73, drift.g.add(grit.g.mul(0.6)).sub(0.4))
+const wheelway = tar.color.mul(0.62).add(N.vec3(0.109, 0.108, 0.104).mul(yardSalt))
 
-// Per-cell reference, shared shader. UVs address texel centres on the two
-// common borders. All material textures above stay fixed in world space.
+// Registered scanned impressions. The unstamped area is neutral, so only
+// the soles press into the powder. More snow stays in the joints of paving.
+function walked(uv: T.Node<'vec2'>, base: T.Node<'vec3'>, surface: T.Node<'vec4'>) {
+  const print = layer('footsteps', uv)
+  const pressed = N.smoothstep(0.055, 0.85, print.color.g.oneMinus())
+  return {
+    color: base.mul(print.color.mul(0.76).add(0.24)),
+    detail: N.mix(surface, print.detail, pressed),
+  }
+}
+
+export const snowfield = new T.MeshStandardNodeMaterial()
+snowfield.colorNode = powderColor
+snowfield.normalNode = groundNormal(snow.detail, 0.75)
+snowfield.roughnessNode = snow.detail.a
+
+// A single sheet from asphalt shoulder to pavement. 'plough' carries
+// how much the bank rises through the snow and the dirt on its road face.
 export const powder = new T.MeshStandardNodeMaterial({ vertexColors: true })
 const mask = N.materialReference('map', 'texture') as unknown as T.Node<'vec4'>
+const plough = N.attribute('plough', 'vec2')
+const raised = N.smoothstep(0.02, 0.92, plough.x)
+const muck = plough.y.mul(raised)
 const lane = feather(mask.a)
 const lot = feather(mask.b)
 const walk = feather(mask.r.max(mask.g).max(mask.a))
 const pressure = N.smoothstep(0.5, 1, mask.r)
-const clear = N.smoothstep(0.46, 0.77, pressure.mul(0.49).add(mask.g.mul(0.75)).add(breakup.mul(1.47)))
+const clear = N.smoothstep(0.45, 0.83, pressure.mul(0.48).add(mask.g.mul(0.78)).add(breakup.mul(1.51)))
 const spill = N.smoothstep(0.34, 0.95, mask.b.add(breakup.mul(1.16)))
-export const wheelway = asphalt.mul(0.84).add(N.vec3(0.069, 0.073, 0.079))
-const pavement = bricks.mul(N.vec3(0.86, 0.81, 0.74)).add(prints.mul(0.16))
-const packed = prints.mul(N.mix(N.vec3(0.89, 0.9, 0.94), N.vec3(0.59, 0.52, 0.43), pressure))
+const steps = walked(metres.div(4.8), powderColor, snow.detail)
+const packed = steps.color.mul(N.mix(N.vec3(0.93, 0.94, 0.97), N.vec3(0.73, 0.69, 0.63), pressure))
 const pathColor = N.mix(
-  N.mix(packed, pavement, clear),
-  N.mix(prints.mul(0.53), N.vec3(0.39, 0.123, 0.079).mul(grit.g.add(0.46)), 0.78),
+  N.mix(packed, bricks.mul(0.89).add(steps.color.mul(0.11)), clear),
+  N.mix(powderColor.mul(0.53), N.vec3(0.39, 0.123, 0.079).mul(grit.g.add(0.46)), 0.78),
   lane,
 )
-const yardColor = N.mix(packed, wheelway, spill)
-powder.colorNode = N.mix(N.mix(powderColor, yardColor, lot), pathColor, walk)
-const streetSurface = N.mix(tread, tar, spill)
-const footSurface = N.mix(tread, stones, clear.max(lane))
-const detail = N.mix(N.mix(snow, streetSurface, lot), footSurface, walk)
-const melt = N.smoothstep(0.11, 0.52, tint.b).oneMinus()
-powder.roughnessNode = N.mix(detail.a, drift.g.mul(0.14).add(0.27), melt.mul(0.68))
-powder.normalNode = N.normalMap(detail.rgb, N.vec2(1.04))
+const yardColor = N.mix(powderColor, wheelway, spill)
+const yard = N.mix(snow.detail, tar.detail, spill)
+const foot = N.mix(steps.detail, stones.detail, clear.max(lane))
+const detail = N.mix(N.mix(yard, foot, walk), snow.detail, raised)
+const gravel = N.mix(N.vec3(0.17, 0.13, 0.092), N.vec3(0.48, 0.4, 0.31), grit.g)
+const bank = N.mix(powderColor.mul(grit.g.mul(0.22).add(0.85)), gravel, muck)
+powder.colorNode = N.mix(N.mix(N.mix(powderColor, yardColor, lot), pathColor, walk), bank, raised)
+powder.roughnessNode = detail.a.max(0.79)
+powder.normalNode = groundNormal(detail, 0.97)
 
 export function groundMaterial(data: Uint8Array<ArrayBuffer>, side: number) {
   const m = powder.clone()
@@ -186,51 +109,43 @@ export function groundMaterial(data: Uint8Array<ArrayBuffer>, side: number) {
   return m
 }
 
-// Classic courtyards use rotated, instanced slabs. Measure their edges
-// in metres, so the snow fringe stays the same width on a porch and a lot.
-// World-space detail continues across adjoining boxes and tile boundaries.
-function yardNormal(detail: T.Node<'vec4'>) {
-  const slope = detail.xy.mul(2).sub(1)
-  return N.normalViewGeometry
-    .add(N.cameraViewMatrix.mul(N.vec4(slope.x, 0, slope.y, 0)).xyz)
-    .normalize()
-}
-function apron(index: number, period: number) {
-  const m = new T.MeshStandardNodeMaterial({ envMapIntensity: 1.3 })
+// Instanced courtyard slabs are local to the building. Project their
+// finish in world metres and measure the soft snow edge in slab space.
+function apron(name: 'paving' | 'asphalt' | 'footsteps', period: number) {
+  const m = new T.MeshStandardNodeMaterial()
   const width = placement.mul(N.vec4(1, 0, 0, 0)).xyz.length()
   const length = placement.mul(N.vec4(0, 0, 1, 0)).xyz.length()
-  const size = N.varying(N.vec2(width, length))
-  const edge = N.min(N.uv(), N.uv().oneMinus()).mul(size)
+  const edge = N.min(N.uv(), N.uv().oneMinus()).mul(N.varying(N.vec2(width, length)))
   const p = N.positionWorld.xz
-  const frost = layer(0, p.div(4.8))
-  const worn = layer(index, p.div(period))
+  const frost = layer('snow', p.div(3.2))
+  const worn =
+    name === 'footsteps' ? walked(p.div(period), frost.color, frost.detail) : layer(name, p.div(period))
   const blotch = N.texture(wind, p.mul(0.31)).g.sub(0.5)
   const settled = N.smoothstep(0.015, 0.54, N.min(edge.x, edge.y).add(blotch.mul(0.84)))
   const exposed = N.normalGeometry.y.greaterThan(0.5).select(settled, 1)
-  m.colorNode = N.mix(frost.color, worn.color, exposed)
+  m.colorNode = N.mix(frost.color, worn.color.mul(name === 'asphalt' ? 0.55 : 0.83), exposed)
   const detail = N.mix(frost.detail, worn.detail, exposed)
   m.roughnessNode = detail.a
-  m.normalNode = yardNormal(detail)
+  m.normalNode = groundNormal(detail)
   return m
 }
-export const courtyardPaving = apron(2, 4)
-export const parkingPad = apron(3, 6.6)
-export const entrancePath = apron(1, 4.8)
+export const courtyardPaving = apron('paving', 2.5)
+export const parkingPad = apron('asphalt', 2.38)
+export const entrancePath = apron('footsteps', 4.8)
+export const paving = new T.MeshStandardNodeMaterial({ vertexColors: true, side: T.DoubleSide })
+paving.colorNode = bricks
+paving.roughnessNode = stones.detail.a
+paving.normalNode = groundNormal(stones.detail)
 
-// The Classic route has a sculpted snow profile. Use its depth to reveal
-// paving through the trodden snow without a second, intersecting slab.
 export const winterWalk = new T.MeshStandardNodeMaterial({ vertexColors: true })
 const walkLayers = N.attribute('cover', 'vec2')
 const cover = feather(walkLayers.x)
 const loose = feather(walkLayers.y)
-const { color: shoe, detail: relief } = layer(4, N.uv())
-winterWalk.colorNode = N.mix(bricks, N.mix(shoe, snowColor, loose), cover)
-winterWalk.roughnessNode = N.mix(stones.a, N.mix(relief.a, snow.a, loose), cover)
-winterWalk.normalNode = N.mix(
-  yardNormal(stones),
-  N.mix(N.normalMap(relief.rgb, N.vec2(1.28)), yardNormal(snow), loose),
-  cover,
-).normalize()
+const classicSteps = walked(N.uv(), powderColor, snow.detail)
+winterWalk.colorNode = N.mix(bricks, N.mix(classicSteps.color, powderColor, loose), cover)
+const finish = N.mix(stones.detail, N.mix(classicSteps.detail, snow.detail, loose), cover)
+winterWalk.roughnessNode = finish.a
+winterWalk.normalNode = groundNormal(finish)
 
 // A feathered brine fringe, milky ice crystals and branching hairline fractures
 // surround a smoother centre. Instanced quads follow the local road grade.
@@ -337,13 +252,3 @@ function thawMaterial(frozen: boolean) {
 }
 export const glaze = thawMaterial(true)
 export const brine = thawMaterial(false)
-
-export const grittedSnow = new T.MeshStandardNodeMaterial().copy(snowVergeMat)
-const grains = N.texture(wind, N.uv().mul(1.57))
-const exposed = N.smoothstep(0.27, 0.9, tint.b.add(grains.g.sub(0.5).mul(0.65))).oneMinus()
-const gravel = N.smoothstep(0.45, 0.83, N.mix(grains.g, grains.b, 0.3))
-grittedSnow.colorNode = N.mix(
-  N.materialColor.rgb,
-  N.vec3(0.07, 0.053, 0.041).add(N.vec3(0.16, 0.104, 0.082).mul(gravel)),
-  exposed.mul(gravel.mul(0.58).add(0.38)),
-)
