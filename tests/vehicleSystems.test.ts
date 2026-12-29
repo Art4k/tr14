@@ -196,3 +196,49 @@ test('loaded bus, air and glass follow the same fixed clock at 30, 60 and 144 Hz
   })
   for (const b of results.slice(1)) assert.deepEqual(b, results[0])
 })
+
+test('turn signals are driver-only, auto-cancel after a turn, and hazard stays on', () => {
+  const g = rig()
+  const p = (g.players.a = newPlayer('a', 'driver', 0))
+  const q = (g.players.b = newPlayer('b', 'crew', 1))
+  p.inside = q.inside = true
+  const b = g.bus
+  action(g, q, 'signalLeft')
+  assert.equal(b.signal, 0)
+  action(g, p, 'signalLeft')
+  assert.equal(b.signal, -1)
+  b.steer = -0.35
+  vehicleStep(b, idle(), [true, true], C.step, 0)
+  assert.equal(b.signal, -1)
+  assert.equal(b.signalArmed, true)
+  b.steer = 0.02
+  vehicleStep(b, idle(), [true, true], C.step, 0)
+  assert.equal(b.signal, 0)
+  action(g, p, 'hazard')
+  assert.equal(b.signal, 2)
+  b.steer = 0.4
+  vehicleStep(b, idle(), [true, true], C.step, 0)
+  b.steer = 0
+  vehicleStep(b, idle(), [true, true], C.step, 0)
+  assert.equal(b.signal, 2)
+})
+
+test('Ikarus coolant warms while running and cools when switched off, ABS vents air', () => {
+  const b = rig('ikarus').bus
+  const startTemp = b.coolant
+  for (let i = 0; i < 600; i++) vehicleStep(b, { ...idle(), forward: 1 }, [true, true], C.step, 0)
+  assert(b.coolant > startTemp + 15)
+  const warmTemp = b.coolant
+  b.power = false
+  for (let i = 0; i < 600; i++) vehicleStep(b, idle(), [true, true], C.step, 0)
+  assert(b.coolant < warmTemp)
+
+  const iceBus = rig().bus
+  iceBus.v = 11
+  iceBus.power = false
+  const airBefore = iceBus.airBar
+  const iceRoad = () => ({ height: 0, surface: 'ice' as const, deep: false })
+  for (let i = 0; i < 120; i++)
+    advanceChassis(iceBus, { ...idle(), brake: true }, false, 0, up, undefined, iceRoad)
+  assert(iceBus.airBar < airBefore - 0.1)
+})

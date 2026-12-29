@@ -27,8 +27,11 @@ export function roadHit(p: Point, district: boolean, rise: number, branch: numbe
       }
     }
     height = ground(x, z) + deck
-    if (!best || nearest > best.way[4] / 2)
+    if (!best || nearest > best.way[4] / 2) {
+      if (best && nearest < best.way[4] / 2 + 0.55 && !clearedAt(x, z))
+        height += 0.11 * clamp((nearest - best.way[4] / 2) / 0.14, 0, 1)
       return { height, surface: 'snow', deep: true, depth: C.snow.shoulderDepth }
+    }
     const width = best.way[4],
       lanes = Math.max(1, best.way[5]),
       lane = width / lanes
@@ -47,6 +50,8 @@ export function roadHit(p: Point, district: boolean, rise: number, branch: numbe
     offset = lateral - Math.round(lateral / road.laneWidth) * road.laneWidth
     deep = Math.abs(lateral) > road.laneWidth
     edge = road.laneWidth - Math.abs(lateral)
+    if (distance > 14 && Math.abs(lateral) > 3.25 && Math.abs(lateral) < 3.85)
+      height += 0.09 * clamp((Math.abs(lateral) - 3.25) / 0.14, 0, 1)
     if (
       (distance > road.iceStart && distance < road.iceEnd) ||
       (distance > road.secondIceStart && distance < road.secondIceEnd)

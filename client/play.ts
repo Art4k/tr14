@@ -289,18 +289,23 @@ export class Playing {
       this.lastDistance = p.walk
     }
     if (mode === 'cab' && !this.external && !this.reducedMotion.matches) {
-      // A seated driver's head lags the chassis by a few centimetres.
-      // Keep the horizon and aim tied to the cab. Use simulation time so
-      // identical snapshots don't advance the response while paused.
+      // Damped spring-seat driver camera: chassis acceleration, cornering sway,
+      // suspension heave/pitch/roll, rut buzz and subtle Ikarus diesel idle hum.
       const dt = clamp(t - this.lastT, 0, 0.2)
       const d = b.dynamics
+      const rutBuzz =
+        Math.min(1, Math.abs(b.v) / 8) *
+        Math.min(1, d.wheels.reduce((s, w) => s + w.drag, 0) / 14000)
+      const idleBuzz =
+        b.model === 'ikarus' && b.power && Math.abs(b.v) < 1.2 ? Math.sin(t * 62) * 0.0016 : 0
+      const vib = rutBuzz * Math.sin(t * 37) * 0.0045 + idleBuzz
       this.seatMotion.lerp(
         new V(
-          clamp(b.v * d.yawRate * 0.009, -0.038, 0.038),
-          clamp(-d.heaveRate * 0.025, -0.018, 0.018),
-          clamp(b.acc * 0.009, -0.045, 0.032),
+          clamp(b.v * d.yawRate * 0.009 + d.rollRate * 0.022, -0.042, 0.042),
+          clamp(-d.heaveRate * 0.028 + d.pitchRate * 0.015 + vib, -0.028, 0.028),
+          clamp(b.acc * 0.01 + d.pitchRate * 0.018, -0.048, 0.036),
         ),
-        1 - Math.exp(-dt * 9),
+        1 - Math.exp(-dt * 9.5),
       )
     } else this.seatMotion.set(0, 0, 0)
     this.lastT = t
@@ -325,11 +330,11 @@ export class Playing {
       b.travel,
       b.steer,
       b.v,
-      { ...b, horn: b.horn > 0 },
+      { ...b, horn: b.horn > 0, time: t },
       b.battery,
       b.dynamics,
     )
-    lights(b.lights, b.cabin, true, b.highBeam, b.brakeLights)
+    lights(b.lights, b.cabin, true, b.highBeam, b.brakeLights, b.signal, t, b.acc)
     bus.screen(b.snow, b.frost, b.cabin, true, b, t)
     for (let i = 0; i < bus.poles.length; i++) {
       const tip = new V(i ? 0.388 : -0.388, 3.54, 6.631)

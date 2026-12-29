@@ -27,6 +27,7 @@ export function interpolateBus(a: Bus, b: Bus, f: number, base = b): Bus {
     'glassHeat',
     'airBar',
     'lineBar',
+    'coolant',
   ] as const)
     out[k] = mix(a[k], b[k], f)
   const end = b.wipePhase < a.wipePhase ? b.wipePhase + 1 : b.wipePhase

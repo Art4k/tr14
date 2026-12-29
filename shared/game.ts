@@ -315,6 +315,12 @@ export function action(g: Game, p: Player, a: string, n = 0) {
     if (b.highBeam) b.lights = true
     return
   }
+  if ((a === 'signalLeft' || a === 'signalRight' || a === 'hazard') && driving(g, p)) {
+    const target = a === 'signalLeft' ? -1 : a === 'signalRight' ? 1 : 2
+    b.signal = b.signal === target ? 0 : target
+    b.signalArmed = false
+    return
+  }
   if (
     driving(g, p) &&
     ['power', 'lights', 'cabin', 'heat', 'wipers', 'glass', 'assist', 'horn'].includes(a)

@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-29 · Mechanical and audio realism pass
+
+Completed Track C (mechanical, cab, and Web Audio realism):
+
+- Added axis-slide grazing collision resolution (`shared/vehicle.ts`) and physical kerb lips (`shared/winterRoad.ts`).
+- Added ABS reservoir venting and gear-dependent Ikarus engine braking (`shared/busDynamics.ts`), low-air pneumatic door speed scaling, Ikarus coolant warm-up/cool-down coupled to cabin heat, and auto-cancelling turn signals + hazards (`shared/vehicle.ts`, `shared/game.ts`, `client/vehicleSample.ts`).
+- Wired driver-only `[` / `]` / `\` indicator bindings and progressive analog gamepad steering (`client/main.ts`), live Škoda voltage sag / ammeter / saloon dimming, Ikarus coolant gauge, green dash LEDs (`client/instruments.ts`, `client/ikarus.ts`, `client/vehicle.ts`), exterior amber blinkers (`client/scene.ts`), and damped spring-seat cab camera (`client/play.ts`).
+- Upgraded `client/audio.ts` with synthesized cabin reverb (`ConvolverNode`), Škoda thyristor whine and contactor clicks, ABS chatter, pressure-scaled brake hiss, turn-signal relay clicks, telemetry-driven slush sizzle / snow drag / suspension thumps, wire wind, and sleet patter.
+
+Verified with `npm run build` (`1.32 s`), `npm test` (`108/108`), `tests/handling.mjs`, `tests/snow.mjs`, `DISTRICT=1 node tests/browser.mjs` (Škoda), `DISTRICT=1 IKARUS=1 node tests/browser.mjs` (Ikarus), and `LOW=1 node tests/browser.mjs` (Classic two-client). Both cab captures (`.tools/c-balt/balt-cab.jpg`, `.tools/c-ikarus/balt-cab.jpg`) inspected cleanly.
+
 ## 2026-12-29 · Visual and lighting realism pass
 
 Completed Track B (visual and lighting realism):

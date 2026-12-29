@@ -52,6 +52,9 @@ export const newBus = (model: Model = 'skoda') => ({
   poles: [false, false],
   battery: 86,
   warm: -8,
+  coolant: -8,
+  signal: 0 as -1 | 0 | 1 | 2,
+  signalArmed: false,
   body: 100,
   electric: 100,
   trip: 0,
@@ -164,9 +167,29 @@ function move(
     s = -b.z
   const impact = speedOf(b)
   const route = Math.max(0, b.branch)
-  const hit = () => {
+  const hit = (canSlide?: (cand: typeof from) => boolean) => {
     if (impact > collision.safeSpeed)
       b.body = Math.max(0, b.body - impact * collision.impact * (1 - collision.reinforcement * up.body))
+    if (canSlide && Math.abs(b.v) > 0.6) {
+      const dx = b.x - from.x
+      const dz = b.z - from.z
+      const dyaw = b.yaw - from.yaw
+      for (const cand of [
+        { ...from, x: from.x + dx * 0.45, z: from.z, yaw: from.yaw + dyaw * 0.3 },
+        { ...from, x: from.x, z: from.z + dz * 0.45, yaw: from.yaw + dyaw * 0.3 },
+      ]) {
+        if (canSlide(cand)) {
+          b.x = cand.x
+          b.z = cand.z
+          b.yaw = cand.yaw
+          b.v *= 0.42
+          b.dynamics.side *= -0.25
+          b.dynamics.yawRate = clamp(b.dynamics.yawRate * 0.4, -0.6, 0.6)
+          for (const w of b.dynamics.wheels) w.omega = b.v / C.wheel.radius
+          return
+        }
+      }
+    }
     Object.assign(b, from)
     halt(b)
   }
@@ -174,7 +197,10 @@ function move(
   if (b.district) {
     if (b.x === from.x && b.z === from.z && b.yaw === from.yaw) return
     const rise = nextRise(b, b.rise, collision.deckMargin)
-    if (rise === undefined || !roadOpen(b)) return hit()
+    if (rise === undefined || !roadOpen(b))
+      return hit(
+        (cand) => roadOpen(cand) && nextRise(cand, b.rise, collision.deckMargin) !== undefined,
+      )
     b.rise = rise
     b.s = progress(b)
     if (b.assist && b.s >= terminus(route) && b.v > 0) {
@@ -207,7 +233,8 @@ function move(
     const box = { x, z, yaw, w: collision.width, d: fleet[b.model].length }
     return solid.some((o) => touches(box, o))
   }
-  if (overlap(b) && !overlap(from)) hit()
+  if (overlap(b) && !overlap(from))
+    hit((cand) => !overlap(cand) && Math.abs(cand.x - line(-cand.z, route)) <= collision.classicEdge)
 }
 
 // Network and walking commands run at 30 Hz. A bounded accumulator also
@@ -239,11 +266,21 @@ function tick(b: Bus, h: Input, grid: boolean[], storm: number, up: Upgrades, be
   b.grace = Math.max(0, b.grace - speedOf(b) * dt)
   b.trip = Math.max(0, b.trip - dt)
   const prevOpen = b.open
-  b.open = clamp(b.open + dt * (b.doors ? 1.57 : -1.57), 0, 1)
+  const doorSpeed =
+    1.57 * (b.airBar >= 6 ? 1 : clamp((b.airBar - 1.5) / 4.5, 0.35, 1))
+  b.open = clamp(b.open + dt * (b.doors ? doorSpeed : -doorSpeed), 0, 1)
   b.airBar = Math.max(0, b.airBar - Math.abs(b.open - prevOpen) * C.air.doorStroke)
   const active = live(b, grid)
   move(b, h, storm, active, up, grid, bed)
   if (bed && storm > 0.55) refillSnow(bed, storm, dt)
+  // Auto-cancel left/right turn indicator after completing a turn.
+  if (b.signal === -1 || b.signal === 1) {
+    if (b.signal * b.steer > 0.22) b.signalArmed = true
+    else if (b.signalArmed && b.signal * b.steer < 0.08) {
+      b.signal = 0
+      b.signalArmed = false
+    }
+  }
   if ((b.electric < 78 || b.body < 65) && !b.damaged) {
     b.damaged = true
     b.fault = true
@@ -263,13 +300,24 @@ function tick(b: Bus, h: Input, grid: boolean[], storm: number, up: Upgrades, be
     0,
     100,
   )
-  if (b.battery <= 0 && !active) b.highBeam = b.lights = b.cabin = b.heat = b.glass = b.wipers = false
+  if (b.battery <= 0 && !active) {
+    b.highBeam = b.lights = b.cabin = b.heat = b.glass = b.wipers = false
+    b.signal = 0
+    b.signalArmed = false
+  }
   b.horn = Math.max(0, b.horn - dt)
   windscreenStep(b, storm, active || b.battery > 0)
+  const heatScale =
+    b.model === 'ikarus' && b.heat ? clamp((b.coolant + 8) / 52, 0.45, 1.08) : 1
   b.warm +=
     ((b.heat ? (b.doors ? 2 : 23 + 4 * up.heat) : b.doors ? -23 : -7) - b.warm) *
     dt *
-    (b.doors ? 0.041 : 0.022 * (b.heat ? 1 + 0.4 * up.heat : 1))
+    (b.doors ? 0.041 : 0.022 * (b.heat ? (1 + 0.4 * up.heat) * heatScale : 1))
+  if (b.model === 'ikarus') {
+    const target = active ? 84 : -10
+    const rate = active ? 0.014 + Math.min(0.025, Math.abs(b.v) * 0.002) : 0.004
+    b.coolant += (target - b.coolant) * dt * rate
+  } else b.coolant = b.warm
 }
 
 // The blades follow a crank. Releasing the switch completes the return

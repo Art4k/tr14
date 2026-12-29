@@ -417,8 +417,22 @@ export function vehicleLights(root: T.Object3D) {
     glow(root, d * 0.833, 0.754, 5.697, 1.52, 0xff3814, 0.46),
   ])
   const lampPositions = bulbs.map((o) => o.position.clone())
+  const blinkers = [-1, 1].flatMap((d) => [
+    { side: d, sprite: glow(root, d * 1.06, 0.78, -5.68, 0.92, 0xff9b1f, 0.85) },
+    { side: d, sprite: glow(root, d * 1.04, 0.8, 5.66, 0.92, 0xff9b1f, 0.85) },
+  ])
+  blinkers.forEach(({ sprite }) => (sprite.visible = false))
   let diesel = false
-  function lights(on: boolean, cabin = on, standby = true, high = false, braking = false) {
+  function lights(
+    on: boolean,
+    cabin = on,
+    standby = true,
+    high = false,
+    braking = false,
+    signal = 0,
+    time = 0,
+    acc = 0,
+  ) {
     if (diesel !== (root.userData.model === 'ikarus')) {
       diesel = !diesel
       bulbs.forEach((lamp, i) => {
@@ -430,15 +444,20 @@ export function vehicleLights(root: T.Object3D) {
         else lamp.position.set(0.975 * side, 0.851, i % 4 === 0 ? -5.712 : -5.586)
       })
     }
+    const sag = !diesel && acc > 0.1 ? Math.min(1, acc / 1.4) * 0.16 : 0
     head(on, diesel, high, pref.quality >= 2)
     tail.intensity = braking ? 3.4 : on ? 0.34 : 0
-    inside.intensity = cabin ? 10.5 : standby ? 1.2 : 0
+    inside.intensity = cabin ? 10.5 * (1 - sag) : standby ? 1.2 : 0
     inside.color.setHex(cabin ? 0xffd69f : 0xff2b10)
     bulbs.forEach((o, i) => {
       const stop = i % 4 === 3
       o.visible = on || (stop && braking)
       if (stop) o.material.opacity = braking ? 0.96 : 0.24
     })
+    const blink = Math.floor(time * 3.2) % 2 === 0
+    for (const { side, sprite } of blinkers) {
+      sprite.visible = blink && (signal === side || signal === 2)
+    }
   }
   return Object.assign(lights, { heads: head.lamps })
 }

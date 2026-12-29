@@ -1,5 +1,16 @@
 # Performance
 
+## 2026-12-29 · Mechanical and audio realism pass
+
+Implemented Track C while preserving 30/60/144 Hz simulation determinism and leaving gameplay objectives unchanged:
+
+- **Sliding collisions & kerb lips** (`shared/vehicle.ts`, `shared/winterRoad.ts`): Glancing obstacle contacts slide along the clearest axis with scrape friction and yaw damping instead of dead-stopping; head-on impacts still revert, damage and halt. Added physical kerb lip profiles (`0.11 m` Baltupiai, `0.09 m` Classic) driving real wheel bump compression and roll.
+- **ABS air venting, pneumatic door speed, diesel coolant & engine braking** (`shared/busDynamics.ts`, `shared/vehicle.ts`, `client/vehicleSample.ts`): Active ABS vents reservoir air (`0.055 bar/s` per cycling wheel); low air pressure (`< 6 bar`) slows pneumatic doors proportionally. Ikarus 260 scales coasting engine braking in lower gears and simulates coolant warm-up/cool-down tied to cabin heating.
+- **Turn indicators, hazards, voltage sag & spring-seat cab camera** (`shared/game.ts`, `client/main.ts`, `client/instruments.ts`, `client/ikarus.ts`, `client/vehicle.ts`, `client/scene.ts`, `client/play.ts`): Added driver-only `[` / `]` / `\` turn signals and hazards (auto-cancelling after completing a turn), exterior amber blinkers, green dash LEDs, Škoda voltage sag + live ammeter draw + saloon tube dimming under launch load, progressive analog gamepad steering curve, and a damped spring-seat cab camera reflecting heave, pitch, roll, rut buzz and diesel idle.
+- **Web Audio realism overhaul** (`client/audio.ts`): Added synthesized cabin metallic-saloon impulse reverb (`ConvolverNode`), Škoda 14Tr thyristor chopper whine + contactor click, ABS solenoid chatter, pressure-scaled brake release hiss, turn-signal relay tick-tock, telemetry-driven slush sizzle + snow-drag tyre depth + suspension thumps, subtle overhead wire wind and indoor sleet patter.
+
+Verification (`npm run build` `1.32 s`, `npm test` `108/108` passing): `tests/handling.mjs`, `tests/snow.mjs` (`16,166 ms`, `maxSink: 0.1327`, `6,120` cells restored), `DISTRICT=1 node tests/browser.mjs` (Škoda), `DISTRICT=1 IKARUS=1 node tests/browser.mjs` (Ikarus), and `LOW=1 node tests/browser.mjs` (Classic two-client end-to-end) all passed cleanly.
+
 ## 2026-12-29 · Visual and lighting realism pass
 
 Implemented Track B while staying within the test adapter's 16 sampled texture limit and leaving gameplay objectives unchanged:

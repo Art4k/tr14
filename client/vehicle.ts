@@ -260,7 +260,9 @@ export async function vehicle(model: Model = 'skoda', shadow = makeShadow()) {
       lamp.material.emissiveIntensity = states.lights ? (states.highBeam ? 7 : 4) : 0
     mats.Lens.emissive.setHex(states.lights ? 0xffe4ad : 0x000000)
     mats.Lens.emissiveIntensity = 3
+    const sag = !diesel && states.power ? Math.max(0, Math.min(1, (states.acc ?? 0) / 1.4)) * 0.16 : 0
     mats.Tube.emissive.setHex(states.cabin ? 0xfff3d9 : 0x000000)
+    mats.Tube.emissiveIntensity = 1 - sag
     mats.Stop.emissive.setHex(states.brakeLights ? 0xff1602 : states.lights ? 0x9b1104 : 0)
     mats.Stop.emissiveIntensity = states.brakeLights ? 3.6 : 1
   }

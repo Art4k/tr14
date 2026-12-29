@@ -17,6 +17,10 @@ export type States = Partial<Record<(typeof switches)[number][0], boolean>> & {
   lineBar?: number
   brakeLights?: boolean
   highBeam?: boolean
+  acc?: number
+  coolant?: number
+  signal?: number
+  time?: number
 }
 // The fourth gauge reads reservoir pressure. The centre speedometer
 // spans the full 80 km/h sweep.
@@ -149,17 +153,30 @@ export function instruments(root: T.Object3D) {
     ).rotation.x = -pi / 2
     return cap
   })
+  const indicatorMats = [-1, 1].map((side) => {
+    const mat = new T.MeshBasicMaterial({ color: 0x35c962 })
+    const led = new T.Mesh(new T.CircleGeometry(0.0085, 12), mat)
+    led.position.set(-0.648 + side * 0.048, 1.662, -5.242)
+    led.rotation.x = -0.982
+    led.visible = false
+    root.add(led)
+    return { led, side }
+  })
   function update(speed: number, states: States, battery: number) {
     const powered = states.power
+    const load = powered ? Math.max(0, Math.min(1, (states.acc ?? 0) / 1.4)) : 0
     const values = [
       battery / 100,
-      powered ? 0.82 : 0.05,
+      powered ? 0.84 - load * 0.11 : 0.05,
       (Math.abs(speed) * 3.6) / 80,
       (states.airBar ?? 0) / 10,
       states.heat ? 0.62 : 0.17,
-      powered ? 0.14 + Math.abs(speed) * 0.025 : 0,
+      powered ? 0.12 + Math.abs(speed) * 0.02 + load * 0.62 : 0,
     ]
     needles.forEach((n, i) => (n.rotation.z = 2.31 - 4.62 * Math.min(1, values[i])))
+    const blink = Math.floor((states.time ?? 0) * 3.2) % 2 === 0
+    const sig = states.signal ?? 0
+    for (const { led, side } of indicatorMats) led.visible = blink && (sig === side || sig === 2)
     controls.forEach((o, i) => {
       const on = states[switches[i][0]]
       o.material.emissive.copy(o.material.color).multiplyScalar(on ? 1.45 : 0.035)

@@ -135,6 +135,9 @@ export async function boot(renderer: WebGPURenderer, inspect: boolean, intent?: 
     KeyC: 'horn',
     KeyN: 'cabin',
     KeyJ: 'glass',
+    BracketLeft: 'signalLeft',
+    BracketRight: 'signalRight',
+    Backslash: 'hazard',
     KeyF: 'lamp',
     KeyQ: 'exit',
     KeyG: 'ping',
@@ -149,6 +152,9 @@ export async function boot(renderer: WebGPURenderer, inspect: boolean, intent?: 
     'horn',
     'cabin',
     'glass',
+    'signalLeft',
+    'signalRight',
+    'hazard',
   ])
   function press(k: string) {
     if (k === 'KeyE') ui.interact()
@@ -266,9 +272,11 @@ export async function boot(renderer: WebGPURenderer, inspect: boolean, intent?: 
   const read = (): Input => {
     const pad = focused() ? navigator.getGamepads?.()[0] : null
     const axis = (i: number) => (Math.abs(pad?.axes[i] || 0) > 0.16 ? pad!.axes[i] : 0)
+    const rawStick = axis(0)
+    const steerStick = Math.sign(rawStick) * (0.45 * Math.abs(rawStick) + 0.55 * Math.abs(rawStick) ** 2.2)
     return {
       forward: clamp(down('KeyW') - down('KeyS') - axis(1), -1, 1),
-      right: clamp(down('KeyD') - down('KeyA') + axis(0), -1, 1),
+      right: clamp(down('KeyD') - down('KeyA') + steerStick, -1, 1),
       sprint: !!down('ShiftLeft'),
       brake: !!down('Space') || !!ui.panel,
       reverse: !!down('KeyR'),

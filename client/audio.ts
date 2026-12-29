@@ -14,6 +14,8 @@ export class Sound {
   winterAir!: AudioBuffer
   outside!: BiquadFilterNode
   source!: PannerNode
+  reverb!: ConvolverNode
+  reverbWet!: GainNode
   tracks: Record<string, { g: GainNode; o: OscillatorNode | BiquadFilterNode }> = {}
   last?: Game
   stride = 0
@@ -22,6 +24,9 @@ export class Sound {
   stillFor = 0
   stepSide = 1
   stepCount = 0
+  lastAbsClick = 0
+  lastSignalTick = -1
+  prevComp = [0, 0, 0, 0]
   // The clip for the first time 1615 moves in a shift.
   clip?: AudioBuffer
   playing?: AudioBufferSourceNode
@@ -50,6 +55,23 @@ export class Sound {
     this.source.refDistance = 4
     this.source.rolloffFactor = 1.4
     this.source.connect(f)
+    // Short damped metallic-saloon impulse response for indoor/outdoor contrast.
+    this.reverb = c.createConvolver()
+    const irLen = Math.floor(c.sampleRate * 0.26)
+    const ir = c.createBuffer(2, irLen, c.sampleRate)
+    for (let ch = 0; ch < 2; ch++) {
+      const dst = ir.getChannelData(ch)
+      for (let i = 0; i < irLen; i++) {
+        const env = Math.exp((-i / irLen) * 6.5)
+        dst[i] = (Math.random() * 2 - 1) * env * 0.35
+      }
+    }
+    this.reverb.buffer = ir
+    this.reverbWet = c.createGain()
+    this.reverbWet.gain.value = 0
+    this.source.connect(this.reverb)
+    this.reverb.connect(this.reverbWet)
+    this.reverbWet.connect(main)
 
     fetch('/departure.wav')
       .then((r) => r.arrayBuffer())
@@ -130,10 +152,14 @@ export class Sound {
     for (const name of [
       'traction',
       'overtones',
+      'thyristor',
       'diesel',
       'wind',
       'frost',
+      'wireWind',
+      'sleet',
       'tires',
+      'slush',
       'hum',
       'breath',
       'tube',
@@ -142,9 +168,9 @@ export class Sound {
       const g = c.createGain()
       g.gain.value = 0
       let o: OscillatorNode | BiquadFilterNode
-      if (['wind', 'frost', 'tires', 'breath'].includes(name)) {
+      if (['wind', 'frost', 'wireWind', 'sleet', 'tires', 'slush', 'breath'].includes(name)) {
         const n = c.createBufferSource()
-        n.buffer = name === 'tires' ? this.noise : this.winterAir
+        n.buffer = name === 'tires' || name === 'slush' || name === 'sleet' ? this.noise : this.winterAir
         n.loop = true
         o = c.createBiquadFilter()
         if (name === 'wind') {
@@ -153,12 +179,29 @@ export class Sound {
         } else if (name === 'frost') {
           o.type = 'bandpass'
           o.Q.value = 2.4
+        } else if (name === 'wireWind') {
+          o.type = 'bandpass'
+          o.Q.value = 6
+        } else if (name === 'slush' || name === 'sleet') {
+          o.type = 'bandpass'
+          o.Q.value = 1.6
         } else {
           o.type = 'bandpass'
           o.Q.value = 1.1
         }
         n.connect(o)
         n.start()
+      } else if (name === 'thyristor') {
+        const osc = c.createOscillator()
+        osc.type = 'sawtooth'
+        osc.start()
+        const bp = c.createBiquadFilter()
+        bp.type = 'bandpass'
+        bp.Q.value = 4.5
+        osc.connect(bp)
+        o = bp
+        // Store base oscillator frequency coupling via a dedicated gain/offset by driving bp.frequency.
+        osc.frequency.value = 240
       } else {
         o = c.createOscillator()
         if (name === 'diesel') {
@@ -180,7 +223,11 @@ export class Sound {
       }
       o.connect(g)
       g.connect(
-        name === 'wind' || name === 'frost' ? f : ['hum', 'breath'].includes(name) ? main : this.source,
+        name === 'wind' || name === 'frost' || name === 'wireWind'
+          ? f
+          : ['hum', 'breath', 'sleet'].includes(name)
+            ? main
+            : this.source,
       )
       this.tracks[name] = { g, o }
     }
@@ -265,6 +312,7 @@ export class Sound {
       thud.connect(lp)
       lp.connect(g1)
       g1.connect(this.master)
+      lp.connect(this.reverb)
       thud.start(t, off, 0.11)
 
       const scuff = c.createBufferSource()
@@ -414,6 +462,7 @@ export class Sound {
     this.master.gain.setTargetAtTime(volume, t, 0.05)
     // Quiet insulated cabin or sheltered interior vs. crisp hushed snowy street
     this.outside.frequency.setTargetAtTime(p.inside ? 1150 : nearby(g, p) >= 0 ? 2200 : 10500, t, 0.12)
+    this.reverbWet.gain.setTargetAtTime(p.inside ? 0.24 : 0, t, 0.1)
     const height = (x: number, z: number) => (b.district ? ground(x, z) : elevation(-z))
     const booth = phoneAt(g)
     this.booth?.setPosition(booth.x, 1.5 + height(booth.x, booth.z), booth.z)
@@ -439,16 +488,51 @@ export class Sound {
       diesel && on ? 0.021 + gain * 0.6 : gain,
     )
     a('overtones', diesel ? rpm / 10 : 112 + speed * 35, gain * 0.34)
+    a(
+      'thyristor',
+      180 + speed * 78,
+      !diesel && on ? Math.min(0.022, (0.004 + gain * 0.36) * Math.min(1, speed / 3 + 0.25)) : 0,
+    )
     if (diesel && old && !old.power && b.power) {
       this.fx(314, 0.128, 0.39, true)
       this.fx(67, 0.102, 0.41)
     }
+    if (!diesel && on && old && old.acc <= 0.28 && b.acc > 0.28) {
+      this.fx(920, 0.06, 0.035, true)
+    }
+    const avgWet = b.dynamics.wheels.reduce((sum, w) => sum + w.wet, 0) / 4
+    const avgDrag = b.dynamics.wheels.reduce((sum, w) => sum + w.drag, 0) / 4
     // Hushed low winter air + delicate distant snowfall whisper in the trees
     a('wind', 165 + breeze * 80 + g.storm * 120, (0.014 + g.storm * 0.048) * (0.72 + 0.28 * breeze))
     a('frost', 780 + gust * 260, (0.004 + g.storm * 0.015) * gust)
-    a('tires', 490 + speed * 22, speed * 0.009)
+    a(
+      'wireWind',
+      640 + g.storm * 280,
+      !p.inside && !b.district && !diesel ? Math.min(0.008, g.storm * 0.008 * gust) : 0,
+    )
+    a('sleet', 3100 + speed * 40, p.inside ? Math.min(0.014, g.storm * (0.004 + speed * 0.0008)) : 0)
+    a('tires', 490 + speed * 22, speed * (0.009 + Math.min(0.008, avgDrag / 600000)))
+    a('slush', 1350 + speed * 32, Math.min(0.035, avgWet * speed * 0.0032))
     a('tube', 101, b.cabin ? 0.002 : 0)
-    a('compressor', 48 + Math.sin(t * 18) * 1.5, b.power && g.time % 36 < 3.2 ? 0.015 : 0)
+    a('compressor', 48 + Math.sin(t * 18) * 1.5, b.power && b.compressor ? 0.018 : 0)
+    if (b.dynamics.wheels.some((w) => w.abs) && t - this.lastAbsClick > 0.085) {
+      this.lastAbsClick = t
+      this.fx(1850, 0.085, 0.032, true)
+    }
+    if (b.signal !== 0 && p.inside) {
+      const tick = Math.floor(g.time * 3.2)
+      if (tick !== this.lastSignalTick) {
+        this.lastSignalTick = tick
+        this.fx(tick % 2 === 0 ? 1420 : 1120, 0.055, 0.022, true, 0, true)
+      }
+    } else this.lastSignalTick = -1
+    for (let i = 0; i < 4; i++) {
+      const cVal = b.dynamics.wheels[i].compression
+      if (before && cVal - this.prevComp[i] > 0.032) {
+        this.fx(74, clamp((cVal - this.prevComp[i]) * 4, 0.05, 0.24), 0.14)
+      }
+      this.prevComp[i] = cVal
+    }
     a(
       'hum',
       50,
@@ -498,7 +582,10 @@ export class Sound {
         this.fx(135, 0.15, 0.11)
       }
       if (b.horn > old.horn) this.honk()
-      if (old.lineBar >= 0.6 && b.lineBar < 0.6) this.fx(1380, 0.14, 0.42, true)
+      if (old.lineBar >= 0.6 && b.lineBar < 0.6) {
+        const drop = clamp((old.lineBar - b.lineBar) / 4, 0.35, 1)
+        this.fx(1380, 0.1 + 0.08 * drop, 0.28 + 0.26 * drop, true)
+      }
       if (old.compressor && !b.compressor) this.fx(1760, 0.09, 0.32, true)
       if (b.poles.some((v, i) => old.poles[i] !== v)) {
         this.fx(3120, 0.42, 0.3, true)
@@ -540,6 +627,9 @@ export class Sound {
     this.lastWalk = 0
     this.lastTickT = 0
     this.stillFor = 0
+    this.lastAbsClick = 0
+    this.lastSignalTick = -1
+    this.prevComp.fill(0)
   }
   // Starts the recording when a receiver is lifted and stops it when the last one is put down.
   payphone(g: Game) {

@@ -218,6 +218,17 @@ export function ikarusInstruments(root: T.Object3D) {
     sticker.rotation.x = -0.559
     return cap
   })
+  const indicators = [-1, 1].map((side) => {
+    const led = new T.Mesh(
+      new T.CircleGeometry(0.0075, 12),
+      new T.MeshBasicMaterial({ color: 0x3ad46a }),
+    )
+    led.rotation.x = -0.559
+    led.position.set(-0.579 + side * 0.042, 1.714, -5.118)
+    led.visible = false
+    root.add(led)
+    return { led, side }
+  })
   return {
     controls,
     update(speed: number, states: States, battery: number) {
@@ -234,8 +245,14 @@ export function ikarusInstruments(root: T.Object3D) {
       lever.rotation.x = T.MathUtils.damp(lever.rotation.x, throwAngle, 23, dt)
       if (!across || Math.abs(lever.rotation.x) < 0.035)
         lever.rotation.z = T.MathUtils.damp(lever.rotation.z, gate, 22, dt)
+      const tempFrac =
+        states.coolant !== undefined
+          ? T.MathUtils.clamp((states.coolant + 10) / 120, 0.04, 0.96)
+          : states.heat
+            ? 0.68
+            : 0.16
       const values = [
-        states.heat ? 0.68 : 0.16,
+        tempFrac,
         (states.airBar ?? 0) / 10,
         Math.abs(speed) * 0.036,
         battery * 0.009,
@@ -246,6 +263,9 @@ export function ikarusInstruments(root: T.Object3D) {
         needle.rotation.z = 2.36 - 4.72 * values[i]
         face.material.emissiveIntensity = running ? 0.65 : 0.08
       })
+      const blink = Math.floor((states.time ?? 0) * 3.2) % 2 === 0
+      const sig = states.signal ?? 0
+      for (const { led, side } of indicators) led.visible = blink && (sig === side || sig === 2)
       controls.forEach((c, i) => {
         const on = states[switches[i][0]]
         c.rotation.x = on ? -0.82 : -0.33

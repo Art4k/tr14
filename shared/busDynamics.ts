@@ -127,13 +127,16 @@ export function advanceChassis(
       ? Math.max(0, h.forward)
       : 0
   const drive = motor(b, throttle, reverse, grade.pitch, up.motor)
+  const gear = b.model === 'ikarus' ? dieselDrive(b.v).gear : 0
+  const dieselCoast =
+    gear > 0 ? D.dieselCoast * (1 + Math.max(0, 4 - gear) * 0.28) : D.dieselCoast
   const regen =
     (retarder
       ? D.retarder
       : powered && !throttle && !service
         ? b.model === 'skoda'
           ? D.coastRegen
-          : D.dieselCoast
+          : dieselCoast
         : 0) * Math.min(1, Math.abs(b.v) / D.regenFadeSpeed)
   const hold = stationary(b) && !throttle
   let forward = 0,
@@ -163,6 +166,7 @@ export function advanceChassis(
       request > 0 &&
       Math.abs(vx) > A.absMinSpeed &&
       slip > (w.abs ? A.absReapply : A.absRelease)
+    if (w.abs && !hold) b.airBar = Math.max(0, b.airBar - 0.055 * dt)
     const target = w.abs ? 0 : request
     const rise = b.abs && w.pressure > 0 && slip > A.absReapply ? A.absFillRate : D.brakeRise
     w.pressure = clamp(
