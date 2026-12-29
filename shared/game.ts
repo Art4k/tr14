@@ -129,8 +129,9 @@ export function districtSpawn(g: Game, p?: Player) {
   const pos = world(g.bus, p.x, p.z)
   Object.assign(p, pos, { yaw: p.yaw + g.bus.yaw })
 }
-export const kitAt = (g: Game) =>
-  g.bus.district ? world(course(0, 0), 2.86, -4.41) : { x: 2.86, z: -4.41 }
+// A pre-departure save may still be parked at the old platform. The
+// unopened case belongs at its front door. Power requires taking it first.
+export const kitAt = (g: Game) => (g.bus.district ? world(g.bus, 2.86, -4.41) : { x: 2.86, z: -4.41 })
 export const phoneAt = (g: Game) => (g.bus.district ? world(course(0, 0), 6.8, -1.7) : phone)
 export const nearby = (g: Game, p: Player) =>
   g.bus.district

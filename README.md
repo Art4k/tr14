@@ -1,15 +1,12 @@
-# PASKUTINIS REISAS
-### The Last Trolleybus
+# The Last Trolleybus
 
-**Night mail** is a winter survival game for one to four players. Your shift starts at Jono Kazlausko st. at 23:17. Take the Škoda 14Tr or the Ikarus 260 up Kalvarijų, turn onto Didlaukio and find the stranded neighbours and missing mail. Reach Mykolo Romerio universitetas or Kalvarijos by 23:41.
+**Night mail** is a winter survival game for one to four players. Your shift begins at **Didlaukio St.** on the hill in Baltupiai at 23:17. Take the Škoda 14Tr or the Ikarus 260 west, collect the mail and pick up stranded neighbours. Reach Mykolas Romeris University or Kalvarijos by 23:41.
 
-| Winter squall | Screen print |
-|---|---|
-| [![Škoda 1615 in a squall on Baltupio Street](screenshots/winter/squall.jpg)](screenshots/winter/squall.jpg) | [![The same view in Screen print](screenshots/winter/screen-print.jpg)](screenshots/winter/screen-print.jpg) |
+[![The Last Trolleybus title screen](screenshots/dispatch/title.jpg)](screenshots/dispatch/title.jpg)
 
-[District map](screenshots/baltupiai/map.jpg) · [Co-op departure](screenshots/baltupiai/driving.jpg) · [Didlaukio crossing](screenshots/baltupiai/signals.jpg) · [IKI](screenshots/baltupiai/iki.jpg) · [School](screenshots/baltupiai/school.jpg) · [Kalvarijų](screenshots/baltupiai/kalvariju.jpg) · [Ateities underpass](screenshots/baltupiai/viaduct.jpg)
+[Mobile title](screenshots/dispatch/phone.jpg) · [Settings](screenshots/dispatch/settings.jpg) · [Didlaukio departure](screenshots/dispatch/street.jpg) · [District map](screenshots/dispatch/map.jpg) · [Cab HUD](screenshots/dispatch/cab.jpg) · [Didlaukio crossing](screenshots/baltupiai/signals.jpg) · [IKI](screenshots/baltupiai/iki.jpg) · [School](screenshots/baltupiai/school.jpg) · [Kalvarijų](screenshots/baltupiai/kalvariju.jpg) · [Ateities underpass](screenshots/baltupiai/viaduct.jpg)
 
-The default world uses surveyed roads, footprints and terrain. Façades, snow, lamp placement and storey counts have [different levels of confidence](geodata/VALIDATION.md). The mail shift is fiction. 1615 uses fictional auxiliary propulsion on this route and travels with its collectors stowed. For the original route with working poles, open [Classic](http://127.0.0.1:1615/?classic) or turn off **Baltupiai · new games** in Settings. A saved shift keeps its own map.
+The default world uses surveyed roads, footprints and terrain. Façades, snow, lamp placement and storey counts have [different levels of confidence](geodata/VALIDATION.md). The mail shift is fiction. 1615 uses fictional auxiliary propulsion on this route and travels with its collectors stowed. For the original route with working poles, open [Classic](http://127.0.0.1:1615/?classic) or turn off **Baltupiai route** in Settings. A saved shift keeps its own map.
 
 ## Start locally
 
@@ -22,38 +19,21 @@ npm run dev
 
 Open [the game](http://127.0.0.1:1615) in a desktop browser with **WebGPU**. Choose **New Game** to play alone. **Continue** resumes the most recent session from this browser. The room code and private resume token are stored locally. A private window has its own identity. **Create Lobby** gives a five-character invitation. Crew members open the same server address and choose **Join Lobby**. Everyone clicks Ready and the host clicks Start. A disconnected player has 45 seconds of active play to return with their gear. After that, supplies go to the central locker and any mail they were carrying returns to its kiosk. The host can remove lobby occupants or restart a run.
 
-The game and vehicle inspector require WebGPU. Use localhost or 127.0.0.1 on the computer running the server. Other devices need HTTPS. If WebGPU is unavailable, the [setup guide](screenshots/webgpu/setup.jpg) opens before the city downloads. Choose English or Lithuanian, follow the steps for your browser, then select **Try again**. If the graphics device disconnects during play, retry and choose **Continue** to resume an available session.
+The game and vehicle inspector require WebGPU. Use localhost or 127.0.0.1 on the computer running the server. Other devices need HTTPS. If WebGPU is unavailable, the [setup guide](screenshots/dispatch/setup.jpg) opens before the city downloads. Follow the steps for your browser, then select **Try again**. If the graphics device disconnects during play, retry and choose **Continue** to resume an available session.
 
-[Start in Ultra](http://127.0.0.1:1615/?ultra) or choose **Settings → Quality → Ultra** for a fixed 122% render scale. New browsers start in Ultra. Opening the normal URL keeps existing settings. For lower power hardware, try **Low** with **Adaptive scale**. Adjust **View distance** and **Snowfall** independently.
+[Start in Ultra](http://127.0.0.1:1615/?ultra) or choose **Settings → Quality → Ultra** for a fixed 122% render scale. New browsers start in Ultra. Opening the normal URL keeps existing settings. For lower power hardware, try **Low** with **Adaptive resolution**. Adjust **View distance** and **Snowfall** independently.
 
-The [loading screen](screenshots/snow/loading.jpg) stays visible while the city, vehicle and first street view are prepared. The shift clock starts on the server when you start a game. **Continue** restores the tracks from your saved shift.
+Open Settings or choose a vehicle on the title screen. **New game**, **Continue** or submitting a lobby form starts the [loading screen](screenshots/dispatch/loading.jpg). A new solo shift waits for the first street view to warm up. Continuing or joining uses the server’s vehicle and route.
 
-## Choose a visual style
+## Winter lighting and weather
 
-Pick a style in the top right of the main menu before starting or continuing a shift. You can also use the links below after starting the local server.
-
-| Launch locally | In the cab | Driving |
-|---|---|---|
-| [Winter squall](http://127.0.0.1:1615/) · default | [Cab](screenshots/winter/winter-cab.jpg) | [Chase camera](screenshots/winter/winter-drive.jpg) |
-| [Screen print](http://127.0.0.1:1615/?style=print) · playtest | [Cab](screenshots/winter/print-cab.jpg) | [Chase camera](screenshots/winter/print-drive.jpg) |
-
-**Winter squall** keeps existing saves. Snow blows across the road from the start of the shift. Gusts shorten the view to a [near whiteout](screenshots/winter/whiteout.jpg). Medium and higher add lamp bloom and low drifting powder. High and Ultra add two ranges of moon shadows, shadowed headlights, contact shading and live reflections on wet tyre tracks. High and Ultra also add coloured light bounce, a local reflection probe and volumetric light shafts. All presets calculate falling snow on the GPU. See the [WebGPU view from the cab](screenshots/webgpu/lighting-cab.jpg) or compare the same Baltupiai bend in [snow](screenshots/webgpu/lighting.jpg) and a [whiteout](screenshots/webgpu/lighting-whiteout.jpg).
+Snow blows across the road from the start of the shift. Gusts shorten the view to a [near whiteout](screenshots/winter/whiteout.jpg). Medium and higher add lamp bloom and low drifting powder. High and Ultra add two ranges of moon shadows, shadowed headlights, contact shading and live reflections on wet tyre tracks. High and Ultra also add coloured light bounce, a local reflection probe and volumetric light shafts. All presets calculate falling snow on the GPU. See the [WebGPU view from the cab](screenshots/webgpu/lighting-cab.jpg) or compare the same Baltupiai bend in [snow](screenshots/webgpu/lighting.jpg) and a [whiteout](screenshots/webgpu/lighting-whiteout.jpg).
 
 **Apartment lighting** follows the shift clock on both routes. Compare the same Baltupiai courtyard at [23:17](screenshots/webgpu/courtyard.jpg) and [23:19](screenshots/webgpu/courtyard-later.jpg). Watch the [live courtyard](http://127.0.0.1:1615/?balt=74,391,-48,5,9,84) for a minute to see individual rooms change. In the `?balt=` and `?world=` inspectors, add `&lightTime=0` or `&lightTime=120` to hold the scene at either time. This setting has no effect on a playable shift.
 
 The [winter lighting view](screenshots/webgpu/lighting.jpg) shows the Ikarus on Didlaukio Street. Select **High** or **Ultra** and open the [same bend](http://127.0.0.1:1615/?balt=128.3,434.7,-59,4,0,90,119.9,425.8,-59.5,0.16). Try a [low winter sun](http://127.0.0.1:1615/?sun=5&balt=74,391,-24,5,4,94) or [blue hour](http://127.0.0.1:1615/?sun=-4&balt=74,391,-24,5,4,94). These visual previews leave the shift clock and saves alone.
 
-Add `&buffers` to a winter survey URL for a [live lighting check](http://127.0.0.1:1615/?buffers&balt=128.3,434.7,-59,4,0,90,119.9,425.8,-59.5,0.16) on High or Ultra. Read the [nine views](screenshots/webgpu/buffers.png) left to right.
-
-| Left | Centre | Right |
-|---|---|---|
-| View normals | Roughness in red, metalness in green, motion in blue | Eye depth |
-| Screen-space bounce | Contact shadows | Ground-truth ambient occlusion |
-| Screen-space reflections | Current depth in red and previous depth in green | Integrated fog |
-
-Press **L** for the [dipped lights](screenshots/realism/dipped.jpg) and **Y** to switch to [high beams](screenshots/realism/main-beam.jpg). The blue indicator shows when high beams are on. They reach further and also light up more falling snow. **K** clears loose snow along the blades' paths. When switched off, the wipers finish their stroke. **J** warms the glass over several seconds and melts frost into droplets.
-
-**Screen print** has a separate Continue slot and depot career for solo games and rooms you host. Switch back at the main menu to return to your original shift. Both styles support both vehicles, Baltupiai and [Classic](http://127.0.0.1:1615/?classic&style=print). Crew members can use different styles in the same room. Graphics settings are shared between styles on this browser. Snowfall changes visibility only.
+Press **L** for the [dipped lights](screenshots/realism/dipped.jpg) and **Y** to switch to [high beams](screenshots/realism/main-beam.jpg). The dashboard shows HIGH when high beams are on. They reach further and also light up more falling snow. **K** clears loose snow along the blades' paths. When switched off, the wipers finish their stroke. **J** warms the glass over several seconds and melts frost into droplets.
 
 ## Choose a vehicle
 
@@ -61,7 +41,7 @@ Select **Ikarus 260** or **Škoda 14Tr** in the bottom right before **New game**
 
 ![Vilnius Ikarus 260 with its yellow and blue livery](screenshots/ikarus/reference.jpg)
 
-[Vehicle selection](screenshots/ikarus/menu.jpg) · [Cab](screenshots/ikarus/cab.jpg) · [Saloon](screenshots/ikarus/saloon.jpg) · [Folding doors](screenshots/ikarus/open.jpg) · [Driver’s view](screenshots/ikarus/onboard.jpg) · [Driving through Baltupiai](screenshots/ikarus/driving.jpg) · [Ikarus reference notes](IKARUS_REFERENCE.md)
+[Vehicle selection](screenshots/dispatch/title.jpg) · [Cab](screenshots/ikarus/cab.jpg) · [Saloon](screenshots/ikarus/saloon.jpg) · [Folding doors](screenshots/ikarus/open.jpg) · [Driver’s view](screenshots/ikarus/onboard.jpg) · [Driving through Baltupiai](screenshots/ikarus/driving.jpg) · [Ikarus reference notes](IKARUS_REFERENCE.md)
 
 In the Ikarus, **P** starts or stops the diesel and the six forward gears shift for you. The lower display shows gear and engine speed. Use **R + W** from rest to reverse. The game limits both vehicles to 50 km/h. Only the Škoda on Classic needs the overhead line.
 
@@ -71,7 +51,7 @@ The first player is an older driver with a peaked cap, grey moustache and lined 
 
 ![The winter crew](screenshots/crew/crew.jpg)
 
-Every player starts each shift with the **20 paper tickets** from the reference sheet. These are personal keepsakes. Depot credits still pay for upgrades.
+Every player starts each shift with the **20 paper tickets** based on the reference sheet, with English instructions. These are personal keepsakes. Depot credits still pay for upgrades.
 
 1. Take the case and board with **E** twice. Stay on your feet. If seated, press **E** to stand once the vehicle stops.
 2. Stand beside a red punch on the left rail by any door. Press **Z** or choose **Tickets** in the inventory. Select a ticket with the arrow keys or mouse.
@@ -86,42 +66,40 @@ Punched tickets stay in your wallet through reconnects and saved games. Starting
 Before collecting the case, press **Esc → Depot** to spend depot credits on upgrades. The payphone is beside the departure stop. Walk up and press **E** to use it. At intermediate stops, hold the doors open while passengers get off and board. Their fares depend on the distance along your chosen route and the warmth of the ride. Winning a shift unlocks the next career night, up to night 12.
 
 1. Press **E** three times to take the yellow case, board and sit at the wheel. Start the engine or switch on power with **P**, then turn on heat **H**, lights **L**, wipers **K** and the windscreen heater **J**.
-2. Open **M**. Drag to pan, scroll to zoom and select a shared stop. MRU is selected initially. You can change to Kalvarijos while stopped, before the fork at about 2.24 km. Close the map with **M**.
-3. Close the doors with **O**. Hold **W** to drive with lane assistance. Use **S** to brake. The first collection is near Kalvarijų 206, roughly 170 m along the route. Stop with room at the right doors.
-4. Open the doors with **O** while driving is still selected, then stand with **E** and leave with **Q**. Go to the marked parcel locker or yellow courier case, press **E** to collect and reboard to stow it. Luggage is limited to one bag per person per walk. Equip the coat from the first collection in **Tab** and take tea on long walks.
-5. The first night requires three bags and at least one rescue. Stop at Baltupiai for Ona or Didlaukio st. for Jonas. Step outside to interact at the platform. Get the whole crew to the final shelter and press **E** there. The 24-minute clock runs during menus.
+2. Open **M**. Drag to pan, scroll to zoom and select a shared stop. MRU is selected initially. You can change to Kalvarijos while stopped, before the fork at about 1 km. Close the map with **M**.
+3. Close the doors with **O**. Hold **W** to drive with lane assistance. Use **S** to brake. The first collection is at the IKI parcel lockers, roughly 116 m along the route. The two branches run 1,657 m to MRU and 1,926 m to Kalvarijos. Stop with room at the right doors.
+4. Open the doors with **O** while driving is still selected, then stand with **E** and leave with **Q**. Go to the marked parcel locker or yellow courier case, press **E** to collect and reboard to stow it. Luggage is limited to one bag per person per walk. Equip a coat from the locker or a collection in **Tab** and take tea on long walks.
+5. The first night requires three bags and at least one rescue. Stop at Baltupio grove for Ona or Baltupio ridge for Jonas. Both are temporary relief stops on this shift. Step outside to interact at the platform. Get the whole crew to the final shelter and press **E** there. The 24-minute clock runs during menus.
 
-You can walk away from the service route or steer manually on the mapped roads. **F** gives you a torch. Use the map to find your way back. [Lietuviška instrukcija](GAMEPLAY.md) · [How the district was built](geodata/README.md)
+You can walk away from the service route or steer manually on the mapped roads. **F** gives you a torch. Use the map to find your way back. [Field guide](GAMEPLAY.md) · [How the district was built](geodata/README.md)
 
 ## Classic departure from Antakalnis
 
 1. Press **E** at the yellow case. Press **E** again at the open front door. Press **E** a third time to take the wheel. Use **P** for ignition or line power, **L** for lamps and **H** for the heater.
 2. Open **M** to see the streets, terrain and crew. Click a numbered stop to share a destination. The Škoda starts with both poles connected once the case is collected. Switch between the direct line and western loop while stopped before 580 m.
 3. **O** closes the doors and **W** accelerates. Steer with assistance or take over manually. In the Škoda, slow below 40 km/h at 640 and 1280 m. **S** brakes, **K** sweeps the snow and **J** clears frost.
-4. Stop at a side street, starting with Klinikos at 96 m. Open with **O**, stand with **E** and leave with **Q**. Follow the yellow envelope signs. Press **E** by the box, then board again with **E** to deposit the bag. Bring any three of six mailbags and rescue Ona at the pharmacy or Jonas at the shop.
-5. Press **Tab** for your pack. Use supplies, hand an item to a friend or combine tea and bread in a warm cabin for a crew meal. Gather everyone near the stopped bus in Saulėtekis and enter the shelter. The clock keeps running while menus are open. See [the route and survival rules](GAME_DESIGN.md) and [instructions in Lithuanian](GAMEPLAY.md).
+4. Stop at a side street, starting with Clinic at 96 m. Open with **O**, stand with **E** and leave with **Q**. Follow the yellow envelope signs. Press **E** by the box, then board again with **E** to deposit the bag. Bring any three of six mailbags and rescue Ona at the pharmacy or Jonas at the shop.
+5. Press **Tab** for your pack. Use supplies, hand an item to a friend or combine tea and bread in a warm cabin for a crew meal. Gather everyone near the stopped bus in Saulėtekis and enter the shelter. The clock keeps running while menus are open. See [the route and survival rules](GAME_DESIGN.md) and [the driver’s manual](GAMEPLAY.md).
 
-[Route map](screenshots/map.jpg) · [Inventory](screenshots/inventory.jpg) · [Locker](screenshots/locker.jpg) · [Klinikos](screenshots/press.jpg) · [Downhill](screenshots/descent.jpg)
+[Route map](screenshots/map.jpg) · [Inventory](screenshots/inventory.jpg) · [Locker](screenshots/locker.jpg) · [Clinic](screenshots/press.jpg) · [Downhill](screenshots/descent.jpg)
 
 ![The driver's view leaving Antakalnis](screenshots/driver.jpg)
 
 ## Winter handling
 
-Watch **F3** as passengers board. The header shows total mass and the weight added by everyone on board. Riders at the back load the rear wheels. Walking across the aisle transfers weight to the other side. With more people on board the bus accelerates more slowly, settles lower and sinks further into soft snow.
+Riders at the back load the rear wheels. Walking across the aisle transfers weight to the other side. With more people on board the bus accelerates more slowly, settles lower and sinks further into soft snow.
 
 The doors and brakes share a compressed air supply. The Škoda gauge and the upper Ikarus pressure gauge show the reserve. The lower Ikarus gauge shows brake line pressure. Repeated applications use air. Below 5.5 bar a warning appears. If the spring brakes engage, keep the engine or line power on while the compressor refills the tank.
 
 Try driving a little off the cleared tracks. Snow gets deeper near the plough line. The loaded side sinks and the bus pulls into the soft patch. Press **V** to see the wheels throw slush and leave raised edges behind them. Reverse through the same grooves with a light throttle. The second pass is usually easier. Spinning the rear wheels can dig through the firm layer, leaving slippery slush that makes the next attempt harder.
 
-Press **F3** to see [how deep each wheel has sunk](screenshots/snow/ruts.jpg) in centimetres and the combined snow resistance in kN. Tracks are shared with the crew. Restarting a shift resets the snow, including the area beneath the parked wheels.
+Tracks are shared with the crew. Restarting a shift resets the snow, including the area beneath the parked wheels.
 
 The Škoda and Ikarus each have four independent tyre contacts. Braking with one side on ice pulls the bus toward the grippier side. As the front wheels lock, turning the wheel has less effect. Ease off the brake to let them roll again. You can try sustained black ice on Classic between 1,090 and 1,190 m.
 
 **Steering assist** softens launches and follows the route. Turn it off in **Settings** for direct control. The driver can switch **ABS** and **TCS** independently for the whole bus. Both start enabled. With TCS off, a hard launch in the Škoda can spin the rear wheels. Hold **U** to apply its rear electric retarder. With ABS off on ice, the rear can slide out under heavy retardation.
 
-Press **F3** to compare the wheels. The green bar shows how much available grip each wheel is using. The orange bar shows the magnitude of longitudinal slip. Watch the signed slip percentage, lateral slip angle, wheel load and RPM as the surface changes. The footer shows when an aid intervenes.
-
-[In-cab wheel telemetry](screenshots/handling/telemetry.jpg) · [Driver aids](screenshots/handling/aids.jpg) · [Stopping distances](PERFORMANCE.md)
+[Driver aids](screenshots/dispatch/settings.jpg) · [Stopping distances](PERFORMANCE.md)
 
 ## Controls
 
@@ -142,7 +120,7 @@ U or left gamepad bumper | Hold for the Škoda's electric retarder
 R + W from rest | Reverse
 V | External view while aboard
 T or Enter, G, B | Text chat, location ping, opt-in microphone or mute
-Esc, F3 | Menu or cancel, performance and tyre telemetry
+Esc | Open menu or cancel
 
 Look down and center a cab switch to click it. Stand by the green locker near the middle exit and use E or open inventory to stow and retrieve supplies. Stay close outdoors to slow heat loss. Sprinting uses more food. Meals restore energy and warmth for everyone aboard. A standard gamepad maps both sticks, primary action, exit, doors and view. Keyboard access is needed for additional systems.
 
@@ -186,9 +164,7 @@ QUALITY=3 sh tests/server-run.sh node tests/skyline.mjs
 SNOW=1 DISTRICT=1 sh tests/server-run.sh node tests/network.mjs
 sh tests/server-run.sh node tests/handling.mjs
 ULTRA=1 sh tests/server-run.sh node tests/handling.mjs
-QUALITY=2 sh tests/server-run.sh node tests/styles.mjs
-PRINT=1 IKARUS=1 DISTRICT=1 sh tests/server-run.sh node tests/browser.mjs
-MIXED=1 DISTRICT=1 sh tests/server-run.sh node tests/browser.mjs
+QUALITY=2 sh tests/server-run.sh node tests/dispatch.mjs
 sh tests/server-run.sh node tests/tickets.mjs
 IKARUS=1 sh tests/server-run.sh node tests/tickets.mjs
 OUTAGE=1 sh tests/server-run.sh node tests/network.mjs
@@ -197,6 +173,7 @@ IKARUS=1 DISTRICT=1 sh tests/server-run.sh node tests/browser.mjs
 IKARUS=1 DISTRICT=1 sh tests/server-run.sh node tests/network.mjs
 DISTRICT=1 OUTAGE=1 sh tests/server-run.sh node tests/network.mjs
 OUT=.tools/night sh tests/server-run.sh node tests/baltViews.mjs
+LOW=1 sh tests/server-run.sh node tests/browser.mjs
 VOICE=1 sh tests/server-run.sh node tests/browser.mjs
 LOW=1 TRIP=1 sh tests/server-run.sh node tests/browser.mjs
 DEPOT=1 sh tests/server-run.sh node tests/view.mjs
@@ -206,7 +183,7 @@ sh tests/server-run.sh node tests/perf.mjs
 
 The test wrapper starts a private production instance with disposable saves on 1616. Override PORT for a different free port. It needs curl. Browser tests select the local Brave executable on this Arch machine or use Playwright Chromium. Set SOFTWARE=1 for the fallback. The full solo trip takes several minutes in real time. VOICE=1 uses a synthetic audio source, without a physical microphone.
 
-`tests/styles.mjs` drives and resumes each style in the same browser and stores its captures in `.tools/styles/`. For district co-op checks, `PRINT=1` starts in Screen print and `MIXED=1` switches the second player to the other style before joining. Set `SHOTS=.tools/coop` to keep these captures separate from the published screenshots.
+`tests/dispatch.mjs` verifies that the title, settings and lobby forms work before WebGPU, the survey or any models start loading. It also checks driving and resuming in Baltupiai. Set `SHOTS=.tools/coop` to keep these captures separate from the published screenshots.
 
 Open [the inspection scene](http://127.0.0.1:1615/?inspect) to orbit 1615, or jump to [the cab](http://127.0.0.1:1615/?inspect=cab) and [the aisle](http://127.0.0.1:1615/?inspect=saloon). Run `BLENDER=/path/to/blender sh assets/build.sh` to regenerate both vehicles and the winter crew. Append `1615`, `ikarus` or `crew` to rebuild just one asset. The current assets were built with Blender 5.3.1. The contact shadow bake takes several minutes on the test desktop. With the local game running, `node tests/inspect.mjs reference front rear left right roof saloon cab night` captures the views. Run `sh tests/comparison.sh` with FFmpeg to assemble the local-only Škoda photo comparisons.
 

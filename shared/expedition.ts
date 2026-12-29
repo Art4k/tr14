@@ -1,7 +1,7 @@
 import { fleet } from './fleet.ts'
 import { line, sites, site, dist, world, type Point } from './route.ts'
 import { district, type Survey } from './baltGeo.ts'
-import { chainage, haltsAt } from './baltRoute.ts'
+import { chainage, haltsAt, stopLabel } from './baltRoute.ts'
 import type { Game, Player, Item } from './game.ts'
 
 // District collections lie down the side streets. The western loop has its own post box.
@@ -9,68 +9,50 @@ export const mail = [
   {
     s: 96,
     dx: 36,
-    sign: 'SPAUDA',
-    label: 'Klinikos',
+    sign: 'NEWS',
+    label: 'Clinic',
     reward: 'coat',
-    note: [
-      'The night nurse left her spare coat. Look after each other.',
-      'Budinti slaugytoja paliko paltą. Rūpinkitės vieni kitais.',
-    ],
+    note: 'The night nurse left her spare coat. Look after each other.',
   },
   {
     s: 576,
     dx: -42,
-    sign: 'KINO KASA',
-    label: 'Kino teatras',
+    sign: 'BOX OFFICE',
+    label: 'Cinema',
     reward: 'cell',
-    note: [
-      'The projector went out halfway through the film. Nobody left.',
-      'Vidury filmo užgeso projektorius. Niekas neišėjo.',
-    ],
+    note: 'The projector went out halfway through the film. Nobody left.',
   },
   {
     s: 896,
     dx: 41,
-    sign: 'PAŠTAS',
-    label: 'Turgavietė',
+    sign: 'POST',
+    label: 'Market',
     reward: 'med',
-    note: [
-      'Ona is keeping the pharmacy open until the last bus.',
-      'Ona laukia vaistinėje iki paskutinio troleibuso.',
-    ],
+    note: 'Ona is keeping the pharmacy open until the last bus.',
   },
   {
     s: 1376,
     dx: 38,
-    sign: 'KEPYKLA',
-    label: 'Giedraičių g.',
+    sign: 'BAKERY',
+    label: 'Giedraičių St.',
     reward: 'food',
-    note: [
-      'The ovens went cold at two. We saved one loaf for the driver.',
-      'Krosnys atvėso antrą. Vairuotojui palikome kepalą.',
-    ],
+    note: 'The ovens went cold at two. We saved one loaf for the driver.',
   },
   {
     s: 1696,
     dx: -43,
-    sign: 'GĖLĖS',
-    label: 'Paupio sodai',
+    sign: 'FLOWERS',
+    label: 'Riverside gardens',
     reward: 'tea',
-    note: [
-      'I wrapped the tulips in yesterday’s paper. They might make it.',
-      'Tulpes suvyniojau į vakarykštį laikraštį. Gal išgyvens.',
-    ],
+    note: 'I wrapped the tulips in yesterday’s paper. They might make it.',
   },
   {
     s: 2016,
     dx: 39,
-    sign: 'KNYGOS',
-    label: 'Studentų miestelis',
+    sign: 'BOOKS',
+    label: 'University campus',
     reward: 'parts',
-    note: [
-      'Leave the letters at the dormitory. We will read them aloud.',
-      'Palikite laiškus bendrabutyje. Skaitysime balsu.',
-    ],
+    note: 'Leave the letters at the dormitory. We will read them aloud.',
   },
 ] as const
 export const quota = 3
@@ -79,14 +61,24 @@ export const lockerCapacity = 30
 export const departure = 24 * 60
 // The mail and rescue story is fictional. Bind its props to existing
 // parcel lockers and the matching side of each public transport stop.
-const boxes = [12367603924, 13357067832, 11637672369, 14383531216, 14399425449, 10297892924]
+// Two temporary courier cases on the new outbound leg replace collections
+// below Didlaukio hill. The original locker coordinates remain in the survey.
+export const caseIndices = [0, 1, 3]
+const boxes = [
+  { x: -345.04, z: 277.97 },
+  { x: -400.26, z: 82.61 },
+  11637672369,
+  14383531216,
+  14399425449,
+  10297892924,
+]
 const names = [
-  'Kalvarijų g. 206 A',
-  'Kalvarijų g. 206 B',
+  'Baltupio south',
+  'Baltupio north',
   'IKI · Omniva',
-  'Didlaukio g. 80A',
-  'IKI · Baltupio g.',
-  'Ateities g. · Omniva',
+  '80A Didlaukio St.',
+  'IKI · Baltupio St.',
+  'Ateities St. · Omniva',
 ]
 // Two lockers are mapped indoors. Meet the courier outside the building
 // beside those locker locations. Do not shift the underlying OSM points.
@@ -99,6 +91,7 @@ let parcels: Point[] = []
 function collection(i: number) {
   if (source !== district) {
     parcels = boxes.map((id) => {
+      if (typeof id !== 'number') return id
       const mark = district.points.find((m) => m[3] === id && m[0] === 'parcel_locker')
       if (!mark) throw Error('Missing parcel locker ' + id)
       return handoffs.get(id) ?? { x: mark[1], z: mark[2] }
@@ -114,7 +107,7 @@ function halt(i: number, b: number) {
 export const placeName = (i: number, b: number, real = false) =>
   i < sites.length
     ? real
-      ? halt(i, b).name
+      ? stopLabel(halt(i, b).name)
       : sites[i].label
     : real
       ? names[i - sites.length]

@@ -17,16 +17,15 @@ try {
   })
   await p.addInitScript(
     ({ dynamic, model }) =>
-      (localStorage.settings = JSON.stringify({ quality: 0, scale: 0.56, dynamic, model, perf: true })),
+      (localStorage.settings = JSON.stringify({ quality: 0, scale: 0.56, dynamic, model })),
     { dynamic: !!process.env.DYNAMIC, model: process.env.IKARUS ? 'ikarus' : 'skoda' },
   )
   const url = new URL(process.env.BASE || 'http://127.0.0.1:1615')
-  if (process.env.PRINT) url.searchParams.set('style', 'print')
   await p.goto(url.href)
   await p.waitForSelector('body[data-ready]', { state: 'attached', timeout: 45000 })
-  console.log(await adapterName(p))
   await p.locator('[data-cmd=solo]').click()
-  await p.waitForSelector('#hud.play')
+  await p.waitForSelector('#hud.play', { timeout: 90000 })
+  console.log(await adapterName(p))
   if (bus?.model !== (process.env.IKARUS ? 'ikarus' : 'skoda')) throw Error('Wrong vehicle')
   console.log(bus.model)
   if (drive) {
@@ -74,7 +73,6 @@ try {
                 seconds: (t - start) / 1000,
                 meanFPS: (dt.length * 1000) / (t - start),
                 p95ms: dt[Math.floor(dt.length * 0.95)],
-                overlay: document.getElementById('stats').textContent,
               })
             } else requestAnimationFrame(frame)
           }

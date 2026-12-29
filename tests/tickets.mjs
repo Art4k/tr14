@@ -51,11 +51,11 @@ try {
     model,
   )
   await page.goto(process.env.BASE)
-  await ready()
   await cmd('solo')
+  await ready()
   await wait(() => g?.phase === 'play' && player()?.online, 'spawn')
   assert.equal(g.bus.model, model)
-  await page.waitForSelector('#hud.play')
+  await page.waitForSelector('#hud.play', { timeout: 90000 })
   await delay(700)
   await snap('walk')
   await key('Tab')
@@ -115,11 +115,11 @@ try {
   const id = player().id
   g = undefined
   await page.reload()
-  await ready()
   await cmd('continue')
+  await ready()
   await wait(() => player()?.online && player()?.id === id, 'resume')
   assert.equal(player().marks, '11' + '0'.repeat(18))
-  await page.waitForSelector('#hud.play')
+  await page.waitForSelector('#hud.play', { timeout: 90000 })
   await wait(() => player()?.inside && player().yaw > 1 && player().yaw < 1.5, 'front aisle view')
   for (const [index, z, name, mark] of [
     [15, 0, 'middle', '2'],

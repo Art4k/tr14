@@ -54,7 +54,7 @@ export function payphone() {
   piece(dark, 0, -0.1, -0.02, 0.055, 0.05, 0.07, 0.02)
   const receiver = new T.Mesh(mergeGeometries(handset), material)
   group.add(receiver)
-  const label = sign('TAKSOFONAS', '#1f3b49', '#f0e6c8', 5.5)
+  const label = sign('PAYPHONE', '#1f3b49', '#f0e6c8', 5.5)
   plane(group, label, 0, 1.96, -0.205, 0.6, 0.11, Math.PI, 0.7)
   glow(group, 0, 1.95, -0.05, 1.1, 0xbfe3ff, 0.22)
   group.position.set(phone.x, elevation(-phone.z), phone.z)

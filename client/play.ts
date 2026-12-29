@@ -21,9 +21,9 @@ import { atControls, branch, driving, position, seatsFor, target, type Game } fr
 import { elevation, grade, clamp, dist, line, world, type Point } from '../shared/route.ts'
 import { curb } from '../shared/obstacles.ts'
 import { by } from './ui.ts'
-import { mail, outpost, loaded } from '../shared/expedition.ts'
+import { caseIndices, mail, outpost, loaded } from '../shared/expedition.ts'
 import { halts } from '../shared/career.ts'
-import { districtMode, esc, pref, tr } from './text.ts'
+import { esc, pref } from './text.ts'
 type Scene = Awaited<ReturnType<typeof makeScene>>
 export class Playing {
   yaw = 0
@@ -39,8 +39,8 @@ export class Playing {
   hands = hands()
   torch = new T.SpotLight(0xffefd7, 0, 30, 0.373, 0.61, 1.65)
   kit = depotKit()
-  // Indoor lockers use courier cases outside the shop during the mission.
-  cases = [1, 3].map((i) => ({ i, prop: depotKit() }))
+  // Courier handoffs have a visible case at the collection point.
+  cases = caseIndices.map((i) => ({ i, prop: depotKit() }))
   phone = payphone()
   arc = new T.PointLight(0x9acfff, 0, 4)
   flashes = 0
@@ -190,7 +190,7 @@ export class Playing {
     this.actors.clear()
     this.hands.group.visible = false
     this.trails.forEach((o) => (o.visible = false))
-    const { bus, lights, city } = this.view
+    const { bus, lights } = this.view
     for (const slot of bus.active.validators.slots) {
       slot.handle.rotation.x = 0
       if (slot.paper) slot.paper.group.visible = false
@@ -212,7 +212,6 @@ export class Playing {
     this.torch.intensity = 0
     lights(true)
     bus.screen(0, 0, true, false)
-    if (!districtMode()) city.update(0, 0, pref.quality === 0 ? 1 : 2)
     this.lastMode = ''
     this.external = false
   }
@@ -310,7 +309,7 @@ export class Playing {
     this.kit.identify(b.model)
     this.kit.visible = !g.picked
     this.kit.position.set(kit.x, height(kit) + 0.04, kit.z)
-    this.kit.rotation.y = angle - 0.21
+    this.kit.rotation.y = b.yaw - 0.21
     for (const { i, prop } of this.cases) {
       const o = outpost(i, route, b.district)
       prop.identify(b.model)
@@ -474,7 +473,7 @@ export class Playing {
           dist(point, dest) > 3 &&
           dist(point, loc) < (p.signal > g.time ? 120 : 24)
         )
-          label(point, 2.4, tr('Mail', 'Paštas') + ' ' + Math.round(dist(point, loc)) + ' m')
+          label(point, 2.4, 'Mail' + ' ' + Math.round(dist(point, loc)) + ' m')
       }
       if (!p.inside && p.satchel < 0 && dist(loc, b) > 10) label(b, 3.68, fleet[b.model].number, true)
     }

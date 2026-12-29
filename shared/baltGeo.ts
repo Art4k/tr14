@@ -38,6 +38,13 @@ export type Mark = [
   name: string,
   detail?: 'open' | 'backward' | 'tactile',
 ]
+// Fictional emergency boarding points on the Baltupio leg. Keep these out
+// of the survey itself and use the same cleared pads and signs as public stops.
+export const reliefStops: Mark[] = [
+  ['bus_stop', -324.56, 351.41, -1, 'Baltupio junction', 'open'],
+  ['bus_stop', -375.47, 169.14, -2, 'Baltupio grove', 'open'],
+  ['bus_stop', -450.02, -93.39, -3, 'Baltupio ridge', 'open'],
+]
 export type Zone = [kind: string, p: number[], id: string, name: string, holes: number[][]]
 type Linear = [kind: string, p: number[], id: number, h: number]
 export type Parked = [x: number, z: number, yaw: number, seed: number]
@@ -251,7 +258,7 @@ export function useDistrict(map: Survey, height: Terrain) {
       offset += len
     }
   }
-  for (const mark of map.points) {
+  for (const mark of map.points.concat(reliefStops)) {
     const [kind, x, z] = mark
     cell(x, z).features.push(mark)
     if (kind === 'bus_stop') insert(stopPads, [x, z, x, z], 13, mark)

@@ -3,7 +3,7 @@ export const doors = [-4.57, -0.26, 4.27]
 export const sites = [
   { s: 0, label: 'ANTAKALNIS', kind: 'depot' },
   { s: 416, label: 'ŽIRMŪNAI', kind: 'grid' },
-  { s: 960, label: 'KALVARIJŲ G.', kind: 'rescue' },
+  { s: 960, label: 'KALVARIJŲ ST.', kind: 'rescue' },
   { s: 1536, label: 'ŠNIPIŠKĖS', kind: 'aid' },
   { s: 1920, label: 'ŽALIASIS TILTAS', kind: 'grid' },
   { s: end, label: 'SAULĖTEKIS', kind: 'exit' },

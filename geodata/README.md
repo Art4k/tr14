@@ -35,8 +35,8 @@ The December build contains 5,400 road and path ways, 3,202 above-ground buildin
 | Street | Named ways in the crop | Example source | Use |
 | --- | ---: | --- | --- |
 | Kalvarijų g. | 57 | [5720052](https://www.openstreetmap.org/way/5720052) | Northbound service, divided carriageways and eastern connections |
-| J. Kazlausko g. | 3 | [1137214054](https://www.openstreetmap.org/way/1137214054) | West arm at the starting commercial block |
-| Didlaukio g. | 9 | [151276966](https://www.openstreetmap.org/way/151276966) | Climb past the school to IKI |
+| J. Kazlausko g. | 3 | [1137214054](https://www.openstreetmap.org/way/1137214054) | West arm at the lower commercial block |
+| Didlaukio g. | 9 | [151276966](https://www.openstreetmap.org/way/151276966) | Departure on the hill above the school, west towards IKI |
 | Baltupio g. | 11 | [4926514](https://www.openstreetmap.org/way/4926514) | North along the slabs and Jamonto park |
 | Ateities g. | 21 | [328156912](https://www.openstreetmap.org/way/328156912) | Turn west to MRU or east to Kalvarijos |
 

@@ -1,3 +1,4 @@
+import { landmark } from './baltLabels.ts'
 import { households } from './apartments.ts'
 import type { LightSpot } from './districtLights.ts'
 import * as T from 'three'
@@ -944,7 +945,14 @@ function add(out: Tile, b: House, grade: Grade, lod: LOD, open?: OpenYard) {
       }
     }
     if (lod && b.name && w === longest && !a.primary && (a.retail || a.business || a.school)) {
-      w.sign(b.name, w.width * 0.5, base + floor - 0.64, 0.19, Math.min(15, w.width * 0.88), 0.51)
+      w.sign(
+        landmark(b.id, b.name),
+        w.width * 0.5,
+        base + floor - 0.64,
+        0.19,
+        Math.min(15, w.width * 0.88),
+        0.51,
+      )
     }
   }
 }

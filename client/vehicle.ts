@@ -129,8 +129,8 @@ export async function vehicle(model: Model = 'skoda', shadow = makeShadow()) {
     plane(root, sign('1615', 'transparent', '#191616', 2.2), -0.797, 1.196, -5.585, 0.269, 0.126, pi)
     plane(root, sign('1615', '#dfc8a9', '#191616', 2.2), -0.802, 1.438, 5.563, 0.303, 0.14)
     plane(root, sign('2', '#f1e7d4', '#a52219', 0.87), 0.873, 1.692, -5.491, 0.205, 0.251, pi, 0.17)
-    plane(root, sign('GESINTUVAS', '#952620', '#fff'), -0.928, 1.646, -3.882, 0.354, 0.082)
-    plane(root, sign('ATSARGINIS IŠĖJIMAS', '#295041', '#fff', 8), 0, 1.548, 5.432, 0.85, 0.083, pi)
+    plane(root, sign('EXTINGUISHER', '#952620', '#fff'), -0.928, 1.646, -3.882, 0.354, 0.082)
+    plane(root, sign('EMERGENCY EXIT', '#295041', '#fff', 8), 0, 1.548, 5.432, 0.85, 0.083, pi)
     plane(root, sign('1615    VILNIUS', '#2a2826', '#fff'), -0.503, 2.85, -3.88, 0.611, 0.098)
   }
   const dash = diesel ? ikarusInstruments(root) : instruments(root)

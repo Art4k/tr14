@@ -3,7 +3,7 @@
   --teal: #92cabb;
   --edge: #adc5ca40;
   --slate: #16232ee8;
-  background: radial-gradient(ellipse at 42% 42%, #0f1c29c7, #060f1aeb);
+  background: #04101bbd;
   align-items: center;
   padding: 3vh 4vw;
 }
@@ -13,7 +13,7 @@
 :is(.inventory, .store, .map) .sheet {
   width: min(100%, 46em);
   max-height: 93vh;
-  padding: 0 6px;
+  padding: 1.15em 1.4em;
   font-size: clamp(15px, min(2.6vh, 1.8vw), 22px);
 }
 .map .sheet {
@@ -33,8 +33,8 @@
 }
 .exp-title > b {
   font: 700 1.8em/1 Oswald;
-  background: var(--gold);
-  color: #13202c;
+  background: var(--brick);
+  color: var(--milk);
   padding: 0.45em 0.35em;
 }
 .exp-title h2 {
@@ -213,8 +213,8 @@
 .kit-actions button:first-child,
 .kit-actions button:hover,
 .pack-foot button:hover {
-  background: var(--gold);
-  color: #131e28;
+  background: var(--brick);
+  color: var(--milk);
 }
 .pack-foot {
   justify-content: space-between;
@@ -275,10 +275,11 @@
   color: #a1adaf;
 }
 .waypoints .selected {
-  background: var(--gold);
-  color: #101c29;
+  background: var(--brick);
+  color: var(--milk);
 }
-.waypoints .selected b {
+.waypoints .selected b,
+.waypoints .selected small {
   color: inherit;
 }
 .waypoints .complete {
@@ -335,7 +336,7 @@
   padding-block: 5px;
 }
 .layer.depot .row small {
-  font-size: 10px;
+  font-size: 0.79em;
   line-height: 1.3;
 }
 .layer.depot .row button {

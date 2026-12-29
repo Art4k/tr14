@@ -1,18 +1,16 @@
-import { tr } from './text.ts'
-
 const panel = document.getElementById('departure')!
 const stage = panel.querySelector('footer span')!
 const count = panel.querySelector('output')!
 const cancel = panel.querySelector('button')!
 const ui = document.getElementById('ui')!
-export function loading(progress: number, en: string, lt: string, abort?: () => void) {
-  cancel.hidden = !abort
-  cancel.onclick = abort ?? null
-  cancel.textContent = tr('Cancel', 'Atšaukti')
+export function loading(progress: number, message: string, abort?: () => void) {
+  cancel.hidden = false
+  cancel.onclick = abort ?? (() => location.reload())
+  cancel.textContent = 'Cancel'
   ui.inert = true
   panel.hidden = false
   panel.style.setProperty('--travel', progress + '%')
-  stage.textContent = tr(en, lt)
+  stage.textContent = message
   count.textContent = progress + '%'
 }
 export function ready() {

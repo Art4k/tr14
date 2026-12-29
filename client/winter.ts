@@ -1,6 +1,5 @@
 import { lightCone } from './districtLights.ts'
 import * as N from 'three/tsl'
-import { screenPrint } from './edition.ts'
 import { squall } from './squall.ts'
 import * as T from 'three/webgpu'
 import { ground } from '../shared/baltGeo.ts'
@@ -195,8 +194,8 @@ export class Winter {
     const base = N.mix(0.135, 0.32, seed.y.pow(0.85)).mul(N.mix(0.42, 1, sky))
     const gain = boost.mul(0.3).add(head.mul(0.27)).min(0.34).mul(seed.y.mul(0.32).add(0.68))
     const opacity = base.add(gain).mul(u.wind.mul(0.35).add(0.85))
-    const tint = N.varying(screenPrint.select(N.vec3(1, 0.92, 0.78), light))
-    const alpha = N.varying(fade.mul(screenPrint.select(N.float(1), opacity)))
+    const tint = N.varying(light)
+    const alpha = N.varying(fade.mul(opacity))
 
     const delta = end.xy
       .div(end.w.max(0.15))
@@ -214,10 +213,8 @@ export class Winter {
     const natural = N.mix(1.08, 2.45, fine)
       .mul(bokeh.mul(0.9).add(1))
       .mul(N.smoothstep(4, 17, distance).mul(-0.34).add(1))
-    const width = scale.mul(screenPrint.select(fine.mul(3.9).add(1.55).add(bokeh.mul(1.8)), natural))
-    const length = width.add(
-      screenPrint.select(width.mul(0.25), velocity.min(width.mul(u.wind.mul(4.35).add(1.65)))),
-    )
+    const width = scale.mul(natural)
+    const length = width.add(velocity.min(width.mul(u.wind.mul(4.35).add(1.65))))
     const offset = perp
       .mul(N.positionGeometry.x.mul(width).mul(1.85))
       .add(dir.mul(N.positionGeometry.y.mul(length).mul(1.35)))
@@ -231,7 +228,6 @@ export class Winter {
     const stretch = N.varying(length.div(width.max(0.1)).sub(1.5).mul(0.25).saturate())
     const p = N.uv().sub(0.5).mul(2),
       taper = p.y.pow2().oneMinus()
-    const chip = p.abs().dot(N.vec2(0.34, 0.21)).add(p.dot(p))
     const d = p.x.pow2().div(taper.mul(0.33).add(0.66)).add(p.y.pow2())
     const grain = p.y.mul(7).add(N.varying(seed.w).mul(6.28)).sin().mul(0.13).add(0.87)
     const softness = N.smoothstep(0, 0.8, d)
@@ -239,10 +235,7 @@ export class Winter {
       .mul(grain)
       .mul(N.varying(bokeh).mul(-0.48).add(1))
       .mul(N.mix(1, taper, stretch.mul(0.45)))
-    snowMat.outputNode = N.vec4(
-      tint,
-      alpha.mul(screenPrint.select(N.smoothstep(0.59, 0.84, chip).oneMinus(), softness)).saturate(),
-    )
+    snowMat.outputNode = N.vec4(tint, alpha.mul(softness).saturate())
 
     this.snow = new T.Mesh(g, snowMat)
     this.snow.frustumCulled = false
@@ -263,15 +256,14 @@ export class Winter {
     width?: number,
     focus?: { x: number; z: number },
   ) {
-    const ink = screenPrint.value
-    const { snow, wind, density, flakes, mist } = squall(storm, pref.weather, ink)
+    const { snow, wind, density, flakes, mist } = squall(storm, pref.weather)
     const baseFog = focus ? Math.max(0.008, (0.0134 - quality * 0.0018) / pref.range) : 0.0168
     // Part of the distance fade now comes from the low mist in finish.ts.
     // Keep the original clear-air range when the player turns snowfall off.
-    this.fog.density = baseFog * (ink ? 1 : 1 - 0.18 * snow) + density
+    this.fog.density = baseFog * (1 - 0.18 * snow) + density
     // Fully obscured geometry converges on the night horizon. Brightening
     // this colour in a gust used to paint solid white cutouts against clouds.
-    this.fog.color.setHex(ink ? 0x213f4a : 0x1c2432)
+    this.fog.color.setHex(0x1c2432)
     this.mist = mist
     // Integrate speed. Multiplying current wind by the entire shift duration
     // caused flakes to teleport each time a late-game gust began.

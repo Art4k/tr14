@@ -19,7 +19,7 @@ function operator(ink: string) {
     g.fill()
     g.clearRect(0, 164, 768, 52)
     g.font = '900 italic 53px sans-serif'
-    g.fillText('VILNIAUS   AUTOBUSAI', 40, 208, 689)
+    g.fillText('VILNIUS   BUSES', 40, 208, 689)
   })
 }
 function signature() {
@@ -83,16 +83,7 @@ export function ikarusMarkings(root: T.Object3D, lens: T.Texture) {
   })
   plane(root, card, -0.846, 2.17, 5.372, 0.294, 0.311)
   plane(root, sign('', '#deded1', '#253d33', 8), 0, 1.938, 5.37, 2.209, 0.119)
-  plane(
-    root,
-    sign('ATSARGINIS IŠĖJIMAS', '#e9e9d8', '#253d33', 8),
-    0,
-    1.938,
-    5.369,
-    2.209,
-    0.119,
-    Math.PI,
-  )
+  plane(root, sign('EMERGENCY EXIT', '#e9e9d8', '#253d33', 8), 0, 1.938, 5.369, 2.209, 0.119, Math.PI)
   for (const s of [-1, 1]) {
     plane(
       root,
@@ -119,14 +110,14 @@ export function ikarusMarkings(root: T.Object3D, lens: T.Texture) {
 }
 
 const switches = [
-  ['power', 'VAR.', -0.311, 1.607, 0x972d26],
-  ['lights', 'ŠV.', -0.266, 1.607, 0x236741],
-  ['heat', 'ŠIL.', -0.221, 1.607, 0xba7124],
-  ['doors', 'DUR.', -0.176, 1.607, 0xb32b1e],
-  ['wipers', 'VAL.', -1.061, 1.607, 0x286050],
-  ['glass', 'ST.', -1.016, 1.607, 0x216558],
-  ['cabin', 'SAL.', -0.971, 1.607, 0xa46e22],
-  ['horn', 'SIG.', -0.926, 1.607, 0xad281a],
+  ['power', 'ENG.', -0.311, 1.607, 0x972d26],
+  ['lights', 'LTS.', -0.266, 1.607, 0x236741],
+  ['heat', 'HT.', -0.221, 1.607, 0xba7124],
+  ['doors', 'DR.', -0.176, 1.607, 0xb32b1e],
+  ['wipers', 'WIP.', -1.061, 1.607, 0x286050],
+  ['glass', 'DEF.', -1.016, 1.607, 0x216558],
+  ['cabin', 'CAB.', -0.971, 1.607, 0xa46e22],
+  ['horn', 'HORN', -0.926, 1.607, 0xad281a],
 ] as const
 const gauges = [
   [-0.828, 1.663, 0.044, 120, '°C'],

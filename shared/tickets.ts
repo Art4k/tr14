@@ -34,7 +34,7 @@ export const tickets = [
   ticket('T-B', '342863', '30 ct', 'vilnius', 'dbeae7', '166598', true),
   ticket('AB-10', '006726', '50 ct', 'Gubernija', 'f7e5df', '8d3257', true),
   ticket('AB-17', '027823', '50 ct', 'BUS TOUR', 'e3e7d4', '206444', true),
-  ticket('AB-34', '050548', '50 ct', 'DŽINSAI', 'f2e7d3', '355777', true),
+  ticket('AB-34', '050548', '50 ct', 'JEANS', 'f2e7d3', '355777', true),
   ticket('PR 1-49', '0012189', '50 ct', 'gradient', '233623', 'ffedb5', true),
 ]
 export const newWallet = () => ({ marks: '0'.repeat(tickets.length), stub: -1, stamped: -10 })

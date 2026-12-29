@@ -9,7 +9,6 @@ const real = !!process.env.DISTRICT
 const diesel = !!process.env.IKARUS
 const address = new URL(process.env.BASE || 'http://127.0.0.1:1615')
 if (!real) address.searchParams.set('classic', '')
-if (process.env.PRINT) address.searchParams.set('style', 'print')
 const url = address.href
 const wait = async (f, label, t = 7000) => {
   const end = Date.now() + t
@@ -72,11 +71,15 @@ async function client(width = 1100, height = 660) {
   })
   await p.goto(url)
   await p.waitForSelector('body[data-ready]', { state: 'attached', timeout: 45000 })
-  await assertRenderer(p)
   p.setDefaultTimeout(15000)
   p.setDefaultNavigationTimeout(65000)
   const cmd = async (cmd) => {
     await p.locator('button[data-cmd="' + cmd + '"]').click()
+    if (['solo', 'connect', 'continue'].includes(cmd)) {
+      await p.waitForSelector('body[data-renderer="webgpu"]', { state: 'attached', timeout: 85000 })
+      await assertRenderer(p)
+      await p.waitForSelector('#ui:not([inert]) :is(.lobby,#hud.play)', { timeout: 100000 })
+    }
     await delay(165)
   }
   const key = async (k) => {
@@ -88,6 +91,7 @@ async function client(width = 1100, height = 660) {
     await p.screenshot({
       path: (process.env.SHOTS || 'screenshots') + '/' + name + '.jpg',
       quality: 94,
+      timeout: 60000,
     })
   }
   const walk = async (x, z, limit = 0.39) => {
@@ -243,13 +247,10 @@ let a, d
 try {
   if (real) {
     a = await client(1280, 720)
-    const mixed = !!process.env.MIXED
     const checkFleet = async (...clients) => {
       const expected = diesel ? 'ikarus' : 'skoda'
       for (const c of clients) {
         assert.equal(c.g.bus.model, expected)
-        const print = mixed && c === d ? !process.env.PRINT : !!process.env.PRINT
-        assert.equal(await c.p.locator('body.screen-print').count(), Number(print))
         await c.p.waitForSelector('body[data-vehicle="' + expected + '"]', {
           state: 'attached',
           timeout: 45000,
@@ -258,17 +259,15 @@ try {
     }
     if (diesel) {
       await a.cmd('vehicle:ikarus')
-      await a.p.waitForSelector('body[data-vehicle="ikarus"]', { state: 'attached', timeout: 45000 })
+      await a.p.waitForSelector('[data-cmd="vehicle:ikarus"][aria-pressed=true]')
       await delay(500)
     }
     await a.snap('balt-menu')
-    await a.cmd('lt')
     await a.cmd('create')
     await a.p.fill('#name', 'Rūta')
     await a.cmd('connect')
     await wait(() => a.code, 'created')
     d = await client(880, 550)
-    if (mixed) await d.cmd(process.env.PRINT ? 'edition:winter' : 'edition:print')
     await d.cmd('join')
     await d.p.fill('#code', a.code)
     await d.p.fill('#name', 'Matas')
@@ -278,10 +277,13 @@ try {
     await Promise.all([a.cmd('ready'), d.cmd('ready')])
     await a.cmd('start')
     await wait(() => d.g.phase === 'play', 'start')
+    await Promise.all(
+      [a, d].map((c) => c.p.waitForSelector('#ui:not([inert]) #hud.play', { timeout: 85000 })),
+    )
     await delay(1200)
     assert(a.g.bus.district && d.g.bus.district)
     await checkFleet(a, d)
-    assert(Math.abs(a.me.x - 702) < 1)
+    assert(Math.abs(a.g.bus.x + 92.5) < 2 && Math.abs(a.g.bus.z - 398) < 2)
     await a.snap('balt-start')
     await a.key('e')
     await wait(() => d.g.picked, 'shared dispatch kit')
@@ -302,7 +304,7 @@ try {
     await d.cmd('route:1')
     await wait(() => a.g.bus.branch === 1, 'Kalvarijos')
     await a.key('m')
-    await a.snap('balt-lt')
+    await a.snap('balt-branch')
     await a.cmd('route:0')
     await wait(() => d.g.bus.branch === 0, 'MRU')
     for (const key of ['p', 'h', 'l', 'k', 'j', 'o']) await a.key(key)
@@ -349,9 +351,7 @@ try {
     await trip(a)
   } else {
     a = await client(1280, 720)
-    await a.cmd('lt')
-    assert((await a.p.innerText('body')).includes('ŽAIDIMAS'))
-    await a.cmd('en')
+    assert.equal(await a.p.locator('html').getAttribute('lang'), 'en')
     await a.cmd('settings')
     await a.p.locator('select').selectOption('0')
     await a.p.locator('[data-key="volume"]').fill('0.2')
@@ -371,6 +371,9 @@ try {
     await a.snap('lobby')
     await a.cmd('start')
     await wait(() => d.g.phase === 'play', 'start')
+    await Promise.all(
+      [a, d].map((c) => c.p.waitForSelector('#ui:not([inert]) #hud.play', { timeout: 85000 })),
+    )
     await delay(1000)
     console.log('Both in depot', a.me.name, d.me.name)
     if (process.env.VOICE) {
@@ -393,7 +396,7 @@ try {
     await d.snap('cooperative')
     await a.snap('depot')
     await a.key('e')
-    assert(a.me.inv.includes('fuse'))
+    await wait(() => a.me.inv.includes('fuse'), 'kit inventory')
     await a.key('Tab')
     assert.equal(await a.p.locator('.slots .slot').count(), 12)
     await a.key('ArrowRight')
@@ -522,7 +525,6 @@ try {
     await wait(() => !driver.g.players[original].online, 'disconnect')
     await other.p.goto(url)
     await other.p.waitForSelector('body[data-ready]', { state: 'attached', timeout: 35000 })
-    await assertRenderer(other.p)
     await other.cmd('continue')
     await wait(() => driver.g.players[original].online, 'reconnected')
     assert.equal(other.id, original)
@@ -571,7 +573,7 @@ try {
     await a.cmd('continue')
     await wait(() => a.me?.inside, 'solo continue')
     assert.deepEqual(errors, [])
-    console.log('Solo, continue, inventory use, localization, settings and console passed')
+    console.log('Solo, continue, inventory use, English UI, settings and console passed')
   }
 } catch (e) {
   console.log(a?.me, d?.me, a?.g?.bus, errors.slice(0, 4))

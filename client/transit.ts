@@ -5,7 +5,7 @@ import type { Batch, LightSpot } from './city.ts'
 import type { WorldAssets } from './worldAssets.ts'
 import { flat, shade, spill } from './nature.ts'
 
-// Screen-printed local graphics. Street furniture retains its Lithuanian names in either UI language.
+// Use local place names on the stop flags and route diagrams.
 const navy = '#193952',
   paper = '#f1ead6',
   red = '#bc3c2a'
@@ -58,7 +58,7 @@ function lineMap(index: number) {
       }
       ink(g, st.label, 84, y + 9, 27, 284, j === index ? red : navy)
     }
-    ink(g, 'VILNIUS   /   TROLEIBUSAI', 23, 515, 20, 344, navy)
+    ink(g, 'VILNIUS   /   TROLLEYBUSES', 23, 515, 20, 344, navy)
   })
 }
 
@@ -90,7 +90,7 @@ const poster = canvas(512, 768, (g) => {
   g.fillStyle = paper
   g.fillRect(0, 0, 512, 768)
   ink(g, 'VILNIUS', 22, 119, 124, 465, blue)
-  ink(g, 'Ž I E M A', 27, 174, 42, 405, red)
+  ink(g, 'W I N T E R', 27, 174, 42, 405, red)
   g.fillStyle = red
   g.beginPath()
   g.arc(331, 348, 142, 0, Math.PI * 2)
@@ -265,5 +265,5 @@ export const depotSign = canvas(2048, 138, (g) => {
   g.lineWidth = 3
   g.strokeRect(6, 6, 2036, 126)
   g.textAlign = 'center'
-  ink(g, 'VILNIAUS   TROLEIBUSŲ   PARKAS', 1024, 105, 104, 1974, '#e1dac6')
+  ink(g, 'VILNIUS   TROLLEYBUS   DEPOT', 1024, 105, 104, 1974, '#e1dac6')
 })

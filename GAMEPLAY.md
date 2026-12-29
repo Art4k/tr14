@@ -1,295 +1,112 @@
-# Paskutinis reisas · Naktinis paštas
+# The Last Trolleybus · Driver’s manual
 
-## Vaizdo stilius
+## First shift
 
-[Įjunkite aukščiausią kokybę](http://127.0.0.1:1615/?ultra) arba rinkitės **Nustatymai → Kokybė → Aukščiausia**. Vaizdo raiška bus 122 %, dinaminė raiška išsijungs. Pirmą kartą žaidimas paleidžiamas šiuo režimu. Įprasta nuoroda išsaugo ankstesnius nustatymus. Pasirinkus aukštą arba aukščiausią kokybę matyti žibintų metami šešėliai, nuo aplinkinių paviršių atsispindinti šviesa ir atspindžiai šlapiose vėžėse.
+The last convoy leaves in 24 minutes. On night one you need **three mailbags and at least one rescue**. Every crew member shares the route, clock and objective. Menus leave the clock running.
 
-Pagrindinio meniu viršuje dešinėje pasirinkite **Pūga** arba **Šilkografija**. „Pūga“ išsaugo ankstesnę pamainą ir karjerą. Vėjas neša sniegą per kelią, o sustiprėjus pūgai tolimesni pastatai dingsta iš akių. Snaigių kiekį galite keisti nustatymuose pasirinkę **Snygis**. Tai neturi įtakos kelio slidumui ar šalčiui.
+Choose a vehicle and set up sound, display and steering on the [title screen](screenshots/dispatch/title.jpg). **New game** starts a solo shift. **Continue** takes you back to your saved vehicle and route. The title screen needs no 3D assets. Give the first street view time to load after you depart.
 
-[Šilkografijos režimu](http://127.0.0.1:1615/?style=print) galite išbandyti abu maršrutus ir abi transporto priemones. Kiekvienas stilius turi atskirą tęsiamą žaidimą ir karjerą. Jei norite tęsti ankstesnę pamainą, grįžkite į pagrindinį meniu, pasirinkite jos stilių ir spauskite **Tęsti**. Toje pačioje įguloje kiekvienas gali rinktis savo vaizdo stilių.
+### Didlaukio St. · 23:17
 
-## Transporto priemonės pasirinkimas
+1. You start at the westbound stop on the hill in Baltupiai. Visit **Esc → Depot** before collecting the kit if you have upgrades to buy. The payphone by the stop is optional. Press **E** to dial or hang up. Walking away or boarding ends the call.
+2. At the front door press **E** three times. Take the case, step inside and sit down. Switch on **P** for power or ignition, **H** for heat, **L** for lights, **K** for wipers and **J** for the windscreen heater. Check the right side, close the doors with **O** and accelerate with **W**.
+3. Look at the [district map](screenshots/dispatch/map.jpg) with **M**. Drag to pan, scroll to zoom and select a stop to share it. Select it again to return to automatic guidance. The first collection is at the IKI lockers, about 116 m ahead.
+4. Brake with **S**. At a standstill open the doors with **O**, stand with **E** and leave by an open door with **Q**. Walk to a marked locker or courier case, press **E** for the bag and board to stow it. Each person can carry one bag apart from their pack.
+5. Find Ona at Baltupio grove or Jonas at Baltupio ridge. Get off at the platform and press **E** beside the person. The temporary relief stops and yellow courier cases are part of the story.
+6. MRU is the default destination. You can switch to Kalvarijos on the map while stopped before the fork on Ateities, about a kilometre into the run. Bring the crew to the final shelter by **23:41** and use **E** to finish.
 
-Prieš pradėdami naują žaidimą ar kurdami kambarį, apačioje dešinėje pasirinkite **Ikarus 260** (617) arba **Škoda 14Tr** (1615). Kambario šeimininkas parenka transporto priemonę visai įgulai. Tęsiant žaidimą ar pradedant pamainą iš naujo pasirinkimas išlieka. Senesniuose išsaugotuose žaidimuose liks „Škoda“.
+### Classic · 03:17
 
-„Ikarus“ važiuoja abiem maršrutais. Sėdėdami prie vairo spauskite **P**, kad užvestumėte arba išjungtumėte dyzelinį variklį. Šešios pavaros perjungiamos automatiškai. Apačioje matysite pavarą ir variklio sūkius. Norėdami važiuoti atbulomis, sustoję laikykite **R** ir **W**. Abiejų transporto priemonių greitis ribojamas iki 50 km/h. Kontaktinio tinklo reikia tik troleibusui klasikiniame maršrute.
+Turn off **Baltupiai route** in Settings to begin at Antakalnis. The first collection is at Clinic, 96 m along the line. Follow the envelope signs into the side streets. Choose the direct route or western loop before 580 m. Rescue Ona at the pharmacy or Jonas at the shop and reach Saulėtekis before 03:41. See the [Classic stop list](GAME_DESIGN.md#planning-a-run).
 
-## Įgula ir popieriniai bilietai
+The Škoda uses fictional auxiliary power in Baltupiai with its poles folded. On Classic the kit connects the collectors. Stay near the wires and take the switches at 640 m and 1,280 m below 40 km/h. A hard slide can pull a pole off the wire. Coast to a stop and follow the game prompt. The diesel Ikarus runs independently of the wires.
 
-Pirmasis žaidėjas yra vyresnis vairuotojas su uniformine kepure ir šiltu paltu. Visi keturi įgulos nariai skiriasi išvaizda. Vairuoti gali kiekvienas. Žaidžiant pirmuoju asmeniu matyti pirštinės ir rankovės.
+## Controls
 
-Kiekvienos pamainos pradžioje gaunate 20 skirtingų popierinių bilietų. Juos rasite bilietų dėkle. Už patobulinimus depe ir toliau atsiskaitote uždirbtais talonais.
+Input | Action
+---|---
+Click and move the mouse, drag or use arrow keys | Look around
+W A S D, left Shift | Walk, run
+E | Context action, board, take or leave a seat, loot, revive or start a puzzle
+Q | Leave by the nearest door while standing next to it. Open first if closed
+Tab or I | Open or close inventory. Arrow keys or number keys select an item. Enter uses it or takes it from the locker
+Z, X | Open the ticket wallet, punch the selected ticket at a red machine
+F, M | Flashlight, route map and shared waypoints
+1–4 | Enter the fictional symbol sequence
+P, O, H, L, Y, K | Ignition or line switch, doors, heating, headlights, high beams, wipers
+N, J, C | Cabin light, windscreen heater, horn
+W, S, A / D, Space | Accelerate, brake, steer, emergency brake
+U or left gamepad bumper | Hold for the Škoda's electric retarder
+R + W from rest | Reverse
+V | External view while aboard
+T or Enter, G, B | Text chat, location ping, opt-in microphone or mute
+Esc | Open menu or cancel
 
-1. Du kartus spauskite **E**. Paimsite dėžę ir įlipsite. Jei jau sėdite prie vairo, sustokite ir spauskite **E**, kad atsistotumėte.
-2. Prie bet kurių durų ant kairiojo turėklo rasite raudoną komposterį. Atsistokite šalia. Spauskite **Z** arba kuprinėje pasirinkite **Bilietai**. Pele ar rodyklėmis pasirinkite bilietą.
-3. Spauskite **X** arba **Pažymėti bilietą**. Vėl atverkite dėklą su **Z** ir apžiūrėkite skylutes. Kiekvienas iš trijų komposterių palieka kitokį raštą.
+Aim at a cab switch to click it. Only the seated driver can use the controls. Stop before changing drivers. Passengers can move around the saloon while the bus is rolling. A gamepad supports movement, view, interaction, exit and doors. Keep a keyboard handy for the other controls.
 
-Bilietą galima pažymėti vieną kartą. Žymos išlieka tęsiant išsaugotą žaidimą ar prisijungus iš naujo. Abiejuose žemėlapiuose bilietų žymėjimas neprivalomas.
+## A winter run
 
-## Baltupiai
+Stay in the cleared tracks. Snow near the plough line is deep enough to drag one side of the bus. A loaded wheel sinks further. If the rear wheels start spinning, ease off, reverse in the ruts and try a gentler launch. The next bus movement follows the ground your crew left behind. A restart resets the snow.
 
-Pamaina prasideda 23:17 Jono Kazlausko stotelėje. Iki 23:41 reikia atvykti į Mykolo Romerio universiteto arba Kalvarijų stotelę. Pirmąją naktį surinkite bent tris pašto krepšius ir išgelbėkite bent vieną žmogų. Šioje išgalvotoje pamainoje 1615 važiuoja su nuleistais ūsais, naudodamas pagalbinę pavarą.
+Brake before a bend. Hard steering and hard braking compete for the same grip. If the front wheels lock, ease up on the brake to get them rolling again. The bus can pull toward the side with better grip. On Classic there is a long icy patch between 1,090 and 1,190 m.
 
-Prieš paimdami dėžę spauskite **Esc → Depas** ir už sukauptus talonus įsigykite patobulinimų. Prie pradinės stotelės stovi taksofonas. Priėję spauskite **E**. Tarpinėse stotelėse palaukite atidarę duris, kol keleiviai išlips ir įlips. Kelionės kaina priklauso nuo atstumo pasirinktu maršrutu ir keleivio nuotaikos. Laimėję pamainą atrakinsite kitą naktį. Iš viso yra 12 naktų.
+**Steering assist** follows the route. Disable it for direct control. **ABS** pulses the brakes as wheels approach lockup. **TCS** cuts torque on wheelspin. These settings follow the driver. **U** slows the Škoda using the rear axle, which can slide on ice.
 
-1. Tris kartus spauskite **E**. Paimsite geltoną dėžę, įlipsite ir atsisėsite prie vairo. Paspauskite **P** ir įjunkite šildymą **H**, žibintus **L**, valytuvus **K** ir priekinio stiklo šildymą **J**.
-2. Žemėlapyje **M** pasirinkite bendrą kelionės tikslą. Žemėlapį vilkite pele, mastelį keiskite ratuku. Pradinis maršrutas veda į MRU. Sustoję prieš išsišakojimą Ateities gatvėje galite pasirinkti Kalvarijas.
-3. Uždarykite duris **O**, važiuokite **W**, stabdykite **S**. Pirmasis paštomatas yra prie Kalvarijų g. 206. Sustoję atidarykite duris **O**, atsistokite **E** ir išlipkite **Q**.
-4. Prie pažymėto paštomato arba geltonos kurjerio dėžės spauskite **E**. Vėl įlipus krepšys priduodamas automatiškai. Peržiūrėkite kuprinę **Tab**, apsivilkite striukę ir pasiimkite arbatos.
-5. Ona laukia Baltupių stotelėje, Jonas – Didlaukio stotelėje. Išlipkite ir prie žmogaus spauskite **E**. Galutinėje stotelėje susirinkite prie transporto priemonės ir eikite prie slėptuvės žymos.
+The brakes and doors draw from one air reservoir. Below 5.5 bar a warning appears. If the spring brakes engage, keep power on and give the compressor time to refill. The battery powers heating, lights and wipers when traction power is lost. Turn off unnecessary loads until you can recharge.
 
-## Klasikinis maršrutas
+Close the doors between stops. The heater can bring a closed cabin to about 23 °C. With the doors open it struggles to reach 2 °C. Wipers clear the snow in their sweep. Heat the glass to melt frost around the edges. A warm cabin slows the return of ice. During a whiteout, expect less visibility, less grip and faster cooling. The first warning gives you 14 seconds.
 
-Nustatymuose išjunkite parinktį „Baltupiai · nauji žaidimai“ arba atverkite [klasikinį maršrutą](http://127.0.0.1:1615/?classic). Išsaugotas žaidimas išlaiko savo žemėlapį.
+## Passengers and tickets
 
-Žiemos naktį 1–4 žaidėjai išvyksta iš Antakalnio. Per 24 minutes, nuo 03:17 iki 03:41, į Saulėtekį reikia atvežti bent tris pašto krepšius ir išgelbėti bent vieną žmogų. Laikas eina ir atsidarius meniu.
+Stop within 24 m of the platform and leave the doors open. People get off before others board, about one person a second. Each fare starts at 8 credits plus 0.02 per metre travelled. Warmth above 12 °C improves mood. Below 3 °C it drops. A happy passenger pays 1.5 times the fare and a miserable one pays half. Collisions cost you tips.
 
-## Kelionė
+Stand by a red punch on the left rail near a door. Press **Z** to open the wallet, select a ticket and press **X**. Look again to see the holes. Each of the three machines has its own pattern. The 20 tickets are optional. Marks survive reconnects and saves until a new shift.
 
-1. Prie priekinių durų paspauskite **E** ir paimkite geltoną dėžę. Parinktas tiesus maršrutas. Troleibuso ūsai jau prijungti. Dar kartą spauskite **E** ir įlipkite.
-2. Sėskite prie vairo **E**, spauskite **P**, įjunkite šildymą **H**, žibintus **L**. Paspaudę **M** matysite gatves, reljefą, transporto priemonę ir įgulą. Pažymėkite bendrą kelionės tikslą. Iki 580 m sustoję galite rinktis vakarų lanką.
-3. Uždarykite duris **O** ir važiuokite **W**. Važiuodami troleibusu ties 640 ir 1280 m sulėtinkite iki mažiau nei 40 km/h.
-4. Prie skersgatvio sustokite. Atidarykite duris **O**, atsistokite **E** ir išlipkite **Q**. Ieškokite geltono voko. Prie pašto dėžutės spauskite **E**. Galite nešti vieną krepšį, jis įskaitomas vėl įlipus. Gaunate laišką ir daiktą.
-5. Sustokite ne toliau kaip 70 m nuo vaistinės arba parduotuvės. Viduje spauskite **E**, kad išgelbėtumėte žmogų.
-6. Sustokite paskutiniame 60 m ruože. Visi prisijungę turi būti sąmoningi ir ne toliau kaip 37 m nuo transporto priemonės. Vienas slėptuvėje spaudžia **E**.
+## On foot
 
-| Vieta | Atstumas | Užduotis |
-|---|---:|---|
-| Antakalnis | 0 m | Įranga ir atsargos |
-| Klinikos | 96 m | Spaudos kioskas dešinėje, striukė |
-| Žirmūnai | 416 m | Šildoma patalpa, vakarų lanke nereikia saugiklio |
-| Kino teatras | 576 m | Kasa kairėje, baterija |
-| Turgavietė | 896 m | Paštas dešinėje, vaistinėlė |
-| Kalvarijų g. | 960 m | Ona vaistinėje |
-| Giedraičių g. | 1376 m | Kepykla dešinėje, duona |
-| Šnipiškės | 1536 m | Jonas parduotuvėje |
-| Paupio sodai | 1696 m | Gėlės kairėje, arbata |
-| Žaliasis tiltas | 1920 m | Šildoma patalpa |
-| Studentų miestelis | 2016 m | Knygos dešinėje, dalys |
-| Saulėtekis | 2240 m | Slėptuvė |
+Use the torch and stay near a teammate in a storm. Within 2.7 m you lose heat more slowly. A mailbag makes you cool faster. Below 33 °C you lose health. Running spends stamina and food. Rest in a cabin warmer than 3 °C. If a teammate falls, stand beside them and press **E**. A medkit brings them back with 80 health, otherwise they return with 33.
 
-Reisas baigiasi nesėkme, jei visi parkrito, bent vienas neatgaivintas per 90 s, sudužo troleibusas arba išvyko kolona.
+Your pack has 12 slots. The green locker by the middle doors has 30. Press **Tab** to use an item, give it to a nearby friend or move it between pack and locker. In a warm cabin, combine tea and bread for a meal that restores warmth, energy and health to everyone conscious aboard.
 
-## Vairavimas žiemą
+Item | Use
+---|---
+Battery | Refill the torch
+Tea | Restore body temperature to 37 °C
+Bread | Restore 65 energy, 22 health and stamina
+Medkit | Restore 60 health and stamina or help a fallen teammate
+Coat | Reduce cooling by about 44%
+Fuse | Unlock a warm room in the Classic puzzle
+Tools and parts | Complete repairs and restore body condition
+Radio | Locate mail within 120 m for 18 seconds
+Depot key | One use aboard to restore the battery and clear a fault
 
-Įlipus keleiviams keičiasi transporto priemonės masė ir ratų apkrova. Jei žmonės susėda gale, galiniai ratai giliau grimzta į sniegą. Pereinant per saloną keičiasi kairės ir dešinės pusės apkrova. Paspaudę **F3** matysite bendrą masę, žmonių svorį ir oro slėgį.
+The fictional repairs and warm rooms use a memory puzzle. Repeat the displayed sequence using keys **1–4**. A wrong symbol resets the sequence and costs stamina. Collector sequences have three symbols solo, four with two or three players and five with four players. Other repairs and warm rooms add one symbol.
 
-Durys ir stabdžiai naudoja suslėgtą orą. „Škoda“ manometras ir viršutinis „Ikarus“ manometras rodo slėgį bake, apatinis „Ikarus“ manometras rodo slėgį stabdžių magistralėje. Slėgiui bake nukritus žemiau 5,5 baro, pasirodo įspėjimas. Jei įsijungė spyruokliniai stabdžiai, palikite įjungtą variklį arba srovę ir palaukite, kol kompresorius pripildys baką.
+## Career and depot
 
-Kol rodomas įkėlimo ekranas, žaidimas paruošia miestą, transporto priemonę ir pirmą gatvės vaizdą. Pasirinkus **Tęsti** išlieka ir ankstesnės pamainos ratų vėžės. Iš naujo pradėjus pamainą, sniego danga atsikuria.
+A successful run pays 30 credits per bag, 60 per rescue and all passenger fares. It also pays 100 for finishing plus 25 per night after the first, one per six seconds left, half the remaining body condition and 40 if nobody fell. A failed shift keeps the fares and half the mail and rescue payments.
 
-Kelio pakraštyje sniegas gilesnis. Labiau apkrauti ratai grimzta giliau ir stumia sniegą į šonus. Važiuojant savo vėžėmis pasipriešinimas paprastai mažesnis. Jei ratai ilgai prasisuka, po jais susidaro slidi sniego košė. Pabandyk atleisti akceleratorių ir lėtai grįžti į vėžes. Jas matys ir kiti įgulos nariai.
+Wins unlock up to 12 nights. The mail quota rises every two nights to a maximum of six. Storms grow longer and more frequent. Waiting crowds increase and supplies become scarcer on nights three and six. Rank follows total earnings, from trainee through driver (300), experienced driver (900), senior driver (2,000), instructor (4,000) and depot legend (8,000).
 
-Paspaudęs **V** pamatysi vėžes už transporto priemonės. **F3** skiltyje „Gyl. cm“ rodomas kiekvieno rato įgrimzdimo gylis centimetrais, apačioje – bendras sniego pasipriešinimas kiloniutonais.
+Spend credits between shifts or before taking the case. Each upgrade has three levels.
 
-Kiekvienas ratas gali važiuoti skirtinga danga. Jei vienos pusės ratai užvažiuoja ant ledo, stabdant transporto priemonę traukia į tą pusę, kur sukibimas geresnis. Užsiblokavus priekiniams ratams, atleisk stabdį, kad ratai vėl suktųsi ir galėtum vairuoti.
+Upgrade | Effect | Costs
+---|---|---
+Heating | Faster warming and a 4 °C higher target per level | 60 / 150 / 320
+Battery | Slower drain and faster charging | 70 / 170 / 340
+Pole catchers | More tolerance for turns and switches | 90 / 200 / 400
+Winter tyres | Better grip in storms and on ice | 80 / 190 / 380
+Reinforced body | 20% less damage per level | 80 / 180 / 360
+Traction motor | 12% more pull per level | 110 / 240 / 460
+Depot stores | Food, medical supplies, coats and spares | 50 / 130 / 280
+Uniforms | 10% slower cooling per level | 70 / 160 / 330
 
-Išjungęs vairavimo pagalbą pats valdysi kryptį ir galėsi staigiau pajudėti iš vietos. Nustatymuose vairuotojas gali atskirai išjungti stabdžių antiblokavimo sistemą (ABS) ir praslydimo kontrolę (TCS). Abi sistemos iš pradžių įjungtos. Be TCS stipriai paspaudus akceleratorių galiniai ratai gali prasisukti. Laikant **U** „Škoda“ elektra stabdo galinius ratus. Ant ledo gali užnešti troleibuso galą.
+## Crew shifts
 
-Paspausk **F3**. Žalia juosta rodo, kokia sukibimo dalis išnaudota, oranžinė – išilginio slydimo dydį. Šalia matysi dangą, rato apkrovą, apsukas, slydimą procentais ir šoninio slydimo kampą.
+Choose **Create lobby** and share the five-character code. Up to four people can play. Each crew member selects **Ready** and the host starts. Once underway only returning crew can join. Text, a shared map marker, a ten-second ping and optional proximity voice let you coordinate. The microphone needs permission.
 
-## Valdymas
+**Continue** reclaims your seat and gear after a short outage. After 45 seconds of active play the locker receives your supplies and your undelivered bag returns to its collection point. The server saves solo shifts every ten seconds. Live multiplayer rooms end when the server restarts.
 
-| Klavišas | Veiksmas |
-|---|---|
-| WASD, Shift | Eiti, bėgti (bėgti galima tik lauke) |
-| Pelė arba rodyklės | Dairytis |
-| E | Veiksmas: įlipti, sėsti, atsistoti, paimti, taisyti, gaivinti |
-| Q | Išlipti pro artimiausias duris |
-| Z / X | Atidaryti bilietų dėklą / pažymėti pasirinktą bilietą prie komposterio |
-| F / M | Žibintuvėlis / žemėlapis |
-| Tab arba I | Atidaryti arba uždaryti kuprinę. Rodyklės ir skaičiai pasirenka daiktą, Enter jį panaudoja arba paima iš spintelės |
-| 1–4 | Galvosūkio skaičiai |
-| W / S / A D | Vairuojant: greitis / stabdis / vairas |
-| Tarpas | Avarinis stabdis |
-| U arba kairysis pulto mygtukas LB | Laikyti nuspaudus – elektrinis „Škoda“ stabdys |
-| R + W | Atbulinė eiga (iš vietos) |
-| P O H L Y K | Tinklas arba variklis, durys, šildymas, žibintai, tolimosios šviesos, valytuvai |
-| N J C | Salono šviesa, stiklo šildymas, signalas |
-| V | Vaizdas iš išorės, kai esi viduje |
-| T arba Enter / G / B | Žinutės / žyma / balsas |
-| Esc / F3 | Meniu / našumo ir ratų rodikliai |
+## Adding a cab switch
 
-Veikia ir žaidimų pultas: lazdelės, veiksmas, išlipimas, durys ir kamera. Kitoms funkcijoms reikia klaviatūros.
-
-## Troleibusas
-
-### Mygtukai
-
-Aštuoni mygtukai yra prietaisų skydelyje: penki apvalūs dešinėje vairo pusėje, o signalas, salono šviesa ir stiklo šildymas – klavišai kairėje. Vairuotojas gali nusitaikyti į mygtuką ir spustelėti pele arba naudoti klavišą.
-
-| Mygtukas | Klavišas | Ką daro | Kas gali valdyti |
-|---|---|---|---|
-| TINKLAS | P | Įjungia srovę, be jos nėra traukos | Vairuotojas |
-| ŽIBINTAI | L | Priekiniai žibintai | Vairuotojas |
-| SALON. | N | Salono šviesa | Vairuotojas |
-| ŠILUMA | H | Šildo saloną | Vairuotojas |
-| VALYT. | K | Nuvalo sniegą nuo stiklo | Vairuotojas |
-| STIKL. | J | Šildo priekinį stiklą, ištirpdo šerkšną | Vairuotojas |
-| SIGN. | C | Trumpas garso signalas, kol baterija neišsekusi | Vairuotojas |
-| DURYS | O | Visos trys durys kartu, tik stovint | Vairuotojas |
-
-Paspauskite **Y** ir vietoje artimųjų šviesų įsijungs tolimosios. Ekrane užsidegs mėlynas indikatorius. Tolimosios šviesos apšviečia ir daugiau snaigių. Dar kartą paspaudę **Y** grįšite prie artimųjų šviesų.
-
-Tinklą galima įjungti tik paėmus dėžę.
-
-### Važiavimas
-
-- Traukai reikia: vairuotojo, srovės, abiejų ūsų, uždarytų durų, pasirinktos linijos ir nesugedusio troleibuso.
-- Didžiausias greitis 50 km/h, atbulomis apie 10 km/h. Iki 25 km/h įsibėgėjama per maždaug 9 s.
-- Vairavimo pagalba įjungta iš karto. Ją galima išjungti nustatymuose.
-- Ledas ir pūga prailgina stabdymą.
-- Keleiviai gali vaikščioti salone važiuojant, bet išlipti gali tik sustojus.
-- Į kabiną patenkama pro tarpą prie priekinių durų. Šalia vairuotojo telpa visa įgula.
-- Salone yra 16 sėdimų vietų. Atsisėdus svorio centras pažemėja.
-
-### Priekinis stiklas
-
-- **Sniegas** greičiau kaupiasi važiuojant ir per pūgą. Valytuvai nuvalo tik savo lanką. Apledėję jie juda lėčiau, o išjungti grįžta į pradinę padėtį.
-- **Šerkšnas** auga nuo kraštų. Visas stiklas apšąla maždaug per 3 min, per pūgą greičiau. Kai salone šilčiau nei +10 °C, auga 2,5 karto lėčiau.
-- **Stiklo šildymas** įšyla palaipsniui. Tirpstant šerkšnui ant stiklo lieka vandens lašų. Be srovės jis greitai eikvoja bateriją.
-- Kai stiklas užsninga arba apšąla, vairuotojas gauna užuominą ekrane.
-- Vaizdas iš išorės [V] stiklą apeina.
-
-Pirmą kartą per pamainą pajudėjus visa įgula išgirsta išvykimo garsą (`public/departure.wav`).
-
-### Kas gali sugesti
-
-- **Iešmas greičiau nei 40 km/h:** nukrenta vienas ūsas ir 3 s dingsta srovė.
-- **Per didelis nuokrypis nuo laidų** (apie 2,6 m): nukrenta ūsas. Reikia sustoti ir sulygiuoti iš naujo.
-- **Kelio kraštas** (apie 4,5 m): troleibusas staiga sustoja, korpusas nukenčia pagal greitį. Iš 36 km/h netenkama apie 16 %.
-- **Stovinti mašina ar kita kliūtis:** troleibusas sustoja, korpusas nukenčia taip pat kaip nuo kelio krašto. Dažniausiai nukrenta ir ūsas.
-- **Gedimas** gali įvykti po dviejų per greitų važiavimų per iešmą arba kai korpuso būklė nukrinta žemiau 65 %. Naudokite įrankius ir dalis arba depo raktą.
-- **Korpusą** iki 100 % sutaiso dalys, panaudotos salone turint įrankius.
-
-### Baterija ir šiluma
-
-- Esant srovei baterija kraunasi. Be srovės ją eikvoja šildymas, stiklo šildymas, žibintai, salono šviesa ir valytuvai.
-- Kai be srovės baterija išsenka, visi jie išsijungia.
-- Šildant uždarytomis durimis salonas artėja prie +23 °C, atidarytomis – tik prie +2 °C.
-- Žaidėjai sušyla, kai salone daugiau nei +3 °C.
-
-## Žaidėjas
-
-- **Temperatūra.** Lauke šąlate, o pūgoje šaltis stipresnis. Laikykitės iki 2,7 m nuo draugo, kad šilumą prarastumėte lėčiau. Žemiau 33 °C prarandate sveikatą. Pašto krepšys padidina šilumos nuostolius.
-- **Energija.** Bėgant greičiau išalkstama. Energijai išsekus negalėsite bėgti ir silpsite. Šildomame salone virš +3 °C iš arbatos ir duonos paruoškite bendrą valgį. Visi sąmoningi viduje atgaus energiją, šilumą ir iki 25 sveikatos.
-- **Pastatai.** Žirmūnuose ir prie Žaliojo tilto galite įjungti šildymą ir įkrauti 1615. Kitur pastogė sulėtina vėsimą. Slėptuvėje šilta.
-- **Sveikata** pati neatsistato.
-- **Ištvermė** mažėja bėgant ir suklydus galvosūkyje.
-- **Žibintuvėlio** baterijos užtenka maždaug 7 minutėms.
-- **Gaivinimas.** Prieiti ir spausti E. Su vaistinėle grįžta 80 sveikatos, be jos 33.
-
-### Kliūtys
-
-Pro pastatus, garažus, sienas, mašinas, medžius, stulpus, tvoras, kioskus, skelbimų stulpus, tilto turėklus ir stotelių suolus pereiti negalima. Žaidėjas slysta palei jų kraštą.
-
-### Daiktai
-
-Kuprinėje yra 12 vietų. Pašto krepšį nešate atskirai. Visi turi duonos ir arbatos. Prie vidurinių durų rasite 30 vietų spintelę. Priėję prie draugo galite perduoti pasirinktą daiktą.
-
-Kiekvienas daiktas turi savo ikoną. Ji rodoma kuprinėje, spintelėje ir ekrano apačioje dešinėje, kur matosi viskas, ką neši. Ieškant atsargų iš anksto matosi, koks daiktas bus paimtas.
-
-| Daiktas | Poveikis |
-|---|---|
-| Baterija | Žibintuvėlis iki 100 % |
-| Arbata | Kūno temperatūra iki 37 °C |
-| Duona | +65 energijos, +22 sveikatos, pilna ištvermė |
-| Vaistinėlė | +60 sveikatos, pilna ištvermė, geresnis gaivinimas |
-| Striukė | Šaltis veikia maždaug 44 % silpniau |
-| Saugiklis | Šildomai patalpai atverti |
-| Įrankiai | Taisyti gedimą (3 kartai) ir korpusą |
-| Dalys | Sunaudojamos taisant |
-| Racija | 18 s rodo paštą iki 120 m atstumu, nesunaudojama |
-| Depo raktas | Vieną kartą salone atstato bateriją ir pašalina gedimą |
-
-Pastatuose po pagrindinės užduoties dar galima paimti atsargų [E].
-
-### Galvosūkiai
-
-Ekrane rodoma skaičių 1–4 seka, kurią reikia pakartoti. Suklydus pradedama iš naujo.
-
-| Prisijungę žaidėjai | Ūsai | Srovė ir gedimas |
-|---|---:|---:|
-| 1 | 3 skaičiai | 4 skaičiai |
-| 2–3 | 4 skaičiai | 5 skaičiai |
-| 4 | 5 skaičiai | 6 skaičiai |
-
-## Nakties įvykiai
-
-Po 36 s pasigirsta perspėjimas. Po 14 s prasideda 38 s pūga. Blogėja matomumas ir sukibimas, greičiau šąlate. Tarp pūgų galima išgirsti radiją ar signalizaciją, gali prigesti gatvės apšvietimas.
-
-## Keleiviai
-
-Stotelėse (6 stotys ir 6 pašto gatvės) laukia žmonės. Kai vis daugiau laiko praeina, jų atsiranda daugiau.
-
-- Sustokite ne toliau kaip 24 m nuo stotelės ir atidarykite duris. Kas ~1 s pirma išlipa tie, kuriems čia reikia, paskui įlipa po vieną laukiantį žmogų.
-- Keleiviai sėdasi į laisvas vietas ir neužima žaidėjų vietų.
-- Išlipdamas keleivis moka talonais: 8 plius 0,02 už kiekvieną nuvažiuotą metrą.
-- Kai salone šilta (>12 °C), nuotaika kyla ir keleivis duoda 1,5× (arbatpinigiai). Kai šalta (<3 °C), ji krenta. Kiekvienas smūgis atima 0,35 nuotaikos. Prastos nuotaikos keleivis moka tik pusę.
-- Pasiekus paskutinę stotį išlipa visi.
-
-## Karjera ir depas
-
-Karjera saugoma serveryje pagal atsitiktinį raktą, kurį naršyklė laiko `localStorage.career`. Pats raktas niekur nesiunčiamas kitiems žaidėjams. Kambario karjera yra jį sukūrusio žaidėjo.
-
-**Atlyginimas po pamainos (talonais):**
-
-| Eilutė | Laimėjus | Pralaimėjus |
-|---|---|---|
-| Pašto krepšys | 30 už vnt. | 15 |
-| Išgelbėtas žmogus | 60 | 30 |
-| Keleivių bilietai | visi | visi |
-| Pamaina įvykdyta | 100 + 25 už naktį | – |
-| Sutaupytas laikas | 1 už 6 s iki aušros | – |
-| Troleibuso būklė | pusė korpuso % | – |
-| Niekas nenukrito | 40 | – |
-
-**Naktys (1–12).** Laimėjus einamąją naktį atrakinama kita. Kuo vėlesnė naktis, tuo:
-
-- daugiau pašto reikia: 3 + 1 kas dvi naktis, daugiausia 6;
-- labiau šąlama lauke: +8 % už naktį, daugiausia +70 %;
-- ilgesnės ir dažnesnės pūgos;
-- mažiau atsargų stotyse (nuo 3 nakties –1, nuo 6 nakties –2);
-- daugiau keleivių.
-
-**Rangai** priklauso nuo visų uždirbtų talonų: Stažuotojas (0), Vairuotojas (300), Patyręs vairuotojas (900), Vyresnysis vairuotojas (2000), Instruktorius (4000), Depo legenda (8000).
-
-**Depo dirbtuvės.** Jas galima atidaryti iš laukimo kambario, pauzės meniu arba pabaigos ekrano. Pirkti galima tarp pamainų arba depe, kol dar nepaimtas rinkinys. Kiekvienas patobulinimas turi 3 lygius.
-
-| Patobulinimas | Kas keičiasi lygiui | Kaina |
-|---|---|---|
-| Šildymas | +4 °C tikslas, salonas šyla 40 % greičiau, žaidėjai viduje atšyla greičiau | 60 / 150 / 320 |
-| Akumuliatorius | senka 22 % lėčiau, kraunasi 30 % greičiau | 70 / 170 / 340 |
-| Ūsų gaudyklės | ūsai nenukrenta iki +0,35 m didesnio nuokrypio, iešmus galima pervažiuoti +0,9 m/s greičiau | 90 / 200 / 400 |
-| Žieminės padangos | +0,1 sukibimas ant ledo, pūga mažina sukibimą 20 % mažiau | 80 / 190 / 380 |
-| Sustiprintas korpusas | –20 % žalos | 80 / 180 / 360 |
-| Variklis | +12 % trauka | 110 / 240 / 460 |
-| Depo atsargos | į spintelę papildomai įdedama: 1 lygis – arbata ir duona, 2 lygis – dar vaistai ir striukė, 3 lygis – dar baterija, dalys ir saugiklis | 50 / 130 / 280 |
-| Uniformos | lauke šąlama 10 % lėčiau | 70 / 160 / 330 |
-
-## Taksofonas
-
-Depo kieme prie dispečerinės stovi taksofonas. Priėję spauskite **E** („Skambinti“) ir pasigirs įrašas. Jis groja, kol stovite prie taksofono. Kai nueinate toliau nei 1,9 m, įlipate į troleibusą arba spaudžiate „Padėti ragelį“, įrašas sustoja. Įrašą girdi visi šalia esantys žaidėjai.
-
-## Žaidimas kartu
-
-- Kambarys iki 4 žmonių, jungiamasi 5 ženklų kodu. Pradeda šeimininkas, kai visi pasiruošę.
-- Prasidėjus reisui nauji žaidėjai prisijungti negali. Atsijungę gali grįžti.
-- Atsijungus daiktai saugomi 45 žaidimo sekundes. Po to jie perkeliami į spintelę, o paštą vėl galima paimti iš dėžutės.
-- Yra žinutės, žyma (10 s) ir balsas, kuris tolstant tyla (iki 33 m).
-- Vieno žaidėjo reisas išsaugomas kas 10 s. Kelių žaidėjų reisas dingsta perkrovus serverį.
-
-## Kaip pridėti troleibuso mygtuką
-
-Kabinos mygtukai kuriami kode, todėl Blender modelio keisti nereikia, kol yra laisvų vietų. Naujam įjungiamam ir išjungiamam mygtukui reikia:
-
-1. [shared/vehicle.ts](shared/vehicle.ts): būsenos lauko `newBus()` ir poveikio `vehicleStep()`.
-2. [shared/game.ts](shared/game.ts): pavadinimo leidžiamų veiksmų sąraše funkcijoje `action()`.
-3. [client/instruments.ts](client/instruments.ts): mygtuko vietos ir užrašo masyve `switches`.
-4. [client/play.ts](client/play.ts): nieko, jei laukas yra `true` arba `false`. Mygtukas užsidega pats. Kitokią reikšmę reikia paversti, kaip padaryta su `horn`.
-5. [client/main.ts](client/main.ts): klavišo. Laisvi: U, X, Y, Z.
-6. [client/text.ts](client/text.ts) ir [client/ui.ts](client/ui.ts): pavadinimo ir pagalbos teksto lietuviškai ir angliškai.
-7. [client/audio.ts](client/audio.ts): garso, jei reikia.
-8. [tests/simulation.test.ts](tests/simulation.test.ts): testo.
-
-Kairėje laisvas liko vienas klavišas, tolesniems reikėtų naujos vietos ir Blender modelyje. Seni išsaugoti reisai trūkstamus laukus gauna iš `newBus()`.
+For developers, define the default and effect in [vehicle.ts](shared/vehicle.ts) and authorize the driver action in [game.ts](shared/game.ts). Add the switch location and label to [instruments.ts](client/instruments.ts), map its state in [play.ts](client/play.ts) and bind an unused key in [main.ts](client/main.ts). Supply the control name and help in [text.ts](client/text.ts) and [ui.ts](client/ui.ts). Update sound and the [simulation tests](tests/simulation.test.ts) as needed.

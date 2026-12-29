@@ -1,13 +1,11 @@
 import './style.css'
-import { GPUFeatureName as threeFeatures } from 'three/src/renderers/webgpu/utils/WebGPUConstants.js'
+import { openMenu, type Departure } from './menu.ts'
+import { loading, paint } from './loading.ts'
 import { showGuide } from './guide.ts'
 
-async function start() {
-  if (history.state?.gpuLost) {
-    const { gpuLost, ...state } = history.state
-    history.replaceState(state, '')
-    return showGuide('lost')
-  }
+async function start(intent?: Departure) {
+  loading(3, 'Starting WebGPU')
+  await paint()
   if (!window.isSecureContext) return showGuide('insecure')
 
   // Match Three's adapter preference and request only the features it knows.
@@ -25,6 +23,8 @@ async function start() {
 
   let device
   try {
+    const { GPUFeatureName: threeFeatures } =
+      await import('three/src/renderers/webgpu/utils/WebGPUConstants.js')
     const known = new Set<string>(Object.values(threeFeatures))
     const requiredFeatures = Array.from(adapter.features).filter((name): name is GPUFeatureName =>
       known.has(name),
@@ -52,18 +52,27 @@ async function start() {
     return showGuide('device')
   }
   const { boot } = await import('./main.ts')
-  await boot(renderer, inspect)
+  await boot(renderer, inspect, intent)
 }
 
-start().catch((error) => {
-  // A missing module, survey or model is a loading error, not a GPU diagnosis.
-  console.error(error)
-  const panel = document.getElementById('departure')!
-  panel.querySelector('footer span')!.textContent = 'Load failed · Įkelti nepavyko'
-  panel.querySelector('output')!.textContent = ''
-  const retry = panel.querySelector('section button') as HTMLButtonElement
-  retry.hidden = false
-  retry.textContent = 'Retry · Bandyti dar kartą'
-  retry.onclick = () => location.reload()
-  panel.hidden = false
-})
+function launch(intent?: Departure) {
+  start(intent).catch((error) => {
+    // A missing module, survey or model is a loading error, not a GPU diagnosis.
+    console.error(error)
+    const panel = document.getElementById('departure')!
+    panel.querySelector('footer span')!.textContent = 'Load failed'
+    panel.querySelector('output')!.textContent = ''
+    const retry = panel.querySelector('section button') as HTMLButtonElement
+    retry.hidden = false
+    retry.textContent = 'Return to title'
+    retry.onclick = () => location.reload()
+    panel.hidden = false
+  })
+}
+const params = new URLSearchParams(location.search)
+if (history.state?.gpuLost) {
+  const { gpuLost, ...state } = history.state
+  history.replaceState(state, '')
+  showGuide('lost')
+} else if (params.has('inspect') || params.has('balt') || params.has('world')) launch()
+else openMenu(launch)

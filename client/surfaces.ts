@@ -25,7 +25,6 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { screenPrint } from './edition.ts'
 import * as T from 'three/webgpu'
 import { canvas, grit, rng } from './art.ts'
 
@@ -115,8 +114,6 @@ export function surfaces(mats: Record<string, T.MeshStandardNodeMaterial>, diese
     glass = grit('glass')
   const night = uniform(1)
   const probe = skyline()
-  const bodyInk = diesel ? new T.Vector3(0.69, 0.32, 0.022) : new T.Vector3(0.32, 0.29, 0.23)
-  const trimInk = diesel ? new T.Vector3(0.031, 0.051, 0.097) : new T.Vector3(0.51, 0.037, 0.019)
   for (const name of ['Skirt', 'Ivory', 'Scarlet']) {
     const m = mats[name]
     Object.assign(m, paint)
@@ -149,8 +146,6 @@ export function surfaces(mats: Record<string, T.MeshStandardNodeMaterial>, diese
         .mul(0.36)
       m.clearcoatRoughnessNode = soil.mul(0.19).add(0.25)
     }
-    const plate = mix(uniform(name === 'Ivory' ? bodyInk : trimInk), vec3(0.62, 0.67, 0.72), rime)
-    m.outputNode = screenPrint.select(vec4(mix(plate, output.rgb, 0.13), output.a), output)
   }
   for (const name of [
     'Steel',

@@ -1,6 +1,6 @@
-# Paskutinis Reisas · Night mail
+# The Last Trolleybus · Night mail
 
-The [Baltupiai shift](README.md#first-departure-in-baltupiai) starts at 23:17. It keeps the survival, collection and rescue rules below and uses the [surveyed street network](geodata/README.md). Marked platforms take the place of accessible indoor rooms. The routes split on Ateities. The other route described below is available through `?classic`.
+The [Baltupiai shift](README.md#first-departure-in-baltupiai) starts on Didlaukio St. at 23:17. It keeps the survival, collection and rescue rules below and uses the [surveyed street network](geodata/README.md). Marked platforms take the place of accessible indoor rooms. The routes split on Ateities. The other route described below is available through `?classic`.
 
 ## Classic shift
 

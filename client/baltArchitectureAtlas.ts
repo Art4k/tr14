@@ -1,22 +1,5 @@
-import {
-  abs,
-  attribute,
-  varying,
-  floor,
-  fract,
-  fwidth,
-  materialColor,
-  max,
-  min,
-  mix,
-  smoothstep,
-  texture,
-  uv,
-  vec2,
-  vec3,
-} from 'three/tsl'
+import { attribute, varying, fract, mix, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl'
 import { interior, roomLight } from './windowLight.ts'
-import { screenPrint } from './edition.ts'
 import * as T from 'three/webgpu'
 import { rng } from './art.ts'
 
@@ -348,7 +331,7 @@ function paint() {
   p.textBaseline = 'middle'
   p.textAlign = 'center'
   p.font = 'bold 27px sans-serif'
-  p.fillText('VILNIAUS BALTUPIŲ PROGIMNAZIJA', 6.5 * sz, 6.5 * sz, 356)
+  p.fillText('VILNIUS BALTUPIAI SCHOOL', 6.5 * sz, 6.5 * sz, 356)
   for (let j = 6 * sz; j < 7 * sz; j++) emit.fill(22, j * side + 5 * sz, (j + 1) * side)
   p.fillStyle = '#192e43'
   p.fillRect(0, 7 * sz, side, sz)
@@ -413,30 +396,9 @@ function paint() {
   const bounce = atlas.rgb.mul(vec3(0.032, 0.039, 0.051).add(bulb.mul(atlas.a).mul(2.3)))
   material.roughnessNode = texture(normalMap, uv()).a
   const cell = vec2(uv().x, uv().y.oneMinus()).mul(8)
-  const tile = floor(cell.x).add(floor(cell.y).mul(8))
-  const printWindows = screenPrint.and(tile.greaterThanEqual(8)).and(tile.lessThan(40))
   const pane = fract(cell)
-  const panes = tile.lessThan(16).select(2, 4)
-  const dist = abs(fract(pane.x.mul(panes).add(0.5)).sub(0.5)).div(panes)
-  const frame = max(
-    smoothstep(0.009, min(0.085, fwidth(cell.x)).add(0.02), dist).oneMinus(),
-    smoothstep(0.018, 0.056, min(pane.y, pane.y.oneMinus())).oneMinus(),
-  )
-  const glass = mix(vec3(0.002, 0.006, 0.009), vec3(0.93, 0.43, 0.015), lit)
   const rooms = interior(pane, state).mul(mask).add(atlas.rgb.mul(0.032))
-  material.emissiveNode = printWindows.select(
-    mix(glass, vec3(0.24, 0.205, 0.15), frame),
-    home.select(rooms, bounce),
-  )
-  const red = tile.lessThanEqual(2).and(atlas.r.greaterThan(atlas.g.mul(1.38)))
-  const ink = red.select(
-    vec3(0.68, 0.054, 0.014),
-    tile.equal(4).select(vec3(0.52, 0.044, 0.014), atlas.rgb),
-  )
-  material.colorNode = printWindows.select(
-    atlas.rgb.mul(0.06),
-    screenPrint.select(ink, materialColor.rgb),
-  )
+  material.emissiveNode = home.select(rooms, bounce)
   return material
 }
 export function masonry() {

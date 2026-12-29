@@ -1,9 +1,8 @@
 import { illuminate, facadeRoom } from './windowLight.ts'
 import { DistrictLights, parkedLights, type LightSpot } from './districtLights.ts'
 export type { LightSpot } from './districtLights.ts'
-import { exp, materialOpacity, positionView, smoothstep, texture, uniform } from 'three/tsl'
+import { exp, materialOpacity, positionView, uniform } from 'three/tsl'
 import { mail } from '../shared/expedition.ts'
-import { screenPrint } from './edition.ts'
 import { collection } from './post.ts'
 import * as T from 'three/webgpu'
 import { V, canvas, plane, sign, rng, fade } from './art.ts'
@@ -38,10 +37,7 @@ const glowMap = fade()
 export const haloDensity = uniform(0.0185)
 // All streamed lamps use the same graph with their own opacity uniform.
 // Additive billboards fade to zero as optical depth increases.
-const core = smoothstep(0.47, 0.97, texture(glowMap).a).mul(0.68)
-const haloOpacity = materialOpacity
-  .mul(screenPrint.select(core, 1))
-  .mul(exp(positionView.z.mul(haloDensity).pow2().mul(-0.48)))
+const haloOpacity = materialOpacity.mul(exp(positionView.z.mul(haloDensity).pow2().mul(-0.48)))
 export function glow(
   parent: T.Object3D,
   x: number,
@@ -837,12 +833,12 @@ function details(B: Batch, assets: WorldAssets, s: number, b: number) {
       B.asset(assets, 'SignCrosswalk', csPt.x, 0.16, csPt.z, a)
     }
     const streets = [
-      'Antakalnio g.',
-      'Žirmūnų g.',
-      'Kalvarijų g.',
-      'Šnipiškių g.',
-      'Upės g.',
-      'Saulėtekio al.',
+      'Antakalnio St.',
+      'Žirmūnų St.',
+      'Kalvarijų St.',
+      'Šnipiškių St.',
+      'Upės St.',
+      'Saulėtekio Ave.',
     ]
     // Anchor the enamel street plate to the actual high signal post, including on curves.
     const plate = world(frame, -(curb + 0.65), back + 2.128)

@@ -30,28 +30,6 @@
   text-transform: uppercase;
   color: var(--milk);
 }
-#gpu-guide nav {
-  display: flex;
-  margin-left: auto;
-  gap: 0.33em;
-}
-#gpu-guide nav button {
-  text-align: center;
-  letter-spacing: 0.075em;
-  min-width: 2.9em;
-  min-height: 2.75em;
-  color: #becad6;
-  border-bottom: 2px solid transparent;
-}
-#gpu-guide button:focus-visible {
-  outline: 2px solid var(--milk);
-  outline-offset: 4px;
-}
-#gpu-guide nav button[aria-pressed='true'],
-#gpu-guide nav button:hover {
-  border-color: var(--signal);
-  color: var(--signal);
-}
 #gpu-guide h1 {
   margin: 0.36em 0 0.24em -0.035em;
   font-size: min(4.85vw, 3.25em);
@@ -153,10 +131,6 @@
   }
   #gpu-guide h1 {
     font-size: min(10vw, 3em);
-  }
-  #gpu-guide nav button {
-    min-height: 44px;
-    min-width: 44px;
   }
 }
 @media (max-height: 620px) and (orientation: landscape) {

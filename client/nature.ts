@@ -1,7 +1,6 @@
 import { atmosphere } from './atmosphere.ts'
 import { turbulence } from './haze.ts'
 import * as N from 'three/tsl'
-import { screenPrint } from './edition.ts'
 import * as T from 'three/webgpu'
 import { canvas, fade, rng } from './art.ts'
 import { noise } from './road.ts'
@@ -1038,12 +1037,7 @@ export function sky() {
         T.MathUtils.smoothstep(atmosphere().elevation, -8, 6) * 1.99 + 0.21,
       )
   const natural = N.mix(scattered, horizon, elevation.mul(storm.mul(-3).sub(7.2)).exp())
-  const ink = N.mix(
-    N.vec3(0.002, 0.006, 0.009),
-    N.vec3(0.01, 0.038, 0.045),
-    N.smoothstep(0.52, 0.79, raw.add(high.mul(0.04))),
-  )
-  mat.outputNode = N.vec4(screenPrint.select(ink, natural), 1)
+  mat.outputNode = N.vec4(natural, 1)
 
   const mesh = new T.Mesh(new T.SphereGeometry(1, 48, 28), mat)
   mesh.frustumCulled = false

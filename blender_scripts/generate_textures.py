@@ -558,26 +558,26 @@ def build_kiosk_spauda() -> None:
     da.ellipse([26, 36, 98, 108], fill=(28, 30, 34), outline=(235, 235, 235), width=4)
     da.ellipse([44, 52, 76, 84], fill=(230, 230, 226))
     da.text((178, 76), "ežys", font=get_font(FONT_SANS_BOLD, 56), fill=(248, 246, 244), anchor="mm")
-    da.text((485, 52), "VIENA KORTELĖ", font=get_font(FONT_SANS_BOLD, 34), fill=(248, 250, 250), anchor="mm")
-    da.text((485, 102), "VISIEMS TINKLAMS", font=get_font(FONT_SANS_BOLD, 34), fill=(248, 250, 250), anchor="mm")
+    da.text((485, 52), "ONE SIM", font=get_font(FONT_SANS_BOLD, 34), fill=(248, 250, 250), anchor="mm")
+    da.text((485, 102), "ALL NETWORKS", font=get_font(FONT_SANS_BOLD, 34), fill=(248, 250, 250), anchor="mm")
     da.text((760, 78), "9", font=get_font(FONT_SANS_BOLD, 108), fill=(255, 255, 255), anchor="mm")
     da.text((885, 62), "CT/MIN", font=get_font(FONT_SANS_BOLD, 28), fill=(255, 255, 255), anchor="mm")
-    da.text((885, 104), "Į VISUS TINKLUS", font=get_font(FONT_SANS_BOLD, 22), fill=(235, 250, 248), anchor="mm")
-    de.text((485, 52), "VIENA KORTELĖ", font=get_font(FONT_SANS_BOLD, 34), fill=(110, 145, 145), anchor="mm")
+    da.text((885, 104), "ALL NETWORKS", font=get_font(FONT_SANS_BOLD, 22), fill=(235, 250, 248), anchor="mm")
+    de.text((485, 52), "ONE SIM", font=get_font(FONT_SANS_BOLD, 34), fill=(110, 145, 145), anchor="mm")
     de.text((760, 78), "9", font=get_font(FONT_SANS_BOLD, 108), fill=(155, 185, 185), anchor="mm")
 
-    # --- B. Right/Main fascia: dark crimson + circular logo + "LIETUVOS SPAUDA" (1024..2048, 0..160) ---
+    # --- B. Right/Main fascia: dark crimson + circular logo + "NIGHT NEWS" (1024..2048, 0..160) ---
     da.rectangle([1024, 0, 2048, 160], fill=(142, 24, 28))
     da.rectangle([1024, 146, 2048, 160], fill=(96, 16, 18))
     de.rectangle([1024, 0, 2048, 146], fill=(95, 18, 18))
-    # Circular white emblem with stylized crimson "LS"
+    # Circular white emblem with stylized crimson "NN"
     da.ellipse([1066, 24, 1178, 136], fill=(248, 246, 242))
     de.ellipse([1066, 24, 1178, 136], fill=(225, 205, 195))
-    da.text((1122, 82), "LS", font=get_font(FONT_SERIF_BOLD, 56), fill=(142, 24, 28), anchor="mm")
+    da.text((1122, 82), "NN", font=get_font(FONT_SERIF_BOLD, 56), fill=(142, 24, 28), anchor="mm")
     # Crisp white serif LIETUVOS SPAUDA
     f_ls = get_font(FONT_SERIF_BOLD, 80)
-    da.text((1604, 80), "LIETUVOS SPAUDA", font=f_ls, fill=(252, 250, 246), anchor="mm")
-    de.text((1604, 80), "LIETUVOS SPAUDA", font=f_ls, fill=(242, 224, 205), anchor="mm")
+    da.text((1604, 80), "NIGHT NEWS", font=f_ls, fill=(252, 250, 246), anchor="mm")
+    de.text((1604, 80), "NIGHT NEWS", font=f_ls, fill=(242, 224, 205), anchor="mm")
 
     # --- C. Side Coffee Poster: "Visada šviežia kava 2.99" (0..512, 160..840) ---
     for yy in range(160, 840):
@@ -588,17 +588,17 @@ def build_kiosk_spauda() -> None:
         da.line([(0, yy), (512, yy)], fill=(r, g, b))
         de.line([(0, yy), (512, yy)], fill=(int(r * 0.28), int(g * 0.22), int(b * 0.18)))
     f_kav = get_font(FONT_SANS_BOLD, 74)
-    da.text((34, 220), "Visada", font=f_kav, fill=(252, 250, 246), anchor="lm")
-    da.text((34, 300), "šviežia", font=f_kav, fill=(252, 250, 246), anchor="lm")
-    da.text((34, 380), "kava", font=f_kav, fill=(252, 250, 246), anchor="lm")
-    de.text((34, 220), "Visada", font=f_kav, fill=(135, 125, 110), anchor="lm")
-    de.text((34, 300), "šviežia", font=f_kav, fill=(135, 125, 110), anchor="lm")
-    de.text((34, 380), "kava", font=f_kav, fill=(135, 125, 110), anchor="lm")
+    da.text((34, 220), "Always", font=f_kav, fill=(252, 250, 246), anchor="lm")
+    da.text((34, 300), "fresh", font=f_kav, fill=(252, 250, 246), anchor="lm")
+    da.text((34, 380), "coffee", font=f_kav, fill=(252, 250, 246), anchor="lm")
+    de.text((34, 220), "Always", font=f_kav, fill=(135, 125, 110), anchor="lm")
+    de.text((34, 300), "fresh", font=f_kav, fill=(135, 125, 110), anchor="lm")
+    de.text((34, 380), "coffee", font=f_kav, fill=(135, 125, 110), anchor="lm")
     # Price bubble 2.99
     da.ellipse([308, 360, 474, 526], fill=(252, 250, 246))
     de.ellipse([308, 360, 474, 526], fill=(125, 115, 102))
     da.text((391, 444), "2.99", font=get_font(FONT_SANS_BOLD, 66), fill=(176, 26, 30), anchor="mm")
-    # Coffee cup graphic ("Pakeliui") + dark coffee + beans
+    # Coffee cup graphic ("To go") + dark coffee + beans
     da.polygon([(115, 530), (355, 530), (318, 795), (152, 795)], fill=(214, 198, 178))
     for stripe in range(132, 342, 20):
         t_s = (stripe - 132) / 210.0
@@ -608,7 +608,7 @@ def build_kiosk_spauda() -> None:
     da.ellipse([136, 504, 334, 558], fill=(38, 22, 14))
     da.ellipse([168, 514, 242, 540], fill=(82, 54, 34))
     da.rectangle([144, 654, 326, 722], fill=(138, 22, 26, 220))
-    da.text((235, 688), "Pakeliui", font=get_font(FONT_SERIF_BOLD, 44), fill=(252, 248, 240), anchor="mm")
+    da.text((235, 688), "To go", font=get_font(FONT_SERIF_BOLD, 44), fill=(252, 248, 240), anchor="mm")
     # Roasted coffee beans at lower right
     for bx, by in [(340, 770), (376, 745), (410, 780), (446, 756), (392, 812), (454, 804)]:
         da.ellipse([bx - 22, by - 14, bx + 22, by + 14], fill=(64, 36, 22), outline=(36, 18, 10), width=2)
@@ -665,9 +665,9 @@ def build_kiosk_spauda() -> None:
     for px in (940, 1244):
         da.rectangle([px, 780, px + 272, 998], fill=(246, 246, 242), outline=(140, 142, 146), width=4)
         da.rectangle([px + 12, 796, px + 148, 868], fill=(214, 62, 46))
-        da.text((px + 80, 832), "AKCIJA", font=get_font(FONT_SANS_BOLD, 28), fill=(255, 255, 255), anchor="mm")
-        da.text((px + 136, 920), "SPAUDA • KAVA", font=get_font(FONT_SANS_BOLD, 24), fill=(48, 52, 58), anchor="mm")
-        da.text((px + 136, 956), "BILIETAI • KORTELĖS", font=get_font(FONT_SANS_BOLD, 20), fill=(82, 86, 92), anchor="mm")
+        da.text((px + 80, 832), "SALE", font=get_font(FONT_SANS_BOLD, 28), fill=(255, 255, 255), anchor="mm")
+        da.text((px + 136, 920), "NEWS • COFFEE", font=get_font(FONT_SANS_BOLD, 24), fill=(48, 52, 58), anchor="mm")
+        da.text((px + 136, 956), "TICKETS • CARDS", font=get_font(FONT_SANS_BOLD, 20), fill=(82, 86, 92), anchor="mm")
 
     # Lower weathering grime along bottom edge of kick-panels & poster
     for yy in range(960, 1024):
@@ -748,7 +748,7 @@ def build_kiosk_kebabai() -> None:
         sy = rng.randint(454, 511)
         da.rectangle([sx, sy, sx + rng.randint(1, 5), sy + rng.randint(1, 4)], fill=(72, 68, 66, rng.randint(45, 130)))
 
-    # --- B. Bright Red Rooftop "KEBABAI" Sign + Skewer Icon (0..1024, 512..736) ---
+    # --- B. Bright Red Rooftop "KEBABS" Sign + Skewer Icon (0..1024, 512..736) ---
     da.rectangle([0, 512, 1024, 736], fill=(218, 22, 26))
     de.rectangle([0, 512, 1024, 736], fill=(212, 24, 24))
     # Subtle bevel border
@@ -767,8 +767,8 @@ def build_kiosk_kebabai() -> None:
         target.rectangle([cx - 26, 704, cx + 26, 714], fill=(255, 255, 255))
     # Bold crisp KEBABAI lettering
     f_keb = get_font(FONT_SANS_BOLD, 138)
-    da.text((610, 626), "KEBABAI", font=f_keb, fill=(255, 255, 255), anchor="mm")
-    de.text((610, 626), "KEBABAI", font=f_keb, fill=(255, 248, 242), anchor="mm")
+    da.text((610, 626), "KEBABS", font=f_keb, fill=(255, 255, 255), anchor="mm")
+    de.text((610, 626), "KEBABS", font=f_keb, fill=(255, 248, 242), anchor="mm")
 
     # --- C. White Scalloped Awning Canvas (0..1024, 736..1024) ---
     da.rectangle([0, 736, 1024, 1024], fill=(238, 242, 246))
@@ -819,12 +819,12 @@ def build_kiosk_kebabai() -> None:
     # Phone number text at bottom (matching Image 5!)
     f_tel1 = get_font(FONT_SANS_BOLD, 28)
     f_tel2 = get_font(FONT_SANS_BOLD, 42)
-    da.text((1280, 388), "Užsakymai priimami tel.", font=f_tel1, fill=(32, 24, 18), anchor="mm")
+    da.text((1280, 388), "Call to order", font=f_tel1, fill=(32, 24, 18), anchor="mm")
     da.text((1280, 444), "+370 695 77 009", font=f_tel2, fill=(24, 18, 14), anchor="mm")
-    de.text((1280, 388), "Užsakymai priimami tel.", font=f_tel1, fill=(22, 16, 10), anchor="mm")
+    de.text((1280, 388), "Call to order", font=f_tel1, fill=(22, 16, 10), anchor="mm")
     de.text((1280, 444), "+370 695 77 009", font=f_tel2, fill=(18, 12, 8), anchor="mm")
 
-    # --- E. Backlit Yellow "MENIU" Board (1536..2048, 0..512) ---
+    # --- E. Backlit Yellow "MENU" Board (1536..2048, 0..512) ---
     for yy in range(0, 512):
         t = yy / 512.0
         r = clamp_u8(248 - 16 * t)
@@ -836,16 +836,16 @@ def build_kiosk_kebabai() -> None:
     f_mt = get_font(FONT_SANS_BOLD, 48)
     f_mi = get_font(FONT_SANS_BOLD, 26)
     menu_rows = [
-        ("KEBABAS LAVAŠE", "5.50 €"),
-        ("KEBABAS BANDELĖJE", "5.50 €"),
-        ("VIŠTIENOS KEBABAS", "6.00 €"),
-        ("KEBABAS LĖKŠTĖJE", "7.50 €"),
-        ("KIBINAI / ČEBUREKAI", "3.20 €"),
-        ("BULVYTĖS FRI", "2.50 €"),
-        ("KARŠTA KAVA / ARBATA", "2.00 €"),
+        ("KEBAB WRAP", "5.50 €"),
+        ("KEBAB IN A BUN", "5.50 €"),
+        ("CHICKEN KEBAB", "6.00 €"),
+        ("KEBAB PLATE", "7.50 €"),
+        ("MEAT PASTRIES", "3.20 €"),
+        ("FRIES", "2.50 €"),
+        ("COFFEE / TEA", "2.00 €"),
     ]
     for target, ink in ((da, (28, 22, 16)), (de, (26, 18, 10))):
-        target.text((1792, 62), "MENIU", font=f_mt, fill=ink, anchor="mm")
+        target.text((1792, 62), "MENU", font=f_mt, fill=ink, anchor="mm")
         target.line([(1584, 96), (2000, 96)], fill=ink, width=3)
         for idx_m, (item_txt, price_txt) in enumerate(menu_rows):
             my = 132 + idx_m * 49
@@ -1639,17 +1639,17 @@ def build_urban_props() -> None:
         da.rectangle([0, y, 512, y + 21], fill=(tone, int(tone * 0.72), int(tone * 0.48)))
         da.rectangle([0, y + 21, 512, y + 24], fill=(44, 34, 26))
         dh.rectangle([0, y, 512, y + 21], fill=170)
-    # Concrete pole/bollard (0..256, 768..1024) + Yellow Lithuanian winter grit/salt box "SMĖLIS" (256..512, 768..1024)
+    # Concrete pole/bollard (0..256, 768..1024) + Yellow Lithuanian winter grit/salt box "SAND" (256..512, 768..1024)
     for y in range(768, 1024, 4):
         for x in range(0, 256, 4):
             v = 128 + rng.randint(-16, 16)
             da.rectangle([x, y, x + 3, y + 3], fill=(v, v, v - 2))
-    # Yellow municipal grit/salt bin ("SMĖLIS") with grime near bottom
+    # Yellow municipal grit/salt bin ("SAND") with grime near bottom
     da.rectangle([256, 768, 512, 1024], fill=(208, 162, 34))
     da.rectangle([266, 780, 502, 1012], outline=(146, 110, 20), width=5)
     for ry in range(810, 990, 32):
         dh.rectangle([274, ry, 494, ry + 8], fill=175)
-    da.text((384, 888), "SMĖLIS", font=get_font(FONT_SANS_BOLD, 48), fill=(36, 32, 24), anchor="mm")
+    da.text((384, 888), "SAND", font=get_font(FONT_SANS_BOLD, 48), fill=(36, 32, 24), anchor="mm")
     for yy in range(964, 1024):
         ag = int(((yy - 964) / 60.0) * 145)
         da.line([(256, yy), (512, yy)], fill=(54, 48, 42, ag))

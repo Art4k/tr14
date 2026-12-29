@@ -1,7 +1,7 @@
 import { readSnow, snowpack } from '../shared/snowpack.ts'
 import { BUS_PHYSICS_CONFIG } from '../shared/busPhysicsConfig.ts'
 import { copyBus, interpolateBus } from './vehicleSample.ts'
-import { slot } from './edition.ts'
+
 import { gridBasis } from '../shared/expedition.ts'
 import { dist, clamp, type Point } from '../shared/route.ts'
 import { position, walk, type Game, type Player } from '../shared/game.ts'
@@ -86,9 +86,8 @@ export class Link {
         this.rewind()
         this.resume = { type: 'resume', code: m.code, token: m.token }
         const resume = JSON.stringify(this.resume)
-        sessionStorage[slot('rejoin')] = resume
-        if (!m.solo) sessionStorage[slot('crewActive')] = '1'
-        localStorage[slot('lastRoom')] = resume
+        sessionStorage['rejoin'] = resume
+        localStorage['lastRoom'] = resume
       }
       if (m.state) {
         this.lastState = performance.now()
@@ -125,7 +124,6 @@ export class Link {
     }
   }
   close() {
-    delete sessionStorage[slot('crewActive')]
     const old = this.ws
     this.ws = undefined
     old?.close()

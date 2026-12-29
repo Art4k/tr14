@@ -5,6 +5,7 @@
   background: radial-gradient(ellipse at 68% 42%, #283331e8, #080f19f7 76%);
 }
 .wallet .sheet {
+  padding: 1.2em;
   width: min(94vw, 1150px, 146vh);
   max-height: 96vh;
 }

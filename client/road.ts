@@ -1,5 +1,4 @@
 import * as N from 'three/tsl'
-import { screenPrint } from './edition.ts'
 import * as T from 'three/webgpu'
 import { canvas, rng } from './art.ts'
 import { curb } from '../shared/obstacles.ts'
@@ -413,15 +412,7 @@ export function road() {
   const albedo = district.select(salted, near)
   mat.colorNode = albedo.mul(N.mix(N.vec3(1), wide.div(0.45), 0.24))
   const asphalt = N.texture(normalMap, local)
-  mat.roughnessNode = screenPrint.select(0.89, asphalt.a)
-
-  const tar = N.vec3(0.004, 0.01, 0.015).add(albedo.g.mul(N.vec3(0.045, 0.065, 0.063)))
-  const ink = N.mix(
-    tar,
-    N.vec3(0.72, 0.37, 0.025),
-    N.smoothstep(0.025, 0.16, N.output.r.sub(N.output.b)),
-  )
-  mat.outputNode = N.vec4(screenPrint.select(ink, N.output.rgb), N.output.a)
+  mat.roughnessNode = asphalt.a
 
   return { material: mat, district }
 }

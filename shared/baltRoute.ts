@@ -1,4 +1,4 @@
-import { district, type Survey, type Way } from './baltGeo.ts'
+import { district, reliefStops, type Survey, type Way } from './baltGeo.ts'
 import { clamp, dist, doors, local, world, type Point, type Pose } from './route.ts'
 
 // Signed OSM way IDs follow the direction of travel. Both routes share
@@ -13,7 +13,9 @@ const east = [328144833, -826080659, -392717722, 348713722, 1137214041]
 
 // The return platforms share names with the outward platforms. Use the
 // specific right-hand stop markers, including the one round the last turn.
-const commonStops = [1429780893, 1429780907, 775878094, 3349788850]
+// Start westbound on Didlaukio hill. Keep the approach as negative
+// chainage so reversing and driving back downhill continue to work.
+const commonStops = [3349788850, ...reliefStops.map((m) => m[3])]
 const westStops = [661485501, 1430422541]
 const eastStops = [1247536197, 763111765, 930390497]
 
@@ -143,10 +145,22 @@ function nearest(samples: Pose[], p: Point) {
   return at
 }
 
+// The historic stop names remain intact in the survey and on the server.
+export function stopLabel(name: string) {
+  if (name === 'Mykolo Romerio universitetas') return 'Mykolas Romeris University'
+  if (name === 'Pramogų arena') return 'Entertainment Arena'
+  if (name === 'Ozo žiedas') return 'Ozo Roundabout'
+  if (name === 'Šeškinės kalvos') return 'Šeškinės Hills'
+  if (name === '2-asis paplūdimys') return 'Beach 2'
+  return name.replace(/ st\.$/, ' St.')
+}
+
 function build(ways: Map<number, Way>, toEast: boolean): Route {
   const samples = lane(ways, approach.concat(toEast ? east : west), toEast)
   const stops = commonStops.concat(toEast ? eastStops : westStops).map((id) => {
-    const mark = district.points.find((m) => m[3] === id && m[0] === 'bus_stop')
+    const mark = (id < 0 ? reliefStops : district.points).find(
+      (m) => m[3] === id && m[0] === 'bus_stop',
+    )
     if (!mark) throw Error(`Missing Baltupiai stop ${id}`)
     const [, x, z, , name] = mark
     const platform = { x, z }

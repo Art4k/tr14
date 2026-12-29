@@ -1,3 +1,4 @@
+import { landmark, streetLabel } from './baltLabels.ts'
 import { stationary } from '../shared/busDynamics.ts'
 import { fleet } from '../shared/fleet.ts'
 // North-up field map. Survey coordinates are already in metres, with positive
@@ -5,7 +6,7 @@ import { fleet } from '../shared/fleet.ts'
 import { branch, position, type Game, type Player } from '../shared/game.ts'
 import { clamp, dist, sites, type Point } from '../shared/route.ts'
 import { district, ground, limits, path } from '../shared/baltGeo.ts'
-import { chainage, forkDistance, haltsAt, terminus, track } from '../shared/baltRoute.ts'
+import { chainage, forkDistance, haltsAt, stopLabel, terminus, track } from '../shared/baltRoute.ts'
 import {
   mail,
   mailQuota,
@@ -17,7 +18,7 @@ import {
   placeName,
   departure,
 } from '../shared/expedition.ts'
-import { esc, pref, tr } from './text.ts'
+import { esc } from './text.ts'
 
 const ink = '#203b48',
   cream = '#fff9e8',
@@ -25,10 +26,10 @@ const ink = '#203b48',
   green = '#34705d'
 const ids = Array.from({ length: sites.length + mail.length }, (_, i) => i)
 const controls = [
-  ['in', '+', 'Zoom in', 'Priartinti'],
-  ['out', '−', 'Zoom out', 'Atitolinti'],
-  ['locate', '◎', 'Find me', 'Mano vieta'],
-  ['fit', '⤢', 'Show both routes', 'Abu maršrutai'],
+  ['in', '+', 'Zoom in'],
+  ['out', '−', 'Zoom out'],
+  ['locate', '◎', 'Find me'],
+  ['fit', '⤢', 'Show both routes'],
 ]
 const style = `
 .balt-sheet{position:relative;overflow:hidden;background:#dcd8c7}
@@ -65,19 +66,8 @@ export function baltAtlas(g: Game, p: Player) {
     .map(({ id, title }, n) => {
       const done = marked(g, id)
       const role =
-        [
-          tr('Start', 'Pradžia'),
-          tr('Heat', 'Šiluma'),
-          'Ona',
-          'Jonas',
-          tr('Heat', 'Šiluma'),
-          tr('Shelter', 'Slėptuvė'),
-        ][id] ??
-        (!done
-          ? tr('Mail', 'Paštas')
-          : loaded(g, id - sites.length)
-            ? tr('Carried', 'Nešama')
-            : tr('Aboard', 'Vežama'))
+        ['Start', 'Heat', 'Ona', 'Jonas', 'Heat', 'Shelter'][id] ??
+        (!done ? 'Mail' : loaded(g, id - sites.length) ? 'Carried' : 'Aboard')
       return `<button data-cmd="mark:${id}" class="${done ? 'complete' : id === goal ? 'selected' : ''}">
       <b>${done ? '✓' : n + 1}</b><span>${esc(title)}</span><small>${role}</small></button>`
     })
@@ -90,28 +80,22 @@ export function baltAtlas(g: Game, p: Player) {
     .join('')
   const nav = controls
     .map(
-      ([key, symbol, en, lt]) =>
-        `<button data-view="${key}" aria-label="${tr(en, lt)}" title="${tr(en, lt)}">${symbol}</button>`,
+      ([key, symbol, label]) =>
+        `<button data-view="${key}" aria-label="${label}" title="${label}">${symbol}</button>`,
     )
     .join('')
   const last = mail[g.lastMail]
   return `<style>${style}</style>
-    <header class="exp-title"><b>02</b><div><small>VILNIUS &nbsp; / &nbsp; ${tr('LEFT', 'LIKO')} ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}</small>
-      <h2>Baltupiai</h2></div><button data-cmd="back"><kbd>M</kbd> ${tr('Close', 'Uždaryti')}</button></header>
-    <p>${tr(
-      'Select a stop to guide the crew. Bring at least one survivor and the required mailbags to the final stop.',
-      'Pasirinkite bendrą kelionės tikslą. Į galinę stotelę atvežkite bent vieną žmogų ir reikiamą skaičių pašto krepšių.',
-    )}</p>
+    <header class="exp-title"><b>02</b><div><small>VILNIUS &nbsp; / &nbsp; Time left ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}</small>
+      <h2>Baltupiai</h2></div><button data-cmd="back"><kbd>M</kbd> Close</button></header>
+    <p>Select a stop to guide the crew. Bring at least one survivor and the required mailbags to the final stop.</p>
     <div class="atlas-body"><div>
-      <div class="balt-sheet"><canvas role="img" aria-label="${tr('Baltupiai streets, route and crew', 'Baltupių gatvės, maršrutas ir įgula')}"></canvas>
-        <nav>${nav}</nav><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap ${tr('contributors', 'autoriai')} · ODbL</a>
+      <div class="balt-sheet"><canvas role="img" aria-label="Baltupiai streets, route and crew"></canvas>
+        <nav>${nav}</nav><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · ODbL</a>
       </div>
-      <div class="rail">${choice}<span>✉ ${delivered(g)}/${mailQuota(g)} · ${tr('Saved', 'Išgelbėta')} ${g.rescued.filter(Boolean).length}/2</span></div>
-      <div class="pack-tip">${tr(
-        'Drag to pan · Wheel to zoom · Change lines while stopped before the fork.',
-        'Vilkite žemėlapį · Ratuku keiskite mastelį · Maršrutą keiskite sustoję prieš išsišakojimą.',
-      )}</div>
-      ${last ? `<p class="letter">${esc(placeName(g.lastMail + sites.length, b, true))} · “${esc(last.note[+pref.lt])}”</p>` : ''}
+      <div class="rail">${choice}<span>✉ ${delivered(g)}/${mailQuota(g)} · Saved ${g.rescued.filter(Boolean).length}/2</span></div>
+      <div class="pack-tip">Drag to pan · Wheel to zoom · Change lines while stopped before the fork.</div>
+      ${last ? `<p class="letter">${esc(placeName(g.lastMail + sites.length, b, true))} · “${esc(last.note)}”</p>` : ''}
     </div><div class="waypoints">${rows}</div></div>`
 }
 
@@ -162,7 +146,7 @@ function vectorMap() {
     if (!layers.has(key)) layers.set(key, new Path2D())
     return layers.get(key)!
   }
-  for (const [kind, ring, , name, holes] of district.areas) {
+  for (const [kind, ring, id, name, holes] of district.areas) {
     const area = layer(areas, kind)
     append(area, ring, true)
     for (const hole of holes) append(area, hole, true)
@@ -170,7 +154,7 @@ function vectorMap() {
       labels.push(
         centre(
           ring,
-          name.replace(/^Vilniaus /, ''),
+          landmark(id, name),
           kind === 'water' ? '#215469' : '#355342',
           kind === 'school' ? 0.52 : 0,
         ),
@@ -186,7 +170,7 @@ function vectorMap() {
     append(out, house.ring, true)
     for (const hole of house.holes ?? []) append(out, hole, true)
     if (house.name && house.name.length < 29)
-      labels.push(centre(house.ring, house.name, ink, retail ? 0.4 : 0.9))
+      labels.push(centre(house.ring, landmark(house.id, house.name), ink, retail ? 0.4 : 0.9))
     else if (house.address && house.levels > 1)
       labels.push(centre(house.ring, house.address.split(' ').at(-1)!, ink, 1.9))
   }
@@ -206,7 +190,7 @@ function vectorMap() {
       streetLabels.push({
         x: x + dx / 2,
         z: z + dz / 2,
-        name,
+        name: streetLabel(name),
         color: '#515446',
         min,
         angle: Math.atan(dz / (dx || 0.001)),
@@ -291,7 +275,7 @@ function base(
   }
 }
 
-type Pin = { id: number; x: number; y: number }
+type Pin = { id: number; x: number; y: number; fill: string; number: number }
 const cache = { key: '', paper: undefined as HTMLCanvasElement | undefined }
 
 function render(
@@ -404,15 +388,18 @@ function render(
         ctx.lineTo(x, y)
         ctx.stroke()
         dot(a.x, a.y, 2.4, fill)
-        dot(x, y, id === goal ? 12 : 10.8, fill)
-        ctx.fillStyle = cream
-        ctx.font = 'bold 12px Arial,sans-serif'
-        ctx.fillText(String(i + 1), x, y + 0.6)
-        pins.push({ id, x, y })
+        pins.push({ id, x, y, fill, number: i + 1 })
         return
       }
     }
   })
+  // Draw badges last so another stop's leader cannot cover a digit.
+  ctx.font = 'bold 12px Arial,sans-serif'
+  for (const { id, x, y, fill, number } of pins) {
+    dot(x, y, id === goal ? 12 : 10.8, fill)
+    ctx.fillStyle = cream
+    ctx.fillText(String(number), x, y + 0.6)
+  }
   function place(x: number, y: number, name: string, color: string, angle = 0) {
     const c = Math.abs(Math.cos(angle)),
       s = Math.abs(Math.sin(angle)),
@@ -432,11 +419,11 @@ function render(
     const a = screen(q),
       isMe = q.id === p.id
     dot(a.x, a.y, isMe ? 6 : 5, isMe ? '#ffbf43' : '#84eef6', ink)
-    place(a.x, a.y - 15, isMe ? tr('You', 'Jūs') : q.name, ink)
+    place(a.x, a.y - 15, isMe ? 'You' : q.name, ink)
   }
   for (const halt of haltsAt(b)) {
     const a = screen(halt),
-      name = halt.name.replace(/ st\.$/, '')
+      name = stopLabel(halt.name).replace(/ St\.$/, '')
     if (a.x < 0 || a.y < 0 || a.x > w || a.y > h) continue
     for (const dy of [-16, 16, -32, 32]) {
       if (place(a.x, a.y + dy, name, ink)) break
@@ -482,7 +469,7 @@ function render(
   ctx.restore()
 
   ctx.font = 'bold 13px Arial,sans-serif'
-  tag(27, 17, tr('N', 'Š'), ink)
+  tag(27, 17, 'N', ink)
   ctx.beginPath()
   ctx.moveTo(27, 26)
   ctx.lineTo(35, 51)
@@ -493,12 +480,7 @@ function render(
   const meters = [10, 20, 50, 100, 200, 500, 1000, 2000].find((m) => m * scale >= 40) ?? 2000
   ctx.font = 'bold 11px Arial,sans-serif'
   ctx.textAlign = 'left'
-  tag(
-    14,
-    h - 27,
-    meters + ' m  ·  ' + Math.round(ground(g.bus.x, g.bus.z)) + ' m ' + tr('ASL', 'v.j.l.'),
-    ink,
-  )
+  tag(14, h - 27, meters + ' m  ·  ' + Math.round(ground(g.bus.x, g.bus.z)) + ' m ASL', ink)
   const half = meters * scale * 0.5
   ctx.fillStyle = ink
   ctx.fillRect(14, h - 16, half * 2, 5)

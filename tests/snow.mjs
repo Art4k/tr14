@@ -79,15 +79,7 @@ try {
     { times: 1 },
   )
   await page.goto(base + (process.env.CLASSIC ? '/?classic' : '/'), { waitUntil: 'domcontentloaded' })
-  await page.waitForFunction(
-    () => parseInt(document.querySelector('#departure output').textContent) > 12,
-  )
-  await page.evaluate(() => document.fonts.ready)
-  await snap('loading')
-  assert(await page.locator('#ui').evaluate((node) => node.inert))
-  release()
-  await page.waitForSelector('body[data-ready]', { state: 'attached', timeout: 85000 })
-  await assertRenderer(page)
+  assert(await page.locator('#departure').isHidden())
   await page.evaluate(() => {
     document.addEventListener(
       'click',
@@ -103,10 +95,19 @@ try {
         !document.querySelector('#ui').inert
       )
         window.firstFrame = performance.now() - window.clicked
-    }).observe(document.querySelector('#hud'), { attributes: true })
+    }).observe(document, { subtree: true, attributes: true })
   })
   await cmd('solo')
-  await page.waitForSelector('#hud.play')
+  await page.waitForFunction(
+    () => parseInt(document.querySelector('#departure output').textContent) > 12,
+  )
+  await page.evaluate(() => document.fonts.ready)
+  await snap('loading')
+  assert(await page.locator('#ui').evaluate((node) => node.inert))
+  release()
+  await page.waitForSelector('body[data-ready]', { state: 'attached', timeout: 85000 })
+  await assertRenderer(page)
+  await page.waitForSelector('#hud.play', { timeout: 90000 })
   await page.waitForSelector('#departure', { state: 'hidden' })
   const stages = await page.evaluate(() => window.stages)
   console.log(
@@ -115,7 +116,7 @@ try {
     'stages',
     stages.join(' '),
   )
-  assert(stages.includes('38%') && stages.includes('85%'))
+  assert(stages.includes('25%') && stages.includes('98%'))
   assert(!(await page.locator('#ui').evaluate((node) => node.inert)))
   for (const k of ['e', 'e', 'e', 'p', 'l', 'k', 'j', 'o']) await key(k)
   await wait(() => b?.driver && b.open === 0, 'cab')
@@ -128,8 +129,6 @@ try {
   await wait(() => b.v === 0, 'stop')
   await page.keyboard.up('Space')
   await snap('tracks')
-  await key('F3')
-  await snap('loads')
   console.log({ maxSink, updates, body: b.body })
   assert(maxSink > 0.015 && updates > 30)
   assert.equal(firstFull, 1)
@@ -137,7 +136,7 @@ try {
   await cmd('quit')
   await cmd('continue')
   await wait(() => firstFull >= 2, 'resume terrain')
-  await page.waitForSelector('#hud.play')
+  await page.waitForSelector('#hud.play', { timeout: 90000 })
   assert(resumeCells > 300)
   console.log('Restored', resumeCells, 'snow cells')
   await key('Escape')

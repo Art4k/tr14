@@ -1,14 +1,14 @@
 import { loading, paint, ready } from './loading.ts'
 import { publishTelemetry } from './telemetry.ts'
-import { tyreHud } from './tyreHud.ts'
-import { selectEdition, slot } from './edition.ts'
+import type { Departure } from './menu.ts'
+import { setQuality } from './preferences.ts'
 import { modelOf } from '../shared/fleet.ts'
 import type { WebGPURenderer } from 'three/webgpu'
 import { Link, Voice } from './net.ts'
 import { Sound } from './audio.ts'
 import { useDistrict } from '../shared/baltGeo.ts'
 import { UI, by } from './ui.ts'
-import { districtMode, pref, save, setQuality, tr } from './text.ts'
+import { districtMode, pref } from './text.ts'
 import { clamp } from '../shared/route.ts'
 import { context, driving, districtSpawn, fresh, newPlayer } from '../shared/game.ts'
 import type { Input } from '../shared/vehicle.ts'
@@ -24,7 +24,7 @@ async function readSurvey() {
   useDistrict(map, dem)
 }
 
-export async function boot(renderer: WebGPURenderer, inspect: boolean) {
+export async function boot(renderer: WebGPURenderer, inspect: boolean, intent?: Departure) {
   if (inspect) {
     await (await import('./inspect.ts')).inspect(renderer)
     ready()
@@ -32,46 +32,46 @@ export async function boot(renderer: WebGPURenderer, inspect: boolean) {
   }
   const params = new URLSearchParams(location.search)
   if (params.has('ultra')) setQuality(3)
-  if (params.get('style') === 'print' && !(params.has('day') && params.has('balt'))) selectEdition(true)
   const net = new Link(),
     audio = new Sound(),
     voice = new Voice(net)
   const ui = new UI(net, audio, voice)
-  const tyreDisplay = tyreHud()
-  if (/[?&](world|balt)=/.test(location.search)) by('ui').style.display = 'none'
-  loading(12, 'Preparing the city', 'Ruošiamas miestas')
+  const inspecting = !intent
+  if (inspecting) by('ui').style.display = 'none'
+  else {
+    audio.volume = pref.volume
+    audio.begin()
+  }
+  loading(12, 'Reading the street survey')
   await paint()
-  const inspecting = params.has('world') || params.has('balt')
-  // An interrupted crew member has 45 seconds to reclaim their seat. Bring
-  // up the networked menu before importing the procedural world. Keep the
-  // surveyed road data ready for district snapshots while art loads.
-  let returning =
-    !inspecting && !!sessionStorage[slot('crewActive')] && !!sessionStorage[slot('rejoin')]
   await readSurvey()
-  if (returning) {
-    by('ui').classList.add('returning')
-    ready()
-    document.body.dataset.ready = 'true'
-  } else loading(25, 'Loading streets and vehicles', 'Įkeliamos gatvės ir transportas')
+  // Reclaim the player's seat before heavy world construction. New shifts
+  // wait for the first frame so the clock doesn't run during loading.
+  if (intent && intent.type !== 'create') {
+    loading(20, 'Contacting dispatch', () => ui.cmd('quit'))
+    await ui.connect(intent)
+  }
+  const fleetModel = net.current?.bus.model ?? pref.model
+  const district = net.current?.bus.district ?? districtMode()
+  loading(25, 'Loading streets and vehicles')
   await paint()
   const [{ makeScene }, { Playing }] = await Promise.all([import('./scene.ts'), import('./play.ts')])
   let assets = 0
-  const v = await makeScene(renderer, () => {
-    if (!returning)
-      loading(25 + 13 * ++assets, 'Loading streets and vehicles', 'Įkeliamos gatvės ir transportas')
+  const v = await makeScene(renderer, fleetModel, () => {
+    loading(25 + 13 * ++assets, 'Loading streets and vehicles')
   })
   const game = new Playing(v)
   v.size(pref.scale)
-  if (!returning) loading(72, 'Preparing the route', 'Ruošiamas maršrutas')
+  loading(72, 'Preparing the route')
   await paint()
   game.reset()
-  // Warm the actual starting camera before enabling a new shift. The
-  // local preview never connects to a server.
-  if (!inspecting && !returning) {
+  // Both lobby clients compile the starting view before the crew can
+  // ready up. Guests use the host's route and model, leaving preferences intact.
+  if (intent?.type === 'create' || net.current?.phase === 'lobby') {
     const preview = fresh()
     const player = (preview.players.preview = newPlayer('preview', '', 0))
-    preview.bus.model = modelOf(pref.model)
-    if (districtMode()) {
+    preview.bus.model = fleetModel
+    if (district) {
       districtSpawn(preview)
       districtSpawn(preview, player)
     }
@@ -80,22 +80,20 @@ export async function boot(renderer: WebGPURenderer, inspect: boolean) {
     game.reset()
     by('markers').replaceChildren()
   }
-  if (!returning) {
-    loading(91, 'Lighting the streets', 'Įjungiamas gatvių apšvietimas')
-    await paint()
-    // Present the first frame behind the loading artwork before enabling input.
-    v.menu(performance.now() / 1000)
-    await paint()
+  loading(91, 'Lighting the streets')
+  await paint()
+  if (intent?.type === 'create') {
+    loading(95, 'Contacting dispatch', () => ui.cmd('quit'))
+    await ui.connect(intent)
   }
+  if (intent && net.current?.phase !== 'lobby') loading(98, 'Preparing departure')
   const held = new Set<string>(),
     down = (k: string) => +held.has(k)
   let input = 0,
-    last = 0,
     fps = 0,
     lastTime = 0,
     frames = 0,
     scale = pref.scale,
-    frameTime = 0,
     wasPlaying = false,
     hudTime = 0
   let needsResize = false
@@ -139,11 +137,9 @@ export async function boot(renderer: WebGPURenderer, inspect: boolean) {
         p = g?.players[net.id]
       if (driverOnly.has(act) && g && p && !driving(g, p)) {
         if (p.inside || (act === 'doors' && ['closed', 'enter', 'open'].includes(context(g, p))))
-          ui.notify(tr('Only the driver can use vehicle controls', 'Mygtukus valdo tik vairuotojas'))
+          ui.notify('Only the driver can use vehicle controls')
       } else if (act === 'exit' && g && p && p.inside && !driving(g, p) && !g.bus.doors) {
-        ui.notify(
-          tr('Doors closed · driver must open [O]', 'Durys uždarytos · vairuotojas turi atverti [O]'),
-        )
+        ui.notify('Doors closed · driver must open [O]')
       } else {
         net.act(act)
       }
@@ -160,13 +156,6 @@ export async function boot(renderer: WebGPURenderer, inspect: boolean) {
   window.addEventListener('keydown', (e) => {
     if (by('ui').inert) return
     const k = e.code
-    if (k === 'F3') {
-      e.preventDefault()
-      pref.perf = !pref.perf
-      if (!pref.perf) by('stats').textContent = ''
-      save()
-      return
-    }
     if (
       k === 'Tab' &&
       net.current?.phase === 'play' &&
@@ -200,28 +189,13 @@ export async function boot(renderer: WebGPURenderer, inspect: boolean) {
       if (k === 'Escape') ui.show('')
       return
     }
-    if (ui.panel === 'home' && ['ArrowUp', 'ArrowDown', 'Enter'].includes(k)) {
-      e.preventDefault()
-      const opts = Array.from(document.querySelectorAll<HTMLButtonElement>('.mainNav button:enabled'))
-      const i = opts.findIndex((o) => o.classList.contains('active'))
-      if (k === 'Enter') opts[Math.max(i, 0)].click()
-      else {
-        opts[i]?.classList.remove('active')
-        opts[(i + (k === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length].classList.add('active')
-      }
-      return
-    }
     if (ui.panel === 'puzzle' && /^Digit[1-4]$/.test(k)) {
       net.act('digit', Number(k.at(-1)))
       return
     }
-    if (['create', 'join'].includes(ui.panel) && k === 'Enter') {
-      ui.cmd('connect')
-      return
-    }
     if (ui.panel) {
       if (
-        (k === 'Escape' && !['home', 'lobby', 'won', 'lost', 'connecting'].includes(ui.panel)) ||
+        (k === 'Escape' && !['lobby', 'won', 'lost', 'connecting'].includes(ui.panel)) ||
         (ui.panel === 'inventory' && k === 'KeyI') ||
         (ui.panel === 'map' && k === 'KeyM')
       ) {
@@ -314,21 +288,10 @@ export async function boot(renderer: WebGPURenderer, inspect: boolean) {
     pendingScale: number | null = null,
     lastResizeAt = 0
   let entering = false
-  let lobbyPreview = false
   await v.renderer.setAnimationLoop((now) => {
-    // Keep a still backdrop behind the lobby. Its roster and ready state
-    // update from socket messages, even while another client warms its GPU.
+    // Lobby state is rendered by socket messages alone.
     const lobby = net.current?.phase === 'lobby'
-    if (lobby && lobbyPreview && !needsResize && v.bus.active.model === net.current?.bus.model) return
-    lobbyPreview = lobby && v.bus.active.model === net.current?.bus.model
-    if (returning && (net.current || !['home', 'connecting'].includes(ui.panel) || needsResize)) {
-      returning = false
-      by('ui').classList.remove('returning')
-    }
-    const dt = now - last
-    last = now
-    frameTime += 0.08 * (dt - frameTime)
-    // Apply any display or adaptive resolution change BEFORE rendering so the canvas is NEVER wiped black after drawing!
+    if (lobby && !by('ui').inert) return
     if (needsResize || pendingScale !== null) {
       if (pendingScale !== null) {
         scale = pendingScale
@@ -342,15 +305,14 @@ export async function boot(renderer: WebGPURenderer, inspect: boolean) {
     v.bus.select(selected)
     const switching = v.bus.active.model !== selected
     document.body.classList.toggle('loading-vehicle', switching)
-    // Keep the menu preview up while loading, but never render a different
-    // vehicle in the room during a join or reconnect.
+    // Never draw the wrong vehicle while joining or reconnecting.
     v.bus.active.root.visible = !switching || !g || g.phase === 'lobby'
     if (g && g.phase !== 'lobby' && g.players[net.id]) {
       if (!wasPlaying || switching || by('ui').inert) {
         if (!entering) {
           entering = true
           if (!by('ui').inert) {
-            loading(85, 'Preparing departure', 'Ruošiamasi išvykti')
+            loading(98, 'Preparing departure')
             return
           }
         }
@@ -364,11 +326,10 @@ export async function boot(renderer: WebGPURenderer, inspect: boolean) {
         entering = false
         ready()
         lastResizeAt = now
-        frameTime = frames = 0
+        frames = 0
         lastTime = now
       }
-      const frame = publishTelemetry(model.bus)
-      tyreDisplay(pref.perf ? frame : undefined)
+      publishTelemetry(model.bus)
       wasPlaying = true
       const driver = driving(g, p)
       if (!wasDriver && driver) {
@@ -389,19 +350,17 @@ export async function boot(renderer: WebGPURenderer, inspect: boolean) {
         ready()
       }
       if (wasPlaying) {
-        tyreDisplay()
         game.reset()
         wasPlaying = false
         wasDriver = false
       }
-      if (!returning) v.menu(now / 1000)
+      if (inspecting) v.inspectionView(now / 1000)
     }
     frames++
     if (now - lastTime > 1200) {
       fps = Math.round((frames * 1000) / (now - lastTime))
       lastTime = now
       frames = 0
-      const info = v.renderer.info
       if (pref.dynamic && wasPlaying && now > 4200 && now - lastResizeAt > 3500) {
         // The interface stays at native resolution. On Low let the GPU
         // approach a similar pixel budget on 1080p and 720p monitors.
@@ -419,27 +378,12 @@ export async function boot(renderer: WebGPURenderer, inspect: boolean) {
           lastResizeAt = now
         }
       }
-      const stats = [
-        document.body.dataset.renderer?.toUpperCase() +
-          '   ' +
-          fps +
-          ' FPS   ' +
-          frameTime.toFixed(1) +
-          ' ms   ' +
-          Math.round(scale * 100) +
-          '%',
-        info.render.drawCalls + ' draws   ' + info.render.triangles + ' tris',
-        info.memory.textures + ' tex   ' + Object.keys(g?.players || {}).length + ' crew',
-        net.latency + ' ms RTT   ' + net.delay + ' ms buffer   ' + net.tickMs.toFixed(2) + ' ms tick',
-      ].join('\n')
-      by('stats').textContent = pref.perf ? stats : ''
-      document.body.dataset.fps = String(fps)
     }
-    if (!document.body.dataset.ready) {
+    if (!document.body.dataset.ready && (inspecting || lobby || wasPlaying)) {
       ready()
       document.body.dataset.ready = 'true'
       lastTime = now
-      frames = frameTime = 0
+      frames = 0
     }
   })
 }

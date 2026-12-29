@@ -1,3 +1,5 @@
+import { streetLabel } from './baltLabels.ts'
+import { stopLabel } from '../shared/baltRoute.ts'
 import { illuminate } from './windowLight.ts'
 import { parkedLights } from './districtLights.ts'
 import * as T from 'three/webgpu'
@@ -76,7 +78,17 @@ function signal(B: Batch, p: Pose, green: boolean, label: string) {
     if (on) glow(B.group, cap.x, h, cap.z, 1.08, color, 0.52)
   }
   if (label)
-    plane(B.group, sign(label, '#ece8dc', '#222729', 6), p.x, y + 3.66, p.z, 1.29, 0.215, p.yaw, 0.13)
+    plane(
+      B.group,
+      sign(streetLabel(label), '#ece8dc', '#222729', 6),
+      p.x,
+      y + 3.66,
+      p.z,
+      1.29,
+      0.215,
+      p.yaw,
+      0.13,
+    )
 }
 function openVerge(x: number, z: number, r: number) {
   return !blockedAt(x, z, r) && !roadsAt(x, z).some((l) => gap(l, x, z) < l.way[4] / 2 + r + 0.18)
@@ -88,7 +100,7 @@ function feature(B: Batch, city: City, spots: LightSpot[], mark: Mark, lod: Tier
   if (k === 'refuge_signal') signal(B, { x, z, yaw: 0.26 }, true, name)
   if (k === 'cycle_sign') {
     B.rod(0x747780, new V(x, y, z), new V(x, y + 3.1, z), 0.055)
-    for (const [i, t] of ['Centras →', '← Ateities g.', '← Baltupiai'].entries())
+    for (const [i, t] of ['City centre →', '← Ateities St.', '← Baltupiai'].entries())
       plane(
         B.group,
         sign(t, '#244172', '#f7f5ed', 5),
@@ -289,7 +301,7 @@ function feature(B: Batch, city: City, spots: LightSpot[], mark: Mark, lod: Tier
     const top = shelter ? world({ x, z, yaw }, -1.11, 0) : p
     plane(
       B.group,
-      sign(name, '#f3ede6', '#182330', 5),
+      sign(stopLabel(name), '#f3ede6', '#182330', 5),
       top.x,
       y + 2.61,
       top.z,
@@ -339,7 +351,7 @@ function feature(B: Batch, city: City, spots: LightSpot[], mark: Mark, lod: Tier
     )
     plane(
       B.group,
-      sign(name || 'PAŠTOMATAS', '#252b32', '#fff4da', 11),
+      sign(name.replace(/ paštomatas$/, ' parcel locker') || 'PARCEL LOCKER', '#252b32', '#fff4da', 11),
       p.x,
       y + 2.068,
       p.z,

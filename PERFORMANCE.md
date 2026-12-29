@@ -1,5 +1,13 @@
 # Performance
 
+## 2026-12-29 · Title before world loading
+
+A fresh production browser session made ten requests through navigation of the title, settings, vehicle selection, both lobby forms and credits. The HTML, entry CSS, entry script, six local WOFF2 subsets and [night scene](public/night-shift.webp) totalled 407,681 bytes on disk. The shared illustration accounts for 279,764 bytes. The entry script was 19.21 kB before compression and 8.49 kB gzipped. The title requested no WebGPU adapter, room, survey, audio, vehicle or 3D engine. The Vite chunk warning still applies to the deferred 566.47 kB Three renderer.
+
+The [loading test](tests/snow.mjs) deliberately stalled the selected vehicle to verify the loading screen and input lock. That run took 16.15 seconds from New game to the first interactive HUD, including the artificial delay. This is a functional check. Cold launch time depends on the device, graphics settings, asset cache and shader compilation. The title stays usable before this work begins.
+
+The same run measured 8.29 cm peak wheel sinkage and recovered 6,222 snow cells on resume. A separate four-client Baltupiai run matched 3,242 cells after reconnect. The host received about 18.2 kB/s while driving in that local test.
+
 ## 2026-12-29 · Live apartment lighting
 
 The renderer shares a 128 × 128 RGBA8 room table across both maps. Each update uploads 64 KiB, at most 15 times per second while the shift advances. Paused frames reuse the table. The Baltupiai shader fetches one state per aperture vertex. Classic reuses the roughness texture for the glass mask and reads bay spacing per batch. These changes resolved an initial 17-texture pipeline and a 17th vertex input on the 16-slot test device.

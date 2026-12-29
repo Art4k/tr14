@@ -73,12 +73,13 @@ try {
     const issue = scenario === 'denied' ? 'adapter' : scenario
     const requests = []
     page.on('request', (r) => requests.push(new URL(r.url()).pathname))
-    await page.goto(new URL(scenario === 'device' ? '?inspect' : '?style=print', base).href)
+    await page.goto(base.href)
+    await page.locator('[data-cmd=solo]').click()
     await page.waitForSelector('body[data-gpu-issue="' + issue + '"] #gpu-guide', { timeout: 6500 })
     const guide = page.locator('#gpu-guide')
     assert.equal(await guide.locator('li').count(), 3)
     assert.equal(await page.locator('canvas,body[data-ready],body[data-renderer]').count(), 0)
-    assert.equal(await page.locator('html').getAttribute('lang'), scenario === 'device' ? 'lt' : 'en')
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en')
     if (scenario === 'device') assert.match(await guide.textContent(), /Firefox/)
     if (scenario === 'insecure') assert.match(await guide.textContent(), /HTTPS/)
     if (scenario === 'denied')
@@ -88,17 +89,13 @@ try {
     if (scenario === 'denied') {
       await guide.getByRole('button', { name: 'Copy' }).click()
       assert.equal(await page.evaluate(() => window.copied), 'edge://settings/system')
-      await guide.locator('[lang=lt]').click()
       await guide.locator('.retry').click()
-      await page.waitForSelector('html[lang=lt] body[data-gpu-issue=adapter] #gpu-guide')
+      await page.locator('[data-cmd=solo]').click()
+      await page.waitForSelector('html[lang=en] body[data-gpu-issue=adapter] #gpu-guide')
     }
-    for (const lang of ['lt', 'en']) {
-      await guide.locator('[lang=' + lang + ']').click()
-      assert.equal(await page.locator('html').getAttribute('lang'), lang)
-      assert.equal(await guide.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
-      await guide.locator('.retry').scrollIntoViewIfNeeded()
-      await guide.locator('.retry').click({ trial: true })
-    }
+    assert.equal(await guide.locator('[lang=lt]').count(), 0)
+    assert.equal(await guide.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
+    await guide.locator('.retry').click({ trial: true })
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.settings).name), 'Rūta')
     assert.deepEqual(
       requests.filter((path) => /\.glb|baltupiai|three-(render|addons|core)|main-|scene-/.test(path)),

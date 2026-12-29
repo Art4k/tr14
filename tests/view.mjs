@@ -19,7 +19,7 @@ try {
     // Keep the high-quality solo views separate from the co-op test's
     // low-resolution, two-client captures.
     await p.locator('[data-cmd=solo]').click()
-    await p.waitForSelector('#hud.play')
+    await p.waitForSelector('#hud.play', { timeout: 90000 })
     await p.waitForTimeout(800)
     await p.screenshot({ path: 'screenshots/apron.jpg', quality: 94 })
     for (const key of ['e', 'e', 'e', 'p', 'l', 'o']) {

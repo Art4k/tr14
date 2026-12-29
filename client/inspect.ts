@@ -5,7 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { vehicle } from './vehicle.ts'
 import { vehicleLights } from './scene.ts'
-import { tr } from './text.ts'
+
 export async function inspect(renderer: T.WebGPURenderer) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(20, 1, 0.025, 200)
@@ -82,23 +82,23 @@ export async function inspect(renderer: T.WebGPURenderer) {
   ]
   const bar = document.createElement('nav')
   bar.className = 'inspection'
-  bar.setAttribute('aria-label', tr('Inspection views', 'Apžiūros vaizdai'))
+  bar.setAttribute('aria-label', 'Inspection views')
   const names: Record<string, string> = {
-    open: tr('Doors', 'Durys'),
-    driver: tr('Driver’s seat', 'Vairuotojo vieta'),
-    aft: tr('Rear quarter', 'Iš galo'),
-    reference: tr('Reference', 'Palyginimas'),
-    front: tr('Front', 'Priekis'),
-    rear: tr('Rear', 'Galas'),
-    left: tr('Left', 'Kairė'),
-    right: tr('Right', 'Dešinė'),
-    roof: tr('Roof', 'Stogas'),
-    saloon: tr('Saloon', 'Salonas'),
-    cab: tr('Cab', 'Kabina'),
-    punch: tr('Ticket punch', 'Komposteris'),
-    crew: tr('Crew', 'Įgula'),
-    portrait: tr('Driver', 'Vairuotojas'),
-    night: tr('Night', 'Naktis'),
+    open: 'Doors',
+    driver: 'Driver’s seat',
+    aft: 'Rear quarter',
+    reference: 'Reference',
+    front: 'Front',
+    rear: 'Rear',
+    left: 'Left',
+    right: 'Right',
+    roof: 'Roof',
+    saloon: 'Saloon',
+    cab: 'Cab',
+    punch: 'Ticket punch',
+    crew: 'Crew',
+    portrait: 'Driver',
+    night: 'Night',
   }
   let view = 'reference'
   document.body.append(bar)
@@ -149,7 +149,7 @@ export async function inspect(renderer: T.WebGPURenderer) {
   if (params.has('clean')) bar.hidden = true
   else {
     const a = document.createElement('a')
-    a.textContent = tr('← Menu', '← Meniu')
+    a.textContent = '← Menu'
     a.href = '/'
     bar.prepend(a)
   }

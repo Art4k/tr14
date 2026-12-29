@@ -474,4 +474,4 @@ setInterval(() => {
   }
   tickMs = tickMs * 0.92 + (performance.now() - now) * 0.08
 }, 10)
-server.listen(port, host, () => console.log('Paskutinis Reisas ready at http://' + host + ':' + port))
+server.listen(port, host, () => console.log('The Last Trolleybus ready at http://' + host + ':' + port))

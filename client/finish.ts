@@ -7,9 +7,7 @@ import { smaa } from 'three/addons/tsl/display/SMAANode.js'
 import { screenLight } from './screenLight.ts'
 import { turbulence } from './haze.ts'
 import { pref } from './text.ts'
-import { screenPrint } from './edition.ts'
 import type { Winter } from './winter.ts'
-import { printShader } from './screenPrint.ts'
 
 // Reconstruct view-space position once for the weather and optical finish.
 export function finish(
@@ -90,7 +88,6 @@ export function finish(
   const excess = luma.sub(1.5).max(0)
   const ceiling = excess.div(excess.mul(0.5).add(1)).add(1.5)
   const glow = bloom(N.vec4(color.rgb.mul(ceiling.div(luma.max(1.5))), 1), 0.39, 0.54, 0.79)
-  const print = printShader(color)
   const grade = (hdr: T.Node) => N.renderOutput(hdr, T.ACESFilmicToneMapping, T.SRGBColorSpace)
   function film(q: number, day: boolean) {
     let hdr: T.Node<'vec3'> = q >= 2 ? lighting.lit : color.rgb
@@ -130,17 +127,14 @@ export function finish(
     return N.vec4(c.mul(uv.dot(uv).mul(-0.145).add(1)).add(grain.sub(0.5).mul(0.014)), 1)
   }
 
-  const inspect = new URLSearchParams(location.search).has('buffers')
+  const params = new URLSearchParams(location.search)
+  const inspect = params.has('balt') && params.has('buffers')
   const variants = new Map<number, T.Node>()
   return (daylight = false) => {
-    const ink = screenPrint.value && !daylight,
-      q = pref.quality
-    const key = ink ? -1 : q + (daylight ? 4 : 0)
+    const q = pref.quality
+    const key = q + (daylight ? 4 : 0)
     if (!variants.has(key))
-      variants.set(
-        key,
-        ink ? print : inspect && q >= 2 ? lighting.buffers(volume.sample) : film(q, daylight),
-      )
+      variants.set(key, inspect && q >= 2 ? lighting.buffers(volume.sample) : film(q, daylight))
     const output = variants.get(key)!
     if (pipeline.outputNode !== output) {
       pipeline.outputNode = output
@@ -151,8 +145,8 @@ export function finish(
     density.value = winter.fog.density
     beam.value = root.visible && winter.uniforms.light.value ? winter.amount * 0.66 : 0
     camera.updateMatrixWorld()
-    volume.enable(q >= 2 && !ink)
-    lighting.begin(q, q >= 2 && !ink, winter.uniforms.t.value)
+    volume.enable(q >= 2)
+    lighting.begin(q, q >= 2, winter.uniforms.t.value)
     pipeline.render()
     lighting.end()
   }

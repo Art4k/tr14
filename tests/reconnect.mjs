@@ -41,7 +41,6 @@ try {
   const cmd = (k) => page.locator('[data-cmd="' + k + '"]').click()
   const ready = async () => {
     await page.waitForSelector('body[data-ready]', { state: 'attached', timeout: 85000 })
-    await assertRenderer(page)
   }
   await page.goto(base.href)
   await ready()
@@ -49,6 +48,8 @@ try {
   await page.fill('#name', 'Matas')
   await page.fill('#code', code)
   await cmd('connect')
+  await page.waitForSelector('#ui:not([inert]) .lobby', { timeout: 90000 })
+  await assertRenderer(page)
   await cmd('ready')
   send('ready')
   await wait(
@@ -98,6 +99,7 @@ try {
   }
   await page.waitForSelector('#hud.play', { timeout: 85000 })
   await page.waitForSelector('#departure', { state: 'hidden' })
+  await assertRenderer(page)
   assert.deepEqual(errors, [])
   console.log(
     'Rejoined the same room and recovered position and inventory before vehicle loading finished',

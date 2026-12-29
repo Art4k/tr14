@@ -1,5 +1,9 @@
 # Asset provenance
 
+## Title, signage and dispatch
+
+The snowy illustration in `public/night-shift.webp` was generated for this project with OpenAI Imagegen. The selection strip uses hand-coded SVG profiles. The English departure announcement was generated with OpenAI Sound and filtered for a bus loudspeaker. The payphone uses the dialing and ringing from the original project recording. The English signs on kiosks and sand bins come from the project’s procedural texture generator. Only the affected image buffers changed in the GLBs.
+
 ## Lighting data
 
 The three LM-63 files under `client/ies/` come from [Three.js r188 example data](https://github.com/mrdoob/three.js/tree/r188/examples/ies), credited upstream to the [IES Library](https://ieslibrary.com/en/home). The headers identify BEGA and carry “Copyright LUMCat V”. Original attribution is retained. The manufacturer's data remains subject to its own terms.
@@ -28,7 +32,7 @@ The Ikarus 260 body, saloon, cab, rig, canvas decals and synthesized engine audi
 
 The supplied photographs remain in references/ for local evaluation. The source photographers and redistribution permissions have not been established. The comparison and overlay JPEGs also contain the supplied primary photo. Keep those files for internal review. Neither the photographs nor those two composites ship in dist/.
 
-The original vehicle mesh, procedural paint masks, upholstery, equipment, collector assemblies, canvas signs, crew, scenery, Blender-generated winter world GLBs and PBR atlases (blender_scripts/ -> public/assets/), weather shaders and generated sound layers were made in this project. The livery, fleet identifier, abbreviated VVT sign, and Lithuanian street kiosk signage ("Lietuvos Spauda", "Kebabai") reproduce authentic regional subjects for atmosphere; no rights in any operator's, manufacturer's, or brand marks are claimed. public/departure.wav is a five-second recording supplied by the project owner on 2026-12-19. Its source and redistribution permission have not been established, and it ships in dist/. Apart from it, no recordings, third-party game assets, external bus meshes, map tiles, panorama images or commercial models are used. No project-wide redistribution license has been assigned.
+The original vehicle mesh, procedural paint masks, upholstery, equipment, collector assemblies, canvas signs, crew, scenery, Blender-generated winter world GLBs and PBR atlases (blender_scripts/ -> public/assets/), weather shaders and generated sound layers were made in this project. The livery, fleet identifier and abbreviated VVT sign identify local operators. Brand marks remain with their owners. The origin and redistribution rights of the original payphone recording have not been established. No project-wide redistribution license has been assigned.
 
 The curved winter shelter is authored in `blender_scripts/build_stop.py`. The Vilnius winter poster, line diagram, stop flag and workshop glass are original procedural drawings in `client/transit.ts`. The river, fog and steam effects use generated textures.
 

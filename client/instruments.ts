@@ -3,14 +3,14 @@ import { canvas, sign, plane } from './art.ts'
 
 const pi = Math.PI
 const switches = [
-  ['power', 'TINKLAS', -0.429, 0xb32014],
-  ['lights', 'ŽIBINTAI', -0.311, 0x317752],
-  ['heat', 'ŠILUMA', -0.193, 0xae5a13],
-  ['wipers', 'VALYT.', -0.075, 0x2b7061],
-  ['doors', 'DURYS', 0.043, 0x9a2316],
-  ['horn', 'SIGN.', -1.071, 0xb32014],
-  ['cabin', 'SALON.', -1.024, 0xae7a13],
-  ['glass', 'STIKL.', -0.977, 0x317752],
+  ['power', 'POWER', -0.429, 0xb32014],
+  ['lights', 'LIGHTS', -0.311, 0x317752],
+  ['heat', 'HEAT', -0.193, 0xae5a13],
+  ['wipers', 'WIPER', -0.075, 0x2b7061],
+  ['doors', 'DOORS', 0.043, 0x9a2316],
+  ['horn', 'HORN', -1.071, 0xb32014],
+  ['cabin', 'CABIN', -1.024, 0xae7a13],
+  ['glass', 'GLASS', -0.977, 0x317752],
 ] as const
 export type States = Partial<Record<(typeof switches)[number][0], boolean>> & {
   airBar?: number

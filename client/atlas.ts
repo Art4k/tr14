@@ -13,7 +13,7 @@ import {
   coord,
   departure,
 } from '../shared/expedition.ts'
-import { esc, pref, tr } from './text.ts'
+import { esc } from './text.ts'
 
 const px = (s: number) => 36 + s * 0.374
 const py = (x: number) => 195 + x * 1.65
@@ -132,17 +132,10 @@ export function atlas(g: Game, p: Player) {
       const kind = m
         ? done
           ? loaded(g, i - sites.length)
-            ? tr('Carried', 'Nešama')
-            : tr('Aboard', 'Vežama')
-          : tr('Mail', 'Paštas')
-        : [
-            tr('Depot', 'Parkas'),
-            tr('Heat', 'Šiluma'),
-            tr('Ona', 'Ona'),
-            tr('Jonas', 'Jonas'),
-            tr('Heat', 'Šiluma'),
-            tr('Shelter', 'Slėptuvė'),
-          ][i]
+            ? 'Carried'
+            : 'Aboard'
+          : 'Mail'
+        : ['Depot', 'Heat', 'Ona', 'Jonas', 'Heat', 'Shelter'][i]
       return (
         '<button class="' +
         (done ? 'complete' : i === dest ? 'selected' : '') +
@@ -160,11 +153,7 @@ export function atlas(g: Game, p: Player) {
     .join('')
   const latest =
     g.lastMail >= 0
-      ? '<p class="letter">' +
-        mail[g.lastMail].label +
-        ' · “' +
-        mail[g.lastMail].note[+pref.lt] +
-        '”</p>'
+      ? '<p class="letter">' + mail[g.lastMail].label + ' · “' + mail[g.lastMail].note + '”</p>'
       : ''
   const lock =
     !g.picked ||
@@ -173,23 +162,20 @@ export function atlas(g: Game, p: Player) {
     (!p.inside && Math.hypot(p.x - g.bus.x, p.z - g.bus.z) > 9)
   return (
     '<header class="exp-title"><b>02</b><div><small>VILNIUS &nbsp; / &nbsp; ' +
-    tr('LEFT ', 'LIKO ') +
+    'LEFT ' +
     Math.floor(remaining / 60) +
     ':' +
     String(remaining % 60).padStart(2, '0') +
     '</small><h2>' +
-    tr('Night mail', 'Naktinis paštas') +
+    'Night mail' +
     '</h2></div><button data-cmd="back"><kbd>M</kbd> ' +
-    tr('Close', 'Uždaryti') +
+    'Close' +
     '</button></header>' +
     '<p>' +
-    tr(
-      'Bring any three mailbags and at least one survivor to Saulėtekis. Select a stop to guide the crew.',
-      'Į Saulėtekį atvežkite tris pašto krepšius ir bent vieną žmogų. Pasirinkite bendrą kelionės tikslą.',
-    ) +
+    'Bring any three mailbags and at least one survivor to Saulėtekis. Select a stop to guide the crew.' +
     '</p>' +
     '<div class="atlas-body"><div><svg class="paper" viewBox="0 0 910 416" role="img" aria-label="' +
-    tr('Route and elevation', 'Maršrutas ir aukštis') +
+    'Route and elevation' +
     '">' +
     route +
     pins +
@@ -200,7 +186,7 @@ export function atlas(g: Game, p: Player) {
     '</text></g>' +
     actors +
     '<text x="34" y="29">N →</text><text x="655" y="45" transform="rotate(84 655 45)">NERIS</text><text x="34" y="357">' +
-    tr('ELEVATION', 'AUKŠTIS') +
+    'ELEVATION' +
     ' · ' +
     elevation(-g.bus.z).toFixed(1) +
     ' m</text></svg>' +
@@ -216,7 +202,7 @@ export function atlas(g: Game, p: Player) {
           (lock ? 'disabled' : '') +
           '>' +
           (i === b ? '● ' : '○ ') +
-          (i ? tr('Western loop', 'Vakarų lankas') : tr('Direct', 'Tiesiai')) +
+          (i ? 'Western loop' : 'Direct') +
           '</button>',
       )
       .join('') +
@@ -225,17 +211,14 @@ export function atlas(g: Game, p: Player) {
     '/' +
     mailQuota(g) +
     ' · ' +
-    tr('Saved', 'Išgelbėta') +
+    'Saved' +
     ' ' +
     g.rescued.filter(Boolean).length +
     '/2</span></div>' +
     '<div class="pack-tip">' +
     (g.bus.model === 'ikarus'
-      ? tr('Choose a line while stopped before 580 m.', 'Liniją rinkitės sustoję iki 580 m.')
-      : tr(
-          'Choose a line while stopped before 580 m. At 640 and 1280 m keep below 40 km/h.',
-          'Liniją rinkitės sustoję iki 580 m. Ties 640 ir 1280 m važiuokite lėčiau nei 40 km/h.',
-        )) +
+      ? 'Choose a line while stopped before 580 m.'
+      : 'Choose a line while stopped before 580 m. At 640 and 1280 m keep below 40 km/h.') +
     '</div>' +
     latest +
     '</div><div class="waypoints">' +

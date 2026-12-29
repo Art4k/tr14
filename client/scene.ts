@@ -6,14 +6,13 @@ import { WinterProbes } from './probeVolume.ts'
 import { deformSnow } from './snowTracks.ts'
 import { footSnow, grittedSnow, powder, wornYard } from './baltWinter.ts'
 import { snowfield } from './nature.ts'
-import { screenPrint } from './edition.ts'
 import { loadCrew } from './worker.ts'
 import * as T from 'three/webgpu'
 import { SunLight } from 'three/addons/lights/SunLight.js'
 import { headlamps } from './headlamps.ts'
 import { finish } from './finish.ts'
 import { fleetView } from './vehicle.ts'
-import { modelOf } from '../shared/fleet.ts'
+import type { Model } from '../shared/fleet.ts'
 import { loadWorldAssets } from './worldAssets.ts'
 import { Winter } from './winter.ts'
 import { asphalt, City, glow, haloDensity } from './city.ts'
@@ -22,11 +21,9 @@ import { elevation, line } from '../shared/route.ts'
 import { BaltCity } from './baltCity.ts'
 import { ground } from '../shared/baltGeo.ts'
 import { attitude, newBus } from '../shared/vehicle.ts'
-import { track } from '../shared/baltRoute.ts'
-import { world } from '../shared/route.ts'
-import { districtMode, pref } from './text.ts'
+import { pref } from './text.ts'
 
-export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) {
+export async function makeScene(renderer: T.WebGPURenderer, model: Model, loaded: () => void) {
   for (const m of [asphalt.material, powder, grittedSnow, footSnow, wornYard, snowfield]) deformSnow(m)
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(54, 1, 0.038, 380)
@@ -47,7 +44,7 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
     return asset
   }
   const [bus, worldAssets] = await Promise.all([
-    fleetView(modelOf(pref.model)).then(report),
+    fleetView(model).then(report),
     loadWorldAssets().then(report),
     loadCrew().then(report),
   ])
@@ -176,7 +173,6 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
     renderer.setSize(innerWidth, innerHeight)
   }
   size(0.84)
-  if (!districtMode()) city.update(0, 0, pref.quality === 0 ? 1 : 2)
   bus.pose(0, 0, 0, 0, 0, { power: true, lights: true, cabin: true }, 100)
   const params = new URLSearchParams(location.search)
   const survey = params.get('balt')
@@ -187,21 +183,20 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
   function districtLight(on: boolean, t: number, storm: number) {
     const rise = T.MathUtils.smoothstep(sky.elevation, -5, 9)
     updateWindows(t, on, daylight ? 1 : rise)
-    const ink = screenPrint.value && !daylight
-    ambient.color.setHex(daylight ? 0xd4e1f3 : ink ? 0xc3cfce : 0xacbad1)
-    ambient.groundColor.setHex(daylight ? 0xa9a5a1 : ink ? 0x9baeb0 : 0x777586)
-    ambient.intensity = daylight ? 1.82 : ink ? 1.31 : on ? 0.91 : 0.79
-    moon.color.setHex(daylight ? 0xffefdd : ink ? 0xffedcd : 0xb6c4df)
-    moon.intensity = daylight ? 1.5 : ink ? 1.1 : 0.47
+    ambient.color.setHex(daylight ? 0xd4e1f3 : 0xacbad1)
+    ambient.groundColor.setHex(daylight ? 0xa9a5a1 : 0x777586)
+    ambient.intensity = daylight ? 1.82 : on ? 0.91 : 0.79
+    moon.color.setHex(daylight ? 0xffefdd : 0xb6c4df)
+    moon.intensity = daylight ? 1.5 : 0.47
     scene.environmentIntensity = 0.42
-    if (!sky.night && !ink) {
+    if (!sky.night) {
       ambient.color.setHex(0xb6cff3)
       ambient.intensity = 0.96 + 2.55 * rise
       scene.environmentIntensity = 0.42 + 0.56 * rise
       moon.color.setHex(0xff9a5a).lerp(sunlight, rise)
       moon.intensity = 0.12 + 3.45 * rise
     }
-    if (!ink && !daylight) {
+    if (!daylight) {
       // Less hard moonlight through the cloud banks. Retain the cool snow
       // bounce, with a warmer diffuse component from low city cloud.
       const direct = cloudTransmission(turbulence, sky.source, t, storm)
@@ -211,7 +206,7 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
       ambient.color.lerp(overcast, (1 - clear) * (0.12 + 0.26 * storm))
       scene.environmentIntensity *= 0.86 + 0.32 * clear
     }
-    cascades.visible = pref.quality >= 2 && !ink
+    cascades.visible = pref.quality >= 2
     moon.visible = !cascades.visible
     cascades.color.copy(moon.color)
     cascades.intensity = moon.intensity
@@ -231,7 +226,7 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
     bus.poles.forEach((f, i) => f(new V(i ? 0.388 : -0.388, 3.54, 6.631)))
     return y
   }
-  function menu(t: number) {
+  function inspectionView(t: number) {
     lights(true)
     if (fixedCam && fixedCam.length >= 6 && fixedCam.every(Number.isFinite)) {
       // Freeze only inspector views for repeatable lighting comparisons.
@@ -325,73 +320,10 @@ export async function makeScene(renderer: T.WebGPURenderer, loaded: () => void) 
       }
       return
     }
-    if (districtMode()) {
-      const p = track(0, 0),
-        y = park(p)
-      const passengerSide = bus.active.model === 'ikarus'
-      const eye = world(p, (passengerSide ? 6.75 : -6.64) + 0.41 * Math.sin(t * 0.095), -12.4),
-        at = passengerSide ? world(p, 2.09, -1.24) : world(p, 2.56, -2.73)
-      districtLight(true, t, 0.38)
-      if (passengerSide && !screenPrint.value && sky.night) {
-        // The kerbside view is backlit by the stop. Lift the shaded paint
-        // with cool snow bounce for the preview, including on Low.
-        ambient.color.setHex(0xa6b8d3)
-        ambient.groundColor.setHex(0x646781)
-        ambient.intensity = 0.94
-      }
-      camera.position.set(eye.x, ground(eye.x, eye.z) + 1.27, eye.z)
-      camera.lookAt(at.x, y + 1.985, at.z)
-      camera.fov = Math.min(87, Math.max(passengerSide ? 37 : 36, 61 / camera.aspect))
-      camera.updateProjectionMatrix()
-      balt.update(p, t, 0.38)
-      winter.update(
-        t,
-        0.38,
-        -p.z,
-        0,
-        bus.root,
-        true,
-        renderer.domElement.height,
-        pref.quality,
-        city.lamps,
-        renderer.domElement.width,
-        p,
-      )
-      updateShadows(-p.z, 0, p)
-      draw()
-      return
-    }
-    if (balt.active) {
-      bus.root.position.set(0, 0, 0)
-      bus.root.rotation.set(0, 0, 0)
-      bus.shadow.position.set(0, 0.019, 0)
-      bus.shadow.rotation.set(-Math.PI / 2, 0, 0)
-    }
-    balt.switch(false)
-    districtLight(false, t, 0.5)
-    camera.position.set(-6.64 + 0.41 * Math.sin(t * 0.095), 1.27, -12.4)
-    camera.lookAt(new V(2.56, 1.985, -2.73))
-    camera.fov = Math.min(87, Math.max(36, 61 / camera.aspect))
-    camera.updateProjectionMatrix()
-    city.update(0, 0, pref.quality === 0 ? 1 : 2, t, 0.5)
-    winter.update(
-      t,
-      0.5,
-      0,
-      0,
-      bus.root,
-      true,
-      renderer.domElement.height,
-      pref.quality,
-      city.lamps,
-      renderer.domElement.width,
-    )
-    updateShadows(0, 0)
-    draw()
   }
   return {
     draw,
-    menu,
+    inspectionView,
     lights,
     size,
     updateShadows,

@@ -72,7 +72,11 @@ function surface(kind: 'wall' | 'shutter' | 'brick' | 'tile') {
           rr = 8 + rand() * 34
         g.fillStyle = 'rgba(116,60,36,0.52)'
         g.fillRect(rx - rr, ry - rr * 0.5, rr * 2, rr)
-        for (let yy = Math.max(0, Math.floor(ry - rr * 0.5)); yy < Math.min(sz, Math.floor(ry + rr * 0.5)); yy++)
+        for (
+          let yy = Math.max(0, Math.floor(ry - rr * 0.5));
+          yy < Math.min(sz, Math.floor(ry + rr * 0.5));
+          yy++
+        )
           for (let xx = Math.max(0, Math.floor(rx - rr)); xx < Math.min(sz, Math.floor(rx + rr)); xx++)
             rField[yy * sz + xx] = 0.86
       }
@@ -165,17 +169,17 @@ const snow = 0xd9e1eb,
   trim = 0xb9c2c2
 const places = [
   {
-    title: 'DISPEČERINĖ',
+    title: 'DISPATCH',
     accent: 0x365466,
     stucco: 0xd9cdb8,
     lamp: 0xffbd78,
-    note: 'Raktas  •  03.17',
+    note: 'Key  •  03.17',
   },
-  { title: 'TP  •  04', accent: 0x4c6463, stucco: 0xc9beab, lamp: 0xffb76a, note: 'LINIJA 02' },
-  { title: 'VAISTINĖ', accent: 0x196357, stucco: 0xc8d7ce, lamp: 0xc1f5e1, note: 'IEŠKOME ONOS' },
-  { title: 'MAISTO PREKĖS', accent: 0x833b32, stucco: 0xe9c8a9, lamp: 0xffb472, note: 'GRĮŠIU RYTE' },
+  { title: 'TP  •  04', accent: 0x4c6463, stucco: 0xc9beab, lamp: 0xffb76a, note: 'LINE 02' },
+  { title: 'PHARMACY', accent: 0x196357, stucco: 0xc8d7ce, lamp: 0xc1f5e1, note: 'MISSING • ONA' },
+  { title: 'GROCERIES', accent: 0x833b32, stucco: 0xe9c8a9, lamp: 0xffb472, note: 'BACK AT DAWN' },
   { title: 'TP  •  19', accent: 0x4e5e71, stucco: 0xab7763, lamp: 0xffbc76, note: 'ŽALIASIS TILTAS' },
-  { title: 'EVAKUACIJA', accent: 0x344964, stucco: 0xdad7cb, lamp: 0xffdfa4, note: 'VILNIUS' },
+  { title: 'EVACUATION', accent: 0x344964, stucco: 0xdad7cb, lamp: 0xffdfa4, note: 'VILNIUS' },
 ]
 
 export function station(B: Batch, assets: WorldAssets, spots: LightSpot[], i: number, b: number) {

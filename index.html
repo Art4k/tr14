@@ -4,28 +4,22 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <link rel="stylesheet" href="/client/loading.css" />
-    <title>PASKUTINIS REISAS · The Last Trolleybus</title>
+    <title>The Last Trolleybus</title>
     <link rel="icon" href="data:," />
   </head>
   <body style="margin: 0; background: #0a1018; color: #eee">
-    <div id="departure" role="status" aria-live="polite">
-      <img src="/departure.jpg" fetchpriority="high" alt="" />
+    <div id="departure" hidden role="status" aria-live="polite">
+      <img src="/night-shift.webp" fetchpriority="high" alt="" />
       <section>
         <header><b>02</b> Vilnius</header>
-        <strong>Paskutinis<br /><span>Reisas</span></strong>
+        <strong>Night shift</strong>
         <div class="line"><i></i></div>
-        <footer><span>Vilnius · LT</span><output>5%</output></footer>
+        <footer><span>Vilnius</span><output>5%</output></footer>
         <button type="button" hidden></button>
       </section>
       <main id="gpu-guide" aria-labelledby="gpu-title" hidden>
         <div>
-          <header>
-            <b>02</b> Vilnius
-            <nav>
-              <button type="button" lang="en" aria-label="English">EN</button>
-              <button type="button" lang="lt" aria-label="Lietuvių">LT</button>
-            </nav>
-          </header>
+          <header><b>02</b> Vilnius</header>
           <h1 id="gpu-title" tabindex="-1"><span></span> <em>WebGPU</em></h1>
           <p></p>
           <ol></ol>
@@ -46,7 +40,7 @@
         </div>
       </main>
     </div>
-    <div id="ui" inert></div>
+    <div id="ui"></div>
     <script type="module" src="/client/start.ts"></script>
   </body>
 </html>

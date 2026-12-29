@@ -160,7 +160,7 @@ export function collection(B: Batch, assets: WorldAssets, i: number, b: number, 
   B.box(0x55595a, xx, 1.47, z - 3.98, 0.083, 2.94, 0.083)
   plane(
     B.group,
-    sign(dir > 0 ? 'PAŠTAS  →' : '←  PAŠTAS', '#1f414e', '#ffde93', 4),
+    sign(dir > 0 ? 'POST  →' : '←  POST', '#1f414e', '#ffde93', 4),
     xx,
     2.61,
     z - 3.91,

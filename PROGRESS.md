@@ -1,5 +1,18 @@
 # Development log
 
+## 2026-12-29 · Didlaukio night shift
+
+The [title screen](screenshots/dispatch/title.jpg) uses a winter illustration, enamel line number, a perforated ticket cursor and two vehicle profiles. The [settings](screenshots/dispatch/settings.jpg), [lobby and loading flow](screenshots/dispatch/loading.jpg), map, pack, tickets, pause menu, depot and driving displays share the same lettering and colours. The title and lobby forms work before WebGPU starts. Only a request to create, join or resume a shift begins preparing the world. The server still chooses the vehicle and route for a returning crew.
+
+The game now uses English across menus, street captions, historical tickets, cab switches and the departure announcement. The payphone keeps the dial and ring sounds. The former alternate rendering path, language controls, tyre panel and performance display are gone. Only the dedicated inspection views and programmatic vehicle telemetry remain for testing. A binary comparison of the four relabelled GLBs found seven changed image buffers across 113 buffer views. Geometry, materials, animation and pivots were unchanged. All six reference photographs remain outside the build.
+
+A [new district shift](screenshots/dispatch/street.jpg) starts westbound at Didlaukio, elevation 158.18 m, about 27.5 m above the road 480 m back. Three temporary platforms and two courier cases keep all six collections and both rescues ahead of the departure point. The [route map](screenshots/dispatch/map.jpg) draws badge numbers after the connecting lines. Existing saves keep their positions and any unopened dispatch kit stays beside the front door.
+
+- `npm test` passed 99 tests, including both vehicles through both district endings, the new spawn, a pre-departure save on the old approach, workshop and payphone. `npm run build` passed.
+- `tests/dispatch.mjs` covered desktop and phone layouts, settings migration, delayed startup, the map, inventory, [cab](screenshots/dispatch/cab.jpg), driving and Continue. The High run waits for the driver view and traction power before accelerating. `tests/webgpu.mjs` covered five setup cases and device loss with manual retry.
+- `LOW=1 sh tests/server-run.sh node tests/browser.mjs` exercised two independent Classic players, a handoff, deliveries, meals, chat, disconnection, restart and solo resume. `tests/reconnect.mjs` held the district vehicle download while the returning player reclaimed the same position and inventory.
+- `tests/tickets.mjs` exercised all 20 tickets and all three machines in the Škoda. `tests/handling.mjs` checked lamps, wipers, brake lights, driver aids, retarder and the absence of the old F3 panels. `tests/snow.mjs` verified terrain persistence and restart. Four independent district clients matched after driving and reconnecting.
+
 ## 2026-12-29 · Apartments after dark
 
 Two minutes pass between the [first courtyard view](screenshots/webgpu/courtyard.jpg) and the [second](screenshots/webgpu/courtyard-later.jpg). The room color behind the glass, nearby spill, snow bounce and light scattered in the air use the same shift time. Window placement comes from the surveyed wall and floor in Baltupiai or the instance and bay in Classic. No room state travels over the network.

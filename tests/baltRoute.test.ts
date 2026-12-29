@@ -15,7 +15,7 @@ import { world, dist, local, sites, type Point } from '../shared/route.ts'
 import { districtSpawn, action, context, step, fresh, newPlayer, phoneAt } from '../shared/game.ts'
 import { idle, attitude } from '../shared/vehicle.ts'
 import { buy, prepare, settle, traffic } from '../shared/career.ts'
-import { coord, metresTo } from '../shared/expedition.ts'
+import { coord, metresTo, placeName } from '../shared/expedition.ts'
 const data = (name: string) => JSON.parse(readFileSync('public/baltupiai/' + name + '.json', 'utf8'))
 useDistrict(data('map'), data('height'))
 test('the depot workshop and payphone work at the Baltupiai departure stop', () => {
@@ -25,6 +25,12 @@ test('the depot workshop and payphone work at the Baltupiai departure stop', () 
   districtSpawn(g, p)
   g.phase = 'play'
   g.career.cash = 1000
+  assert.equal(haltsAt(0)[0].name, 'Didlaukio st.')
+  assert.equal(placeName(0, 0, true), 'Didlaukio St.')
+  assert.equal(placeName(5, 0, true), 'Mykolas Romeris University')
+  assert(ground(p.x, p.z) >= 158 && ground(p.x, p.z) > ground(track(-480, 0).x, track(-480, 0).z) + 10)
+  assert(!blockedAt(p.x, p.z))
+  for (let id = 1; id < 12; id++) assert(metresTo(g, id) > 0)
   assert(buy(g.career, g, 'heat'))
   assert.equal(g.career.up.heat, 1)
   assert.equal(context(g, p), 'kit')
@@ -38,6 +44,18 @@ test('the depot workshop and payphone work at the Baltupiai departure stop', () 
   p.x += 3
   step(g, {}, 1 / 30)
   assert(!p.call)
+})
+test('a saved bus on the old approach still has its case beside the door', () => {
+  const g = fresh()
+  districtSpawn(g)
+  Object.assign(g.bus, track(-480, 0))
+  const p = (g.players.a = newPlayer('a', 'Driver', 0))
+  districtSpawn(g, p)
+  g.phase = 'play'
+  assert.equal(context(g, p), 'kit')
+  action(g, p, 'interact')
+  assert(g.picked)
+  assert.equal(context(g, p), 'enter')
 })
 test('passengers pay for the distance to the chosen Baltupiai terminus', () => {
   for (const branch of [0, 1]) {
@@ -223,7 +241,7 @@ for (const model of ['skoda', 'ikarus'] as const)
         }
         assert(dist(p, pt) < 0.08, 'walk to ' + [pt.x, pt.z])
       }
-      for (const id of [6, 7, 1, 2, 3, 8, 9, 10, 11, 4, 5]) {
+      for (const id of [8, 9, 10, 1, 6, 2, 7, 3, 11, 4, 5]) {
         const target = coord(id, branch, true)
         drive(b.s + metresTo(g, id))
         use('stand')

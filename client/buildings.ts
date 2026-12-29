@@ -227,7 +227,7 @@ const curtain = facade(
   [3, 4, 45, 43],
   0.45,
 )
-const names = ['KEPYKLA', 'KNYGOS', 'GĖLĖS', 'KIRPYKLA', 'SPAUDA', 'AVALYNĖ', 'KAVINĖ', 'LAIKRODŽIAI']
+const names = ['BAKERY', 'BOOKS', 'FLOWERS', 'BARBER', 'NEWS', 'SHOES', 'CAFE', 'WATCHES']
 const awnings = ['#7c2f28', '#2f5a4a', '#6a4a7c', '#2c5572', '#8a6a2c', '#47423f', '#7a4326', '#31456a']
 function shopfront(glowing: boolean) {
   return canvas(2048, 160, (g) => {
@@ -443,7 +443,16 @@ const posters = canvas(1024, 512, (g) => {
   const r = rng(41)
   g.fillStyle = '#8f8876'
   g.fillRect(0, 0, 1024, 512)
-  const words = ['KONCERTAS', 'TEATRAS', 'KALĖDŲ MUGĖ', 'CIRKAS', 'OPERA', 'PARODA', 'ŠOKIAI', 'KINAS']
+  const words = [
+    'CONCERT',
+    'THEATRE',
+    'CHRISTMAS FAIR',
+    'CIRCUS',
+    'OPERA',
+    'EXHIBITION',
+    'DANCE',
+    'CINEMA',
+  ]
   const inks = ['#7c2d2a', '#2d4f66', '#b79a4e', '#3f5a41', '#d6cdb8', '#5a3b5c', '#a3542c', '#22303f']
   for (let i = 0; i < 8; i++)
     for (let j = 0; j < 2; j++) {
@@ -518,7 +527,7 @@ const title = new T.MeshBasicMaterial({
     g.fillStyle = '#ffe6b8'
     g.font = 'bold 68px sans-serif'
     g.textAlign = 'center'
-    g.fillText('SPAUDA', 256, 72)
+    g.fillText('NEWS', 256, 72)
   }),
 })
 const face = new T.PlaneGeometry()
