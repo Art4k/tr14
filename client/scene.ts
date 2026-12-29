@@ -4,8 +4,8 @@ import { turbulence } from './haze.ts'
 import { atmosphere, cloudTransmission } from './atmosphere.ts'
 import { WinterProbes } from './probeVolume.ts'
 import { deformSnow } from './snowTracks.ts'
-import { grittedSnow, powder } from './baltWinter.ts'
-import { snowfield } from './nature.ts'
+import { grittedSnow, powder, releaseBaltGroundSources } from './baltWinter.ts'
+import { sky as makeSky, snowfield } from './nature.ts'
 import { loadCrew } from './worker.ts'
 import * as T from 'three/webgpu'
 import { SunLight } from 'three/addons/lights/SunLight.js'
@@ -15,15 +15,20 @@ import { fleetView } from './vehicle.ts'
 import type { Model } from '../shared/fleet.ts'
 import { loadWorldAssets } from './worldAssets.ts'
 import { Winter } from './winter.ts'
-import { asphalt, City, glow, haloDensity } from './city.ts'
+import { asphalt, glow, haloDensity, type WorldHost } from './worldCommon.ts'
+import { DistrictLights } from './districtLights.ts'
 import { V } from './art.ts'
 import { elevation, line } from '../shared/route.ts'
-import { BaltCity } from './baltCity.ts'
 import { ground } from '../shared/baltGeo.ts'
 import { attitude, newBus } from '../shared/vehicle.ts'
 import { pref } from './text.ts'
 
-export async function makeScene(renderer: T.WebGPURenderer, model: Model, loaded: () => void) {
+export async function makeScene(
+  renderer: T.WebGPURenderer,
+  model: Model,
+  district: boolean,
+  loaded: () => void,
+) {
   for (const m of [asphalt.material, powder, grittedSnow, snowfield]) deformSnow(m)
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(54, 1, 0.038, 380)
@@ -43,14 +48,61 @@ export async function makeScene(renderer: T.WebGPURenderer, model: Model, loaded
     loaded()
     return asset
   }
-  const [bus, worldAssets] = await Promise.all([
+  const [bus, worldAssets, , mapMod] = await Promise.all([
     fleetView(model).then(report),
-    loadWorldAssets().then(report),
+    loadWorldAssets(district ? 'balt' : 'classic').then(report),
     loadCrew().then(report),
+    district ? import('./baltCity.ts') : import('./city.ts'),
   ])
-  const city = new City(scene, worldAssets),
-    balt = new BaltCity(city),
-    winter = new Winter(scene, renderer)
+  if (district) releaseBaltGroundSources()
+  const skyDome = makeSky()
+  const illumination = new DistrictLights(scene)
+  scene.add(skyDome)
+  const host: WorldHost = {
+    scene,
+    assets: worldAssets,
+    sky: skyDome,
+    illumination,
+    get lamps() {
+      return illumination.weather
+    },
+  }
+  const balt =
+    'BaltCity' in mapMod
+      ? new mapMod.BaltCity(host)
+      : {
+          active: false,
+          chunks: new Map<number, unknown>(),
+          snow: (_x: number, _z: number) => 0,
+          switch: (_on: boolean) => {},
+          update: (_p: { x: number; z: number }, _t: number, _s: number, _plan?: number) => {},
+        }
+  const city =
+    'City' in mapMod
+      ? new mapMod.City(host)
+      : {
+          sky: skyDome,
+          illumination,
+          get lamps() {
+            return illumination.weather
+          },
+          chunks: new Map<string, T.Group>(),
+          update: (
+            _s: number,
+            _b: number,
+            _r: number,
+            _t?: number,
+            _st?: number,
+            _fx?: number,
+          ) => {},
+        }
+  if (district) {
+    balt.active = true
+    asphalt.district.value = true
+  } else {
+    asphalt.district.value = false
+  }
+  const winter = new Winter(scene, renderer)
   city.sky.userData.skyUniforms.uFogColor.value = winter.fog.color
 
   // The survey controls the sun angle. At night the moon takes its place.
@@ -84,7 +136,7 @@ export async function makeScene(renderer: T.WebGPURenderer, model: Model, loaded
   cascades.shadow.normalBias = 0.036
   cascades.shadow.radius = 1.65
   scene.add(moon, moon.target, cascades)
-  const probes = new WinterProbes(scene)
+  const probes = new WinterProbes(scene, renderer)
   const lights = vehicleLights(bus.root)
   const fog = froxels(
     renderer,

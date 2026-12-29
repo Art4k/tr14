@@ -1,5 +1,27 @@
 # Performance
 
+## 2026-12-29 · Performance and memory pass
+
+Implemented the Track A performance and memory pass with zero changes to gameplay simulation:
+
+- **Binary Baltupiai survey & worker decoding** (`shared/baltBin.ts`, `client/surveyWorker.ts`, `vite.config.ts`): Lossless `BLT1` format encodes `map.json` + `height.json` from `5,454,505` bytes JSON (`1,438,051` B Brotli) down to `4,427,032` bytes raw (`1,432,839` B Brotli) and packs the elevation grid as `Uint16Array` (`577 KB`). Decoded off the main thread in a Web Worker with zero-copy transfer of the DEM buffer; Classic mode skips fetching and parsing the Baltupiai survey entirely.
+- **Lazy active-map loading & zero title preloads** (`client/worldCommon.ts`, `client/scene.ts`, `client/main.ts`, `vite.config.ts`): Extracted shared world primitives (`WorldHost`, `Batch`, `glow`, `asphalt`, `frostGlass`) so Classic and Baltupiai dynamically import independently (`baltCity` `41.39 kB` + `baltRoads` `15.75 kB` vs `city` `59.36 kB`). Keeping only the three `three-*` chunk groups leaves zero `modulepreload` tags in `dist/index.html` and eliminates Vite's chunk warning (`chunkSizeWarningLimit: 600` for upstream `566.50 kB` `three.webgpu.js`).
+- **Scoped GLB loading & texture deduplication/disposal** (`client/worldAssets.ts`, `client/baltWinter.ts`): `loadWorldAssets(scope)` loads only active packs — Baltupiai skips `panel_buildings.glb`, `kiosk_kebabai.glb`, and `kiosk_spauda.glb` (`~5.2 MB` / 36 embedded textures), Classic skips `balt_props.glb` (`31 KB`), and `UrbanPropMat` is deduplicated alongside `SharedWinterSnow`. After packing the five ground surfaces into two `DataArrayTexture`s, duplicate source textures/canvases (`parkingAsphalt`, `sidewalkSnowMat`, `trodden` albedo/normal) are disposed immediately; Baltupiai-only sessions also release standalone `trinkeles*` maps via `releaseBaltGroundSources()`.
+- **Amortized double-buffered reflection probe** (`client/reflectionProbe.ts`): Cold starts and teleports (`>= 90 m`) capture all six faces immediately; driving (`>= 22 m`) and periodic refreshes (`1.2 s`) render one face per frame into a back cubemap, then swap without a single-frame six-face stall while reusing one `CubeTextureNode` binding.
+- **GPU compute `WinterProbes`** (`client/probeVolume.ts`): Replaced CPU L2 SH integration, `toHalfFloat()` conversion, and `Data3DTexture` uploads with a WebGPU compute shader writing directly into the `17 × 7 × 133` `rgba16float` `Storage3DTexture`.
+- **Temporal froxel fog & half-res temporal screen lighting** (`client/froxel.ts`, `client/screenLight.ts`): Fused density injection and scattering into two compute dispatches across three `128 × 72 × 64` volumes (`13.5 MiB`) with Halton depth jitter and view-projected temporal reprojection (`0.78` weight when valid). Enabled temporal slice rotation on SSGI, GTAO, and SSS at half resolution (`0.5` High / `0.65` Ultra) with a 5-tap depth-aware bilateral filter and neighborhood-clamped temporal history (`0.76` weight), staying within the test adapter's 16 sampled texture limit.
+- **Pre-shift `compileAsync` + cab/mirror warmup** (`client/play.ts`, `client/main.ts`): Interactive sessions compile the street scene asynchronously and warm up the cab view plus both mirrors (`side` and `mirror`) behind the loading screen before releasing control.
+
+Verification on the production build (`npm run build` in `1.34 s`, `npm test` `105/105` passing):
+
+- `tests/lighting.mjs`: `mrt: 7`, `csm: true`, `probe: true`, `grid: true`, `volumes: 3`, `lights: 348`, peak `386`, `froxels: 128,72,64,48`, `shadowMaps: 1,1,1,1`, all 9 buffer tiles populated.
+- `tests/apartments.mjs`: Baltupiai `{ on: 31, off: 41, stable: 83, restored: 72 }`; Classic `{ on: 13, off: 8, stable: 50, restored: 21 }`.
+- `tests/skyline.mjs`: `snow { sky: 43, wall: 45, lit: 120, road: 60 }`, `whiteout { sky: 83, wall: 81, lit: 110, road: 138 }`.
+- `tests/webgpu.mjs`: all 5 blocked startup cases skip renderer/world/survey requests; live device-loss retry passed on Intel Gen-9.
+- `tests/snow.mjs`: `16,101 ms` New game to HUD, stages `3% 12% 25% 38% 51% 64% 72% 84% 91% 95% 98%`, `maxSink: 0.0898`, `updates: 419`, `5,895` cells restored.
+- `DISTRICT=1 node tests/browser.mjs`: Škoda Baltupiai independent multiplayer, routes, boarding, driving, reconnect and restart passed.
+- `LOW=1 node tests/browser.mjs`: Classic independent two-client run passed end-to-end without hitting the prior Linux OOM kill (delivery, meal, handover, reconnect, restart, solo Continue).
+
 ## 2026-12-29 · Winter ground
 
 At Didlaukio 27, a fixed 970 × 568 WebGPU view at quality 1 retained 16 sections in both builds. Draw calls fell from 110 to 91 after merging the paths, stop paving and yards into the terrain. Triangles increased from 323,983 to 479,763 with the finer 0.5 m grid near the camera. The two-frame capture is useful for comparing geometry counts only. No sustained frame rate was measured.

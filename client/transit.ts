@@ -139,45 +139,8 @@ const poster = canvas(512, 768, (g) => {
   ink(g, '02', 407, 735, 64, 80, paper)
 })
 
-export function frostGlass() {
-  const map = canvas(256, 512, (g) => {
-    const r = rng(435)
-    const gradient = g.createLinearGradient(0, 0, 0, 512)
-    gradient.addColorStop(0, '#c7dee5bb')
-    gradient.addColorStop(0.15, '#9bafb82a')
-    gradient.addColorStop(0.6, '#89a4ae38')
-    gradient.addColorStop(1, '#d7e5e8b3')
-    g.fillStyle = gradient
-    g.fillRect(0, 0, 256, 512)
-    for (let i = 0; i < 14000; i++) {
-      const x = r() * 256,
-        y = r() * 512
-      if (Math.min(x, 256 - x, y, 512 - y) < r() ** 3 * 44) {
-        g.fillStyle = '#eef6f77a'
-        g.fillRect(x, y, 1 + r() * 3, 1 + r() * 5)
-      }
-    }
-    for (let i = 0; i < 190; i++) {
-      g.fillStyle = '#b9ccdb20'
-      g.fillRect(r() * 256, r() * 512, 1 + r(), r() * 146)
-    }
-    for (let i = 0; i < 2; i++) {
-      g.fillStyle = '#e3dbb99b'
-      g.fillRect(0, 229 + i * 13, 256, 6)
-    }
-  })
-  return new T.MeshStandardMaterial({
-    name: 'StopGlass',
-    map,
-    roughness: 0.29,
-    metalness: 0.18,
-    opacity: 0.64,
-    transparent: true,
-    depthWrite: false,
-    side: T.FrontSide,
-    envMapIntensity: 1.55,
-  })
-}
+import { frostGlass } from './worldCommon.ts'
+export { frostGlass }
 
 export function shelter(
   B: Batch,

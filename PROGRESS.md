@@ -1,5 +1,18 @@
 # Development log
 
+## 2026-12-29 · Performance and memory pass
+
+Completed Track A (performance and memory) without altering gameplay simulation:
+
+- Added lossless binary Baltupiai survey encoding (`shared/baltBin.ts`, `tests/baltBin.test.ts`), Vite dev/build emission of `survey.bin` and `survey.bin.br`, and off-thread worker decoding (`client/surveyWorker.ts`). Classic mode skips downloading and parsing the Baltupiai survey altogether.
+- Decoupled Classic and Baltupiai via `client/worldCommon.ts` so `scene.ts` dynamically imports only the active map (`baltCity` `41.39 kB` + `baltRoads` `15.75 kB` vs `city` `59.36 kB`). Scoped GLB loading in `client/worldAssets.ts` skips unused packs per mode (`~5.2 MB` / 36 embedded textures skipped in Baltupiai; `balt_props.glb` skipped in Classic) and deduplicates `UrbanPropMat`. Released redundant procedural ground textures/canvases in `client/baltWinter.ts` after packing the `DataArrayTexture`s.
+- Kept `dist/index.html` free of `modulepreload` tags for Three.js or map chunks (verified by `tests/webgpu.mjs`), with zero Vite chunk warnings (`chunkSizeWarningLimit: 600` for upstream `three.webgpu.js`).
+- Replaced the single-frame six-face probe refresh with a double-buffered amortized 1-face/frame reflection probe (`client/reflectionProbe.ts`).
+- Moved `WinterProbes` L2 SH integration to a WebGPU compute shader writing directly to `Storage3DTexture` (`client/probeVolume.ts`), updating `tests/lighting.test.ts` and `tests/apartments.test.ts` for the compute-only interface.
+- Fused density injection and scattering in `client/froxel.ts` with temporal reprojection (2 compute dispatches over 3 volumes), enabled half-res temporal SSGI/GTAO/SSS with clamped bilateral reprojection in `client/screenLight.ts`, and added pre-shift `compileAsync` + cab/mirror warmup (`client/play.ts`, `client/main.ts`).
+
+Verified with `npm run build` (`1.34 s`, 0 errors, 0 warnings), `npm test` (`105/105`), `tests/lighting.mjs`, `tests/apartments.mjs` (Baltupiai & Classic), `tests/skyline.mjs`, `tests/webgpu.mjs`, `tests/snow.mjs`, `DISTRICT=1 node tests/browser.mjs`, and `LOW=1 node tests/browser.mjs` (full two-client Classic trip, delivery, handover, reconnect, restart, solo Continue — completed cleanly without OOM). Visual inspection of `.tools/lighting/buffers.png`, `.tools/apartments/start.jpg`, `.tools/skyline/snow.jpg`, `.tools/ruts/driving.jpg`, and `.tools/ruts/tracks.jpg` showed clean lighting, indirect bounce, fog shafts, and reflections. See [PERFORMANCE.md](PERFORMANCE.md) for measurements.
+
 ## 2026-12-29 · Winter paths, road junctions and mesh repairs
 
 The [original Didlaukio path](screenshots/terrain/didlaukio-before.jpg) used a rectangular surface over the snow. The [same camera in daylight](screenshots/terrain/didlaukio-after.jpg) and [at night](screenshots/terrain/didlaukio-night.jpg) shows paving exposed through compacted footprints, with wetter patches and irregular edges. A shared mask blends colour, surface normals and roughness across path, stop, cycleway and yard boundaries. Live [wheel ruts](screenshots/terrain/tracks.jpg) add their slope to the blended normals.

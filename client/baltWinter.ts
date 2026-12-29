@@ -88,7 +88,38 @@ function groundMaps() {
     detail: N.texture(surface, uv).depth(N.int(index)),
   })
 }
+function disposeTex(t?: T.Texture | null) {
+  if (!t) return
+  t.dispose()
+  if (typeof HTMLCanvasElement !== 'undefined' && t.image instanceof HTMLCanvasElement) {
+    t.image.width = t.image.height = 0
+  }
+}
+
+let baltSourcesReleased = false
+// Baltupiai samples brick paving strictly from the DataArrayTexture. Release
+// the standalone Classic paving maps when running Baltupiai-only.
+export function releaseBaltGroundSources() {
+  if (baltSourcesReleased) return
+  baltSourcesReleased = true
+  disposeTex(trinkelesMap)
+  disposeTex(trinkelesNormalMap)
+  disposeTex(trinkelesRoughMap)
+}
+
 const layer = groundMaps()
+// All 5 layers are now packed inside the DataArrayTextures; free duplicate
+// source canvases/textures that have no other consumer.
+disposeTex(parkingAsphalt.map)
+disposeTex(parkingAsphalt.normalMap)
+disposeTex(parkingAsphalt.roughnessMap)
+parkingAsphalt.dispose()
+disposeTex(sidewalkSnowMat.map)
+disposeTex(sidewalkSnowMat.normalMap)
+disposeTex(sidewalkSnowMat.roughnessMap)
+sidewalkSnowMat.dispose()
+disposeTex(trodden.map)
+disposeTex(trodden.normalMap)
 
 const metres = N.positionGeometry.xz
 const snowUV = metres.div(4.8)

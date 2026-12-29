@@ -2,7 +2,7 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { plane, sign } from './art.ts'
-import { glow } from './city.ts'
+import { glow } from './worldCommon.ts'
 import { phone } from '../shared/game.ts'
 import { elevation } from '../shared/route.ts'
 

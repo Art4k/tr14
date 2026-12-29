@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { canvas, rng } from './art.ts'
-import type { Batch } from './city.ts'
+import type { Batch } from './worldCommon.ts'
 
 type Detail = 0 | 1 | 2
 type Point = [number, number]

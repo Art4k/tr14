@@ -13,15 +13,29 @@ import { clamp } from '../shared/route.ts'
 import { context, driving, districtSpawn, fresh, newPlayer } from '../shared/game.ts'
 import type { Input } from '../shared/vehicle.ts'
 
-async function readSurvey() {
-  const [map, dem] = await Promise.all(
-    ['map', 'height'].map(async (name) => {
-      const r = await fetch('/baltupiai/' + name + '.json')
-      if (!r.ok) throw Error('Baltupiai ' + name + ' ' + r.status)
-      return r.json()
-    }),
-  )
-  useDistrict(map, dem)
+let surveyTask: Promise<void> | null = null
+function readSurvey() {
+  if (surveyTask) return surveyTask
+  surveyTask = (async () => {
+    const worker = new Worker(new URL('./surveyWorker.ts', import.meta.url), { type: 'module' })
+    try {
+      const { map, dem } = await new Promise<{
+        map: Parameters<typeof useDistrict>[0]
+        dem: Parameters<typeof useDistrict>[1]
+      }>((resolve, reject) => {
+        worker.onmessage = (event) => {
+          if (event.data?.ok) resolve({ map: event.data.map, dem: event.data.dem })
+          else reject(Error(event.data?.error || 'Survey worker failed'))
+        }
+        worker.onerror = (e) => reject(e.error || Error(e.message))
+        worker.postMessage({ baseUrl: location.href })
+      })
+      useDistrict(map, dem)
+    } finally {
+      worker.terminate()
+    }
+  })()
+  return surveyTask
 }
 
 export async function boot(renderer: WebGPURenderer, inspect: boolean, intent?: Departure) {
@@ -42,22 +56,30 @@ export async function boot(renderer: WebGPURenderer, inspect: boolean, intent?: 
     audio.volume = pref.volume
     audio.begin()
   }
-  loading(12, 'Reading the street survey')
-  await paint()
-  await readSurvey()
-  // Reclaim the player's seat before heavy world construction. New shifts
-  // wait for the first frame so the clock doesn't run during loading.
+  // Reclaim the player's seat before heavy world construction so we know the
+  // active route before fetching the Baltupiai survey or route-specific GLBs.
   if (intent && intent.type !== 'create') {
-    loading(20, 'Contacting dispatch', () => ui.cmd('quit'))
+    loading(14, 'Contacting dispatch', () => ui.cmd('quit'))
     await ui.connect(intent)
   }
   const fleetModel = net.current?.bus.model ?? pref.model
-  const district = net.current?.bus.district ?? districtMode()
+  const district = inspecting
+    ? params.has('balt')
+      ? true
+      : params.has('world')
+        ? false
+        : districtMode()
+    : (net.current?.bus.district ?? districtMode())
+  if (district) {
+    loading(12, 'Reading the street survey')
+    await paint()
+    await readSurvey()
+  }
   loading(25, 'Loading streets and vehicles')
   await paint()
   const [{ makeScene }, { Playing }] = await Promise.all([import('./scene.ts'), import('./play.ts')])
   let assets = 0
-  const v = await makeScene(renderer, fleetModel, () => {
+  const v = await makeScene(renderer, fleetModel, district, () => {
     loading(25 + 13 * ++assets, 'Loading streets and vehicles')
   })
   const game = new Playing(v)
@@ -65,9 +87,8 @@ export async function boot(renderer: WebGPURenderer, inspect: boolean, intent?: 
   loading(72, 'Preparing the route')
   await paint()
   game.reset()
-  // Both lobby clients compile the starting view before the crew can
-  // ready up. Guests use the host's route and model, leaving preferences intact.
-  if (intent?.type === 'create' || net.current?.phase === 'lobby') {
+  // Warm up street, cab and mirror pipelines behind the loading screen.
+  if (intent) {
     const preview = fresh()
     const player = (preview.players.preview = newPlayer('preview', '', 0))
     preview.bus.model = fleetModel
@@ -76,9 +97,9 @@ export async function boot(renderer: WebGPURenderer, inspect: boolean, intent?: 
       districtSpawn(preview, player)
     }
     preview.phase = 'play'
-    game.render(preview, player.id)
-    game.reset()
-    by('markers').replaceChildren()
+    loading(84, 'Compiling shaders')
+    await paint()
+    await game.warmup(preview, player.id)
   }
   loading(91, 'Lighting the streets')
   await paint()

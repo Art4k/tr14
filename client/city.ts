@@ -1,13 +1,26 @@
 import { illuminate, facadeRoom } from './windowLight.ts'
-import { DistrictLights, parkedLights, type LightSpot } from './districtLights.ts'
+import { parkedLights, type DistrictLights, type LightSpot } from './districtLights.ts'
 export type { LightSpot } from './districtLights.ts'
-import { exp, materialOpacity, positionView, uniform } from 'three/tsl'
+import {
+  asphalt,
+  Batch,
+  carNames,
+  carPalettes,
+  cube,
+  electric,
+  glow,
+  haloDensity,
+  signalDisc,
+  signalHood,
+  visor,
+  type WorldHost,
+} from './worldCommon.ts'
 import { mail } from '../shared/expedition.ts'
 import { collection } from './post.ts'
 import * as T from 'three/webgpu'
-import { V, canvas, plane, sign, rng, fade } from './art.ts'
-import { winterWalk, wheelway, entrancePath, parkingPad, courtyardPaving } from './baltWinter.ts'
-import { road, roadSnowProfile } from './road.ts'
+import { V, canvas, plane, sign, rng } from './art.ts'
+import { winterWalk, entrancePath, parkingPad, courtyardPaving } from './baltWinter.ts'
+import { roadSnowProfile } from './road.ts'
 import { station, shutter } from './stops.ts'
 import { workshopGlass, depotSign } from './transit.ts'
 import { air, veil, airTime, airWind } from './haze.ts'
@@ -16,7 +29,6 @@ import {
   flat,
   pool,
   shade,
-  sky,
   snowfield,
   spill,
   trinkelesMap,
@@ -29,61 +41,10 @@ import { crossing, curb, district, obstacles, river, type Box } from '../shared/
 import { column, cottage, tower, town, type Prop } from './buildings.ts'
 import type { WorldAssets } from './worldAssets.ts'
 
-const glowMap = fade()
-export const haloDensity = uniform(0.0185)
-// All streamed lamps use the same graph with their own opacity uniform.
-// Additive billboards fade to zero as optical depth increases.
-const haloOpacity = materialOpacity.mul(exp(positionView.z.mul(haloDensity).pow2().mul(-0.48)))
-export function glow(
-  parent: T.Object3D,
-  x: number,
-  y: number,
-  z: number,
-  r: number,
-  color: number,
-  intensity: number,
-) {
-  const mat = new T.SpriteNodeMaterial({
-    map: glowMap,
-    color,
-    transparent: true,
-    opacity: intensity,
-    blending: T.AdditiveBlending,
-    depthWrite: false,
-    fog: false,
-  })
-  mat.opacityNode = haloOpacity
-  const s = new T.Sprite(mat)
-  s.userData.halo = intensity
-  s.position.set(x, y, z)
-  s.scale.setScalar(r)
-  parent.add(s)
-  return s
-}
-
-const signalDisc = new T.CylinderGeometry(0.5, 0.5, 1, 20).rotateX(Math.PI / 2)
-const signalHood = new T.CylinderGeometry(0.5, 0.5, 1, 20, 1, true, -Math.PI / 2, Math.PI).rotateX(
-  -Math.PI / 2,
-)
-const visor = new T.MeshStandardMaterial({ roughness: 0.72, side: T.DoubleSide })
-const cube = new T.BoxGeometry(),
-  cylinder = new T.CylinderGeometry(0.76, 1, 1, 6)
-const concrete = weatheredConcreteMat,
-  electric = new T.MeshBasicMaterial(),
-  asphalt = road(wheelway)
+const concrete = weatheredConcreteMat
 const white = 0xbec8d0,
   iron = 0x323438
 
-// Authentic 1980s–1990s European & Post-Soviet car models with period factory paint palettes!
-const carNames = ['CarAudi80', 'CarBMWE32', 'CarMercW124', 'CarLada2106', 'CarLadaNiva', 'CarAudi100']
-const carPalettes: Record<string, number[]> = {
-  CarAudi80: [0x9e2228, 0xd4d6d2, 0xa4abb3, 0x464d54, 0x2b4b3a],
-  CarBMWE32: [0x667f92, 0x2c333e, 0xa6aeb6, 0x662530, 0x284740],
-  CarMercW124: [0x2e4a72, 0x9e9c92, 0x444b54, 0x2a303a, 0x6c2830],
-  CarLada2106: [0x24529a, 0xa6926c, 0x82242a, 0x56664c, 0xcac6ba],
-  CarLadaNiva: [0x6f824e, 0x34553f, 0xcbc7ba, 0x76292d, 0x3e5872],
-  CarAudi100: [0xa62028, 0xa8afb7, 0x2a4060, 0x48505a, 0x948870],
-}
 // Muted weathered Lazdynai/Šeškinė Soviet concrete panel tones
 const panelConcreteTints = [0xd2cec6, 0xc4c0b8, 0xb8b5ae, 0xcac4b8, 0xbec2c2]
 const curbTints = [0xf2f0ec, 0xe4e2dc, 0xd8d5ce, 0xebe6dd, 0xcac8c4]
@@ -99,163 +60,7 @@ const curbVariants = [
   'CurbSunken',
 ]
 
-export class Batch {
-  group = new T.Group()
-  // Architectural groups are rigid. Pavement and wires follow the longitudinal grade.
-  foundation?: number
-  batches = new Map<
-    string,
-    {
-      geo: T.BufferGeometry
-      mat: T.Material
-      matrix: T.Matrix4[]
-      tint: T.Color[]
-      castsShadow: boolean
-    }
-  >()
-  add(
-    g: T.BufferGeometry,
-    m: T.Material,
-    c: number,
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    a = 0,
-    q?: T.Quaternion,
-    castsShadow = false,
-  ) {
-    const k = g.uuid + ':' + m.uuid + ':' + (castsShadow ? '1' : '0')
-    if (!this.batches.has(k)) this.batches.set(k, { geo: g, mat: m, matrix: [], tint: [], castsShadow })
-    const b = this.batches.get(k)!
-    const matrix = new T.Matrix4().compose(
-      new V(x, y + (this.foundation ?? elevation(-z)), z),
-      q ?? new T.Quaternion().setFromAxisAngle(new V(0, 1, 0), a),
-      new V(w, h, d),
-    )
-    if (this.foundation === undefined && !q && (g === flat || h < 0.24 || (g === cube && d > 1.5))) {
-      const m = matrix.elements,
-        slope = grade(-z)
-      for (const k of [0, 4, 8]) m[k + 1] -= m[k + 2] * slope
-    }
-    b.matrix.push(matrix)
-    b.tint.push(new T.Color(c))
-  }
-  asset(
-    assets: WorldAssets,
-    key: string,
-    x: number,
-    y: number,
-    z: number,
-    yaw = 0,
-    sx = 1,
-    sy = 1,
-    sz = 1,
-    tint = 0xffffff,
-    roll = 0,
-    slope?: T.Quaternion,
-  ) {
-    const parts = assets[key]
-    if (!parts) return
-    let tilt =
-      this.foundation === undefined && /^(Car|Curb|Snowbank)/.test(key)
-        ? new T.Quaternion()
-            .setFromAxisAngle(new V(1, 0, 0), Math.atan(grade(-z)))
-            .multiply(new T.Quaternion().setFromAxisAngle(new V(0, 1, 0), yaw))
-        : roll
-          ? new T.Quaternion().setFromAxisAngle(new V(0, 1, 0), yaw)
-          : undefined
-    if (slope) tilt = slope
-    if (roll && tilt) {
-      tilt = tilt.clone().multiply(new T.Quaternion().setFromAxisAngle(new V(0, 0, 1), roll))
-    }
-    for (const part of parts) {
-      this.add(
-        part.geo,
-        part.mat,
-        part.tintable ? tint : 0xffffff,
-        x,
-        y,
-        z,
-        sx,
-        sy,
-        sz,
-        yaw,
-        tilt,
-        part.castsShadow,
-      )
-    }
-  }
-  box(
-    c: number,
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    a = 0,
-    m: T.Material = concrete,
-  ) {
-    this.add(
-      cube,
-      m,
-      c,
-      x,
-      y,
-      z,
-      w,
-      h,
-      d,
-      a,
-      undefined,
-      (m instanceof T.MeshStandardMaterial || m instanceof T.MeshStandardNodeMaterial) &&
-        !m.transparent &&
-        h > 0.25,
-    )
-  }
-  rod(c: number, a: T.Vector3, b: T.Vector3, r: number) {
-    // Match both ends of each span even where the grade changes.
-    if (this.foundation === undefined) {
-      a = a.clone()
-      b = b.clone()
-      a.y += elevation(-a.z)
-      b.y += elevation(-b.z)
-    }
-    const p = a.clone().lerp(b, 0.5)
-    if (this.foundation === undefined) p.y -= elevation(-p.z)
-    this.add(
-      cylinder,
-      concrete,
-      c,
-      p.x,
-      p.y,
-      p.z,
-      r,
-      a.distanceTo(b),
-      r,
-      0,
-      new T.Quaternion().setFromUnitVectors(new V(0, 1, 0), b.clone().sub(a).normalize()),
-    )
-  }
-  finish() {
-    for (const { geo, mat, matrix, tint, castsShadow } of this.batches.values()) {
-      const mesh = new T.InstancedMesh(geo, mat, matrix.length)
-      matrix.forEach((v, i) => {
-        mesh.setMatrixAt(i, v)
-        mesh.setColorAt(i, tint[i])
-      })
-      mesh.receiveShadow = mat.name !== 'TwigsMat'
-      mesh.castShadow = castsShadow
-      if (mat === air) mesh.frustumCulled = false
-      mesh.computeBoundingSphere()
-      this.group.add(mesh)
-    }
-    return this.group
-  }
-}
+export { Batch, glow, haloDensity }
 
 // Sagging overhead winter utility/power cable between two 3D points.
 function saggingCable(B: Batch, a: T.Vector3, b: T.Vector3, sag = 0.55) {
@@ -2000,10 +1805,12 @@ function skyline() {
   return mesh
 }
 
-export class City {
+export class City implements WorldHost {
   far = skyline()
-  sky = sky()
+  sky: T.Object3D
   chunks = new Map<string, T.Group>()
+  readonly scene: T.Scene
+  readonly assets: WorldAssets
   readonly illumination: DistrictLights
   get lamps() {
     return this.illumination.weather
@@ -2011,14 +1818,14 @@ export class City {
   ground = new T.Mesh(terrain(), snowfield)
   water = riverSurface()
 
-  constructor(
-    public scene: T.Scene,
-    public assets: WorldAssets,
-  ) {
+  constructor(host: WorldHost) {
+    this.scene = host.scene
+    this.assets = host.assets
+    this.sky = host.sky
+    this.illumination = host.illumination
     this.ground.receiveShadow = true
     this.ground.renderOrder = 2
-    this.illumination = new DistrictLights(scene)
-    scene.add(this.ground, this.water, this.far, this.sky)
+    this.scene.add(this.ground, this.water, this.far)
   }
 
   update(s: number, b: number, range: number, t = 0, storm = 0.38, focusX = line(s, b)) {

@@ -216,6 +216,29 @@ export class Playing {
     this.lastMode = ''
     this.external = false
   }
+  async warmup(preview: Game, playerId: string) {
+    // Compile the street view asynchronously, then warm up the cab and both mirrors.
+    this.render(preview, playerId)
+    await this.view.renderer.compileAsync(this.view.scene, this.view.camera)
+    const p = preview.players[playerId]
+    if (p) {
+      p.inside = true
+      preview.bus.driver = playerId
+      preview.bus.power = true
+      preview.bus.lights = true
+      preview.bus.cabin = true
+      preview.bus.wipers = true
+      preview.bus.doors = false
+      preview.bus.open = 0
+      const interval = [12, 12, 6, 6][pref.quality]
+      this.frames = 0
+      this.render(preview, playerId)
+      this.frames = interval / 2
+      this.render(preview, playerId)
+    }
+    this.reset()
+    by('markers').replaceChildren()
+  }
   render(g: Game, id: string) {
     const { scene, bus, city, winter, camera, renderer, lights } = this.view
     const p = g.players[id],

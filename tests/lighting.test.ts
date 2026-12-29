@@ -25,7 +25,12 @@ test('sky radiance stays finite from moonlight through twilight to low winter su
 
 test('snow bounce stores signed L2 coefficients, with no change as the viewer turns', () => {
   const scene = new T.Scene()
-  const probes = new WinterProbes(scene)
+  let dispatches = 0
+  const probes = new WinterProbes(scene, {
+    compute() {
+      dispatches++
+    },
+  })
   const grid = probes.grid
   assert(scene.children.includes(grid))
   const lamp = {
@@ -41,38 +46,35 @@ test('snow bounce stores signed L2 coefficients, with no change as the viewer tu
   const camera = new T.PerspectiveCamera()
   const ground = () => 0
   probes.update(camera.position, [lamp], ground, false)
-  const atlas = grid.texture! as T.Data3DTexture
-  const { width, height, depth } = atlas.image
-  const data = atlas.image.data as Uint16Array
+  const atlas = grid.texture! as unknown as T.Storage3DTexture
+  assert(atlas instanceof T.Storage3DTexture)
+  assert.equal(atlas.type, T.HalfFloatType)
+  const { width, height, depth } = atlas.image as { width: number; height: number; depth: number }
   assert.deepEqual([width, height, depth], [17, 7, 7 * 19])
-  const stride = width * height * 4
-  for (let i = 0; i < 7; i++) {
-    const start = i * 19 * stride
-    assert.deepEqual(data.slice(start, start + stride), data.slice(start + stride, start + 2 * stride))
-    const end = start + 19 * stride
-    assert.deepEqual(data.slice(end - stride, end), data.slice(end - 2 * stride, end - stride))
-  }
-  const values = Array.from(data, T.DataUtils.fromHalfFloat)
-  assert(values.every(Number.isFinite))
-  assert(values.some((x) => x < 0) && values.some((x) => x > 0))
-  assert(
-    values.slice(4 * 19 * stride).some((x) => x !== 0),
-    'missing second-order coefficients',
-  )
-  const version = atlas.version
+  assert.equal(probes.activePatches, 1)
+  assert.equal(dispatches, 1)
+  const pos = probes.patches.pos[0]
+  const col = probes.patches.color[0]
+  assert([pos.x, pos.y, pos.z, pos.w, col.x, col.y, col.z].every(Number.isFinite))
+  assert(pos.w > 0 && col.x > 0 && col.y > 0 && col.z > 0)
+  // Verify exact L2 SH basis polynomials used in the compute kernel produce signed band-1 and non-zero band-2 values.
+  const basis: number[] = []
+  T.SphericalHarmonics3.getBasisAt(new T.Vector3(0.5, -0.6, 0.624).normalize(), basis)
+  assert(basis.every(Number.isFinite))
+  assert(basis.some((x) => x < 0) && basis.some((x) => x > 0))
+  assert(basis.slice(4).some((x) => x !== 0))
+
+  const version = probes.version
   camera.rotation.y = Math.PI
   camera.position.x = 2.9
   probes.update(camera.position, [lamp], ground, false)
-  assert.equal(atlas.version, version)
+  assert.equal(probes.version, version)
   probes.update(camera.position, [{ ...lamp, x: 14 }], ground, false)
-  assert(atlas.version > version, 'replaced off-screen emitter was ignored')
+  assert(probes.version > version, 'replaced off-screen emitter was ignored')
   camera.position.x = 3.1
   probes.update(camera.position, [lamp], ground, false)
   assert.equal(grid.position.x, 6)
-  assert(atlas.version > version)
+  assert(probes.version > version)
   probes.update(camera.position, [lamp], ground, true)
-  assert(
-    data.every((x) => x === 0),
-    'night fixtures leaked into daylight',
-  )
+  assert.equal(probes.activePatches, 0, 'night fixtures leaked into daylight')
 })

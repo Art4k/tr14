@@ -57,7 +57,14 @@ export type Survey = {
   linear: Linear[]
   cars: Parked[]
 }
-type Terrain = { x: number; z: number; w: number; h: number; step: number; cm: number[] }
+export type Terrain = {
+  x: number
+  z: number
+  w: number
+  h: number
+  step: number
+  cm: number[] | Uint16Array | Int32Array
+}
 export type Leg = {
   ax: number
   az: number

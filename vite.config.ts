@@ -1,6 +1,14 @@
 import { brotliCompressSync, constants } from 'node:zlib'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
+import { encodeSurvey } from './shared/baltBin.ts'
+
+let devSurveyBin: Uint8Array | null = null
+function buildSurveyBin(rootDir: string) {
+  const map = JSON.parse(readFileSync(rootDir + '/baltupiai/map.json', 'utf8'))
+  const dem = JSON.parse(readFileSync(rootDir + '/baltupiai/height.json', 'utf8'))
+  return encodeSurvey(map, dem)
+}
 
 export default defineConfig({
   // GLTFLoader and other addons import the bare specifier. Resolve it to
@@ -9,7 +17,13 @@ export default defineConfig({
   plugins: [
     {
       name: 'district-compression',
-      apply: 'build',
+      configureServer(server) {
+        server.middlewares.use('/baltupiai/survey.bin', (_req, res) => {
+          devSurveyBin ??= buildSurveyBin('public')
+          res.setHeader('Content-Type', 'application/octet-stream')
+          res.end(devSurveyBin)
+        })
+      },
       writeBundle({ dir }) {
         for (const file of ['map', 'height']) {
           const path = dir + '/baltupiai/' + file + '.json'
@@ -18,10 +32,19 @@ export default defineConfig({
             brotliCompressSync(readFileSync(path), { params: { [constants.BROTLI_PARAM_QUALITY]: 6 } }),
           )
         }
+        const packed = buildSurveyBin(dir!)
+        const binPath = dir + '/baltupiai/survey.bin'
+        writeFileSync(binPath, packed)
+        writeFileSync(
+          binPath + '.br',
+          brotliCompressSync(packed, { params: { [constants.BROTLI_PARAM_QUALITY]: 6 } }),
+        )
       },
     },
   ],
   build: {
+    // three.webgpu.js is a single 566 kB upstream ESM bundle.
+    chunkSizeWarningLimit: 600,
     rolldownOptions: {
       output: {
         codeSplitting: {

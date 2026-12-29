@@ -25,7 +25,7 @@ import {
 } from '../shared/baltGeo.ts'
 import {
   Batch,
-  type City,
+  type WorldHost,
   type LightSpot,
   glow,
   carNames,
@@ -35,7 +35,7 @@ import {
   signalDisc,
   signalHood,
   visor,
-} from './city.ts'
+} from './worldCommon.ts'
 import { V, plane, sign, canvas } from './art.ts'
 import { pool, shade } from './nature.ts'
 import { air, veil, airTime, airWind } from './haze.ts'
@@ -94,7 +94,7 @@ function openVerge(x: number, z: number, r: number) {
   return !blockedAt(x, z, r) && !roadsAt(x, z).some((l) => gap(l, x, z) < l.way[4] / 2 + r + 0.18)
 }
 
-function feature(B: Batch, city: City, spots: LightSpot[], mark: Mark, lod: Tier) {
+function feature(B: Batch, city: WorldHost, spots: LightSpot[], mark: Mark, lod: Tier) {
   const [k, x, z, id, name] = mark
   let y = ground(x, z)
   if (k === 'refuge_signal') signal(B, { x, z, yaw: 0.26 }, true, name)
@@ -403,7 +403,7 @@ function feature(B: Batch, city: City, spots: LightSpot[], mark: Mark, lod: Tier
     for (let i = 0; i < 5; i++) B.box(0xba2e29, x, y + 1.1 + i * 0.5, z, 0.1, 0.24, 0.1, yaw)
   }
 }
-function linear(B: Batch, c: Cell, lod: Tier, city: City) {
+function linear(B: Batch, c: Cell, lod: Tier, city: WorldHost) {
   for (const [kind, [x, z, u, v], , h] of c.linear) {
     const len = Math.hypot(u - x, v - z)
     if (len < 0.01) continue
@@ -463,7 +463,7 @@ function linear(B: Batch, c: Cell, lod: Tier, city: City) {
     }
   }
 }
-function schoolYard(B: Batch, city: City) {
+function schoolYard(B: Batch, city: WorldHost) {
   B.asset(city.assets, 'SpruceA', 0.86, ground(0.86, 319), 319, 1.76, 1.22, 1.55, 1.25)
   const mast = new V()
   for (let i = 0; i < 3; i++) {
@@ -514,7 +514,7 @@ function schoolYard(B: Batch, city: City) {
   }
 }
 
-function build(city: City, i: number, j: number, lod: Tier): Chunk {
+function build(city: WorldHost, i: number, j: number, lod: Tier): Chunk {
   const c = cells.get(cellKey(i, j)),
     B = new Batch(),
     spots: LightSpot[] = []
@@ -660,7 +660,10 @@ export class BaltCity {
   root = new T.Group()
   active = false
   simplified = false
-  constructor(public city: City) {
+  constructor(
+    public city: WorldHost,
+    private onToggle?: (active: boolean) => void,
+  ) {
     city.scene.add(this.root)
   }
   snow(x: number, z: number) {
@@ -671,9 +674,7 @@ export class BaltCity {
     if (on === this.active) return
     this.active = on
     asphalt.district.value = on
-    const c = this.city
-    c.far.visible = c.water.visible = c.ground.visible = !on
-    for (const g of c.chunks.values()) g.visible = !on
+    this.onToggle?.(on)
     this.root.visible = on
     if (!on) {
       this.chunks.forEach(free)

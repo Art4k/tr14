@@ -3,7 +3,7 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { canvas, plane, sign } from './art.ts'
-import { glow } from './city.ts'
+import { glow } from './worldCommon.ts'
 
 export function depotKit() {
   const group = new T.Group()

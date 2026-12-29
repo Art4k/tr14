@@ -15,7 +15,7 @@ import {
 import { facadeLight, interior } from './windowLight.ts'
 import * as T from 'three/webgpu'
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
-import { frostGlass } from './transit.ts'
+import { frostGlass } from './worldCommon.ts'
 import { snowNormalMap, weatheredConcreteMat } from './nature.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
@@ -29,8 +29,29 @@ type AssetPart = {
 }
 
 export type WorldAssets = Record<string, AssetPart[]>
+export type AssetScope = 'balt' | 'classic' | 'all'
 
-let cached: Promise<WorldAssets> | null = null
+const COMMON_PACKS = [
+  '/assets/cars.glb',
+  '/assets/foliage.glb',
+  '/assets/urban_props.glb',
+  '/assets/curbs_courtyard.glb',
+  '/assets/winter_stop.glb',
+]
+const BALT_PACKS = ['/assets/balt_props.glb']
+const CLASSIC_PACKS = [
+  '/assets/panel_buildings.glb',
+  '/assets/kiosk_kebabai.glb',
+  '/assets/kiosk_spauda.glb',
+]
+
+const sharedAssets: WorldAssets = {}
+const loadedPacks = new Set<string>()
+const inFlight = new Map<string, Promise<void>>()
+const matMap = new Map<T.Material, T.Material>()
+const sharedSnow = { mat: null as T.Material | null }
+const sharedUrbanProp = { mat: null as T.Material | null }
+const identity = new T.Matrix4()
 
 function tuneTexture(tex: T.Texture | null | undefined, wrap = false) {
   if (!tex) return
@@ -44,7 +65,7 @@ function tuneTexture(tex: T.Texture | null | undefined, wrap = false) {
 
 // Preserve FULL physically-based MeshStandardMaterial (albedo + normal + roughness + emissive) across all
 // Blender assets for maximum realism with PMREM winter twilight IBL and real dynamic shadows!
-function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null }): T.Material {
+function configureMaterial(raw: T.Material): T.Material {
   if (!(raw instanceof T.MeshStandardMaterial)) return raw
   const name = raw.name
   if (name === 'StopGlass') {
@@ -79,6 +100,16 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
     raw.side = T.FrontSide
     sharedSnow.mat = raw
     return raw
+  }
+
+  // Deduplicate identical UrbanPropMat across urban_props.glb and kiosk_kebabai.glb.
+  if (name === 'UrbanPropMat' && sharedUrbanProp.mat) {
+    raw.map?.dispose()
+    raw.roughnessMap?.dispose()
+    raw.normalMap?.dispose()
+    raw.emissiveMap?.dispose()
+    raw.dispose()
+    return sharedUrbanProp.mat
   }
 
   if ((name === 'PanelWindows' || name === 'PanelBalcony') && raw.roughnessMap) {
@@ -161,6 +192,7 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
     raw.emissiveIntensity = 1.85
     raw.normalScale.set(1.45, 1.45)
     raw.side = T.FrontSide
+    sharedUrbanProp.mat = raw
     return raw
   }
 
@@ -268,87 +300,93 @@ function configureMaterial(raw: T.Material, sharedSnow: { mat: T.Material | null
   return raw
 }
 
-export function loadWorldAssets(): Promise<WorldAssets> {
-  if (cached) return cached
-  cached = (async () => {
-    const draco = new DRACOLoader()
-    draco.setDecoderPath('/draco/').setWorkerLimit(2)
-    const loader = new GLTFLoader()
-    loader.setDRACOLoader(draco)
+export async function loadWorldAssets(scope: AssetScope = 'all'): Promise<WorldAssets> {
+  const wanted = [
+    ...COMMON_PACKS,
+    ...(scope === 'balt' || scope === 'all' ? BALT_PACKS : []),
+    ...(scope === 'classic' || scope === 'all' ? CLASSIC_PACKS : []),
+  ]
+  const missing = wanted.filter((url) => !loadedPacks.has(url))
+  if (!missing.length) return sharedAssets
 
-    const packs = [
-      '/assets/panel_buildings.glb',
-      '/assets/kiosk_spauda.glb',
-      '/assets/kiosk_kebabai.glb',
-      '/assets/cars.glb',
-      '/assets/foliage.glb',
-      '/assets/urban_props.glb',
-      '/assets/curbs_courtyard.glb',
-      '/assets/winter_stop.glb',
-      '/assets/balt_props.glb',
-    ]
+  const draco = new DRACOLoader()
+  draco.setDecoderPath('/draco/').setWorkerLimit(2)
+  const loader = new GLTFLoader()
+  loader.setDRACOLoader(draco)
 
-    const loaded = await Promise.all(packs.map((url) => loader.loadAsync(url)))
-    const assets: WorldAssets = {}
-    const matMap = new Map<T.Material, T.Material>()
-    const sharedSnow = { mat: null as T.Material | null }
+  const newKeys = new Set<string>()
+  try {
+    await Promise.all(
+      missing.map((url) => {
+        let task = inFlight.get(url)
+        if (!task) {
+          task = loader
+            .loadAsync(url)
+            .then((gltf) => {
+              gltf.scene.updateMatrixWorld(true)
+              gltf.scene.traverse((obj) => {
+                if (!(obj instanceof T.Mesh)) return
+                const rawName = obj.name || ''
+                const splitIdx = rawName.indexOf('_')
+                const key = splitIdx > 0 ? rawName.slice(0, splitIdx) : rawName
+                const suffix = splitIdx > 0 ? rawName.slice(splitIdx + 1) : 'Body'
 
-    const identity = new T.Matrix4()
-    for (const gltf of loaded) {
-      gltf.scene.updateMatrixWorld(true)
-      gltf.scene.traverse((obj) => {
-        if (!(obj instanceof T.Mesh)) return
-        const rawName = obj.name || ''
-        const splitIdx = rawName.indexOf('_')
-        const key = splitIdx > 0 ? rawName.slice(0, splitIdx) : rawName
-        const suffix = splitIdx > 0 ? rawName.slice(splitIdx + 1) : 'Body'
+                const rawMat = obj.material as T.Material
+                let mat = matMap.get(rawMat)
+                if (!mat) {
+                  mat = configureMaterial(rawMat)
+                  matMap.set(rawMat, mat)
+                }
 
-        const rawMat = obj.material as T.Material
-        let mat = matMap.get(rawMat)
-        if (!mat) {
-          mat = configureMaterial(rawMat, sharedSnow)
-          matMap.set(rawMat, mat)
+                // Blender usually exports the scenery in world space. A local
+                // transform is the only reason to copy a shared vertex buffer.
+                const geo = obj.matrixWorld.equals(identity)
+                  ? obj.geometry
+                  : obj.geometry.clone().applyMatrix4(obj.matrixWorld)
+                if (rawMat.name === 'PanelWindows' || rawMat.name === 'PanelBalcony') {
+                  // build_panels.py reserves 0.7 m at each end of its eight bays.
+                  const span = ((key.startsWith('Panel5') ? 28 : 30) - 1.4) / 8
+                  geo.userData.baySpan = span
+                }
+                geo.computeBoundingSphere()
+
+                const tintable =
+                  mat.name === 'CarPaint' ||
+                  suffix === 'Coat' ||
+                  suffix === 'Concrete' ||
+                  mat.name === 'CurbConcreteMat'
+                const castsShadow =
+                  suffix !== 'Glass' &&
+                  suffix !== 'Canopy' &&
+                  suffix !== 'Twigs' &&
+                  !key.startsWith('RoadPothole') &&
+                  !key.startsWith('Manhole') &&
+                  !key.startsWith('DrainGrate') &&
+                  !key.startsWith('SlushChunk') &&
+                  !key.startsWith('SnowDrift') &&
+                  !key.startsWith('Snowbank')
+                if (!sharedAssets[key]) sharedAssets[key] = []
+                sharedAssets[key].push({ suffix, geo, mat, tintable, castsShadow })
+                newKeys.add(key)
+              })
+              loadedPacks.add(url)
+            })
+            .finally(() => inFlight.delete(url))
+          inFlight.set(url, task)
         }
-
-        // Blender usually exports the scenery in world space. A local
-        // transform is the only reason to copy a shared vertex buffer.
-        const geo = obj.matrixWorld.equals(identity)
-          ? obj.geometry
-          : obj.geometry.clone().applyMatrix4(obj.matrixWorld)
-        if (rawMat.name === 'PanelWindows' || rawMat.name === 'PanelBalcony') {
-          // build_panels.py reserves 0.7 m at each end of its eight bays.
-          const span = ((key.startsWith('Panel5') ? 28 : 30) - 1.4) / 8
-          geo.userData.baySpan = span
-        }
-        geo.computeBoundingSphere()
-
-        const tintable =
-          mat.name === 'CarPaint' ||
-          suffix === 'Coat' ||
-          suffix === 'Concrete' ||
-          mat.name === 'CurbConcreteMat'
-        const castsShadow =
-          suffix !== 'Glass' &&
-          suffix !== 'Canopy' &&
-          suffix !== 'Twigs' &&
-          !key.startsWith('RoadPothole') &&
-          !key.startsWith('Manhole') &&
-          !key.startsWith('DrainGrate') &&
-          !key.startsWith('SlushChunk') &&
-          !key.startsWith('SnowDrift') &&
-          !key.startsWith('Snowbank')
-        if (!assets[key]) assets[key] = []
-        assets[key].push({ suffix, geo, mat, tintable, castsShadow })
-      })
-    }
+        return task
+      }),
+    )
 
     // A second index buffer shares the original attributes, UVs and paint.
     // Keep silhouettes and full glass, simplify wheels, trim and snow first.
     if (MeshoptSimplifier.supported) {
       await MeshoptSimplifier.ready
-      for (const [key, parts] of Object.entries(assets)) {
-        if (!key.startsWith('Car') && !key.startsWith('Spruce')) continue
-        assets[key + 'Distant'] = parts.map((part) => {
+      for (const key of newKeys) {
+        if ((!key.startsWith('Car') && !key.startsWith('Spruce')) || sharedAssets[key + 'Distant'])
+          continue
+        const parts = sharedAssets[key]
+        sharedAssets[key + 'Distant'] = parts.map((part) => {
           const g = part.geo,
             positions = g.getAttribute('position')
           if (!g.index || g.index.count < 240 || !(positions.array instanceof Float32Array)) return part
@@ -369,8 +407,8 @@ export function loadWorldAssets(): Promise<WorldAssets> {
         })
       }
     }
+  } finally {
     draco.dispose()
-    return assets
-  })()
-  return cached
+  }
+  return sharedAssets
 }

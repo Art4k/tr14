@@ -88,7 +88,7 @@ test('a dark room has no spill and lit rooms share the glass color with nearby s
 })
 
 test('indirect room light updates while parked, then disappears when switched off', () => {
-  const probes = new WinterProbes(new T.Scene())
+  const probes = new WinterProbes(new T.Scene(), { compute() {} })
   const eye = new T.Vector3(),
     ground = () => 0
   const room = {
@@ -103,14 +103,12 @@ test('indirect room light updates while parked, then disappears when switched of
     priority: 0,
   }
   probes.update(eye, [room], ground, false, 0)
-  const atlas = probes.grid.texture! as T.Data3DTexture
-  const version = atlas.version
-  const data = atlas.image.data!
-  assert(data.some(Boolean))
+  const version = probes.version
+  assert(probes.activePatches > 0)
   probes.update(eye, [], ground, false, 0.07)
-  assert.equal(atlas.version, version)
+  assert.equal(probes.version, version)
   probes.update(eye, [], ground, false, 0.26)
-  assert(atlas.version > version && !data.some(Boolean))
+  assert(probes.version > version && probes.activePatches === 0)
 })
 
 test('two cloud decks attenuate direct light and wrap seamlessly at negative coordinates', () => {

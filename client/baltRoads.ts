@@ -15,7 +15,7 @@ import {
 import { groundMaterial, glaze, grittedSnow } from './baltWinter.ts'
 import { pref } from './text.ts'
 import { V } from './art.ts'
-import { asphalt, Batch, type City } from './city.ts'
+import { asphalt, Batch, type WorldHost } from './worldCommon.ts'
 import { flat, weatheredConcreteMat, snowVergeMat, snowfield, trodden } from './nature.ts'
 import {
   bridgeRise,
@@ -160,7 +160,7 @@ function bank(s: Surface, l: Leg, d: number, spacing: number) {
     )
   })
 }
-function edges(city: City, B: Batch, l: Leg, t: number, d: number, step: number) {
+function edges(city: WorldHost, B: Batch, l: Leg, t: number, d: number, step: number) {
   const half = l.way[4] / 2
   const pos = legPoint(l, t, d * (half + 0.09))
   if (openKerb(l, d, pos.x, pos.z)) return
@@ -268,7 +268,7 @@ function viaduct(B: Batch, l: Leg) {
 const slab = new T.BoxGeometry()
 const concrete = new T.MeshStandardMaterial({ roughness: 0.89 })
 export function streets(
-  city: City,
+  city: WorldHost,
   B: Batch,
   cell: Cell | undefined,
   i: number,
