@@ -1,5 +1,23 @@
 # Performance
 
+## 2026-12-29 · Visual and lighting realism pass
+
+Implemented Track B while staying within the test adapter's 16 sampled texture limit and leaving gameplay objectives unchanged:
+
+- **2D building heightmap occlusion** (`client/heightfield.ts`, `client/froxel.ts`, `client/probeVolume.ts`, `client/scene.ts`): Added a `256 × 256` `R8Unorm` (`64 KiB`) roof heightfield snapped in `24 m` steps around the camera (`1 m/texel`), rasterized from Baltupiai building footprints or Classic obstacle boxes. Adds 1 sampled texture/sampler to the volumetric fog and L2 probe compute kernels to attenuate light leakage behind solid blocks (3-step march for fog lights > `4 m`, 2-step march for bounce patches > `5 m`).
+- **Reactive windscreen & side-window frost** (`client/windscreen.ts`, `client/surfaces.ts`, `client/vehicle.ts`): Droplet dome normals perturb environment reflections and warm amber rim glints; dark clear areas pick up a subtle interior reflection when cabin lamps are on. Side windows now respond dynamically to `bus.frost`, `bus.glassHeat`, and `bus.cabin`.
+- **Roughness-aware wet SSR streaks & right-side mirror** (`client/screenLight.ts`, `client/play.ts`): Samples `SSRNode`'s prefiltered blur mips (`rough^2 * 4`) with a broadened roughness envelope (`0.14–0.72`) so damp asphalt catches smeared amber streaks. Added the passenger-side exterior mirror aligned to decoded GLB housing bounds (Škoda `(+1.430, 2.464, -5.579)`, Ikarus `(+1.532, 2.316, -5.374)`), staggered across the existing 1-mirror-per-frame cycle and warmed up pre-shift.
+- **Two-layer slush spray, diesel exhaust & icing sparks** (`client/slush.ts`, `client/vehicleEffects.ts`, `client/play.ts`): Replaced faceted icosahedra with smooth wet clumps plus soft camera-facing mist billboards tinted by local slurry. Added cold diesel condensation puffs at the Ikarus tailpipe and brief blue-white catenary icing arcs/sparks at Škoda collector shoes under throttle.
+- **Shift sky progression & squall rut refill** (`client/scene.ts`, `shared/snowpack.ts`, `shared/vehicle.ts`): Late-shift nights (`t > 600 s`, disabled for `?sun=`/`?lightTime=`) drift gently toward pre-dawn blue ambient fill. Heavy squalls (`storm > 0.55`) gradually refill wheel ruts back toward zero in bounded deterministic batches with sub-millimetre carry inside the fixed `60 Hz` step.
+
+Verification on the production build (`npm run build` in `1.15 s`, `npm test` `106/106` passing):
+
+- `tests/lighting.mjs`: `mrt: 7`, `csm: true`, `probe: true`, `grid: true`, `volumes: 3`, `lights: 352`, peak `386`, `froxels: 128,72,64,48`, `shadowMaps: 1,1,1,1`, all 9 buffer tiles populated.
+- `tests/apartments.mjs`: Baltupiai `{ on: 32, off: 42, stable: 84, restored: 74 }`; Classic `{ on: 13, off: 8, stable: 49, restored: 21 }`.
+- `tests/skyline.mjs`: `snow { sky: 43, wall: 45, lit: 122, road: 61 }`, `whiteout { sky: 83, wall: 80, lit: 110, road: 138 }`.
+- `tests/snow.mjs`: `16,059 ms`, `maxSink: 0.1102`, `updates: 445`, `6,378` snow cells restored.
+- `DISTRICT=1 node tests/browser.mjs` (Škoda) and `DISTRICT=1 IKARUS=1 node tests/browser.mjs` (Ikarus): both passed end-to-end.
+
 ## 2026-12-29 · Performance and memory pass
 
 Implemented the Track A performance and memory pass with zero changes to gameplay simulation:

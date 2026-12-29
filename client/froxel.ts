@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import * as N from 'three/tsl'
 import type { SunLight } from 'three/addons/lights/SunLight.js'
 import type { Winter } from './winter.ts'
+import type { BuildingHeightfield } from './heightfield.ts'
 import { lightCone, type DistrictLights } from './districtLights.ts'
 import { turbulence } from './haze.ts'
 
@@ -70,6 +71,7 @@ export function froxels(
   city: DistrictLights,
   heads: T.SpotLight[],
   vehicle: T.Object3D,
+  buildings?: BuildingHeightfield,
 ) {
   const historyA = volume('Fog / source A'),
     historyB = volume('Fog / source B'),
@@ -162,12 +164,16 @@ export function froxels(
           const beam = N.smoothstep(0, 1, incoming.negate().dot(cone.xyz).sub(cone.w))
           const falloff = d2.div(lamp.w).oneMinus().pow2().div(d2.add(1.4))
           const visible = energy.w.greaterThan(0.5).select(street, N.float(1))
+          const wallVis = buildings
+            ? d2.greaterThan(16.0).select(buildings.occlusion(p, lamp.xyz, 3), N.float(1))
+            : N.float(1)
           sum.addAssign(
             energy.rgb
               .mul(falloff)
               .mul(beam)
               .mul(phase(ray.dot(incoming)))
-              .mul(visible),
+              .mul(visible)
+              .mul(wallVis),
           )
         })
       })

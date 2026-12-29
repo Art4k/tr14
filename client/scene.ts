@@ -1,4 +1,5 @@
 import { froxels } from './froxel.ts'
+import { BuildingHeightfield } from './heightfield.ts'
 import { updateWindows } from './windowLight.ts'
 import { turbulence } from './haze.ts'
 import { atmosphere, cloudTransmission } from './atmosphere.ts'
@@ -136,7 +137,8 @@ export async function makeScene(
   cascades.shadow.normalBias = 0.036
   cascades.shadow.radius = 1.65
   scene.add(moon, moon.target, cascades)
-  const probes = new WinterProbes(scene, renderer)
+  const buildings = new BuildingHeightfield()
+  const probes = new WinterProbes(scene, renderer, buildings)
   const lights = vehicleLights(bus.root)
   const fog = froxels(
     renderer,
@@ -147,6 +149,7 @@ export async function makeScene(
     city.illumination,
     lights.heads,
     bus.root,
+    buildings,
   )
   const draw = finish(renderer, scene, camera, winter, bus.root, moon, fog)
 
@@ -161,6 +164,7 @@ export async function makeScene(
     lastQuality = -1
   let door = bus.active.root.getObjectByName('Door0_1')!
   const updateShadows = (s: number, b: number, focus?: { x: number; z: number }) => {
+    buildings.update(camera.position, balt.active)
     probes.update(
       camera.position,
       city.illumination.sources,
@@ -230,10 +234,13 @@ export async function makeScene(
   const survey = params.get('balt')
   const camParam = survey || params.get('world')
   const daylight = params.has('day') && !!survey
+  const fixedTime = params.has('sun') || params.has('lightTime')
   const overcast = new T.Color(0xc5c4cc)
   const sunlight = new T.Color(0xffefd7)
+  const preDawn = new T.Color(0x6e8cb8)
   function districtLight(on: boolean, t: number, storm: number) {
     const rise = T.MathUtils.smoothstep(sky.elevation, -5, 9)
+    const lateShift = !daylight && sky.night && !fixedTime ? T.MathUtils.clamp((t - 600) / 1800, 0, 1) : 0
     updateWindows(t, on, daylight ? 1 : rise)
     ambient.color.setHex(daylight ? 0xd4e1f3 : 0xacbad1)
     ambient.groundColor.setHex(daylight ? 0xa9a5a1 : 0x777586)
@@ -241,6 +248,12 @@ export async function makeScene(
     moon.color.setHex(daylight ? 0xffefdd : 0xb6c4df)
     moon.intensity = daylight ? 1.5 : 0.47
     scene.environmentIntensity = 0.42
+    if (lateShift > 0) {
+      ambient.color.lerp(preDawn, lateShift * 0.42)
+      ambient.intensity += lateShift * 0.34
+      moon.intensity += lateShift * 0.16
+      scene.environmentIntensity += lateShift * 0.18
+    }
     if (!sky.night) {
       ambient.color.setHex(0xb6cff3)
       ambient.intensity = 0.96 + 2.55 * rise

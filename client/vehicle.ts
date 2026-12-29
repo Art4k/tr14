@@ -1,4 +1,5 @@
 import { BUS_PHYSICS_CONFIG } from '../shared/busPhysicsConfig.ts'
+import type { Bus } from '../shared/vehicle.ts'
 import type { ChassisState } from '../shared/suspension.ts'
 import { punches } from './punch.ts'
 import { wheelRig } from './worker.ts'
@@ -74,7 +75,7 @@ export async function vehicle(model: Model = 'skoda', shadow = makeShadow()) {
     o.castShadow = name !== 'Glass'
     o.receiveShadow = true
   })
-  const { night, lens } = surfaces(mats, diesel)
+  const { night, frost: sideFrost, cabin: sideCabin, env, lens } = surfaces(mats, diesel)
   // The editable parts stay separate in Blender. Batch rigid GLB primitives once per identical material.
   for (const names of [
     ['Fascia', 'Roof', 'Windows', 'Chassis', 'Shell', 'Mirrors'],
@@ -265,11 +266,17 @@ export async function vehicle(model: Model = 'skoda', shadow = makeShadow()) {
   }
   poles.forEach((p, i) => p(new V(i ? 0.31 : -0.31, 5.53, 6.42)))
   pose(0, 0, 0, 0, 0, {}, 100)
+  const updateScreen = windscreen(root, env, diesel)
+  const screen = (snow: number, frost: number, cabin: boolean, visible: boolean, bus?: Bus, time = 0) => {
+    sideFrost.value = Math.max(0, frost - (bus?.glassHeat ?? 0) * 0.45)
+    sideCabin.value = +cabin
+    updateScreen(snow, frost, cabin, visible, bus, time)
+  }
   return {
     root,
     validators,
     pose,
-    screen: windscreen(root, diesel),
+    screen,
     model,
     poles,
     controls: dash.controls,

@@ -2,8 +2,10 @@ import {
   abs,
   asin,
   attribute,
+  cameraWorldMatrix,
   clamp,
   dot,
+  equirectUV,
   float,
   floor,
   fract,
@@ -11,11 +13,16 @@ import {
   max,
   min,
   mix,
+  normalView,
+  normalize,
   positionGeometry,
+  positionViewDirection,
+  reflect,
   sin,
   smoothstep,
   sqrt,
   step,
+  texture,
   uniform,
   uv,
   vec2,
@@ -24,7 +31,7 @@ import {
 } from 'three/tsl'
 import * as T from 'three/webgpu'
 import { bladeSweep, type Bus } from '../shared/vehicle.ts'
-export function windscreen(root: T.Object3D, diesel = false) {
+export function windscreen(root: T.Object3D, envMap: T.Texture, diesel = false) {
   // Snow and ice on the two raked front panes. The wipers only reach the area their blades sweep.
   const ice = new T.MeshBasicNodeMaterial({
     transparent: true,
@@ -106,11 +113,30 @@ export function windscreen(root: T.Object3D, diesel = false) {
     .mul(noise(vec2(path.mul(2), y.mul(260))))
     .mul(smoothstep(0, 0.2, abs(path.sub(sweep))).oneMinus())
   const film = min(1, water.mul(3)).mul(bead.mul(wiped.mul(0.78).oneMinus()).add(streak.mul(0.29)))
-  const glint = vec3(0.29, 0.32, 0.34).mul(smoothstep(size.negate(), size, drop.y).mul(0.75).add(0.25))
-  ice.outputNode = vec4(
-    mix(tint, glint, film),
-    max(max(flakes.mul(0.86), rime.mul(0.93)), film.mul(0.49)),
+
+  // Perturb droplet normals across curved bead domes + wiper streaks so
+  // meltwater beads bend and reflect the winter sky and warm amber lamps.
+  const beadNormal = drop.div(max(0.04, size)).mul(bead.mul(0.85))
+  const streakNormal = vec2(streak.mul(0.16), streak.mul(-0.08))
+  const perturbation = beadNormal.add(streakNormal)
+  const nrm = normalize(normalView.add(vec3(perturbation.x, perturbation.y, 0.0)))
+  const reflView = reflect(positionViewDirection.negate(), nrm)
+  const reflWorld = normalize(cameraWorldMatrix.mul(vec4(reflView, 0)).xyz)
+  const envRefl = texture(envMap, equirectUV(reflWorld)).rgb
+  const fresnel = clamp(dot(nrm, positionViewDirection)).oneMinus().pow(3)
+  const lampRim = vec3(1.0, 0.78, 0.52)
+    .mul(smoothstep(size.negate(), size, drop.y).mul(0.75).add(0.25))
+    .mul(bead.mul(fresnel.mul(0.9).add(0.25)))
+  const dropColor = envRefl.mul(1.85).add(lampRim.mul(0.52)).add(vec3(0.12, 0.14, 0.16))
+
+  const cover = max(flakes.mul(0.86), rime.mul(0.93))
+  // Subtle warm interior saloon reflection on dark clear glass when cabin lamps are on.
+  const interiorRefl = vec3(0.36, 0.27, 0.17).mul(
+    light.mul(fresnel.mul(0.55).add(0.08)).mul(cover.oneMinus()),
   )
+  const baseColor = mix(tint, dropColor, film).add(interiorRefl)
+  const alpha = max(max(cover, film.mul(0.56)), light.mul(fresnel.mul(0.22).add(0.03)).mul(cover.oneMinus()))
+  ice.outputNode = vec4(baseColor, alpha)
   const panes = [-1, 1].map((s) => {
     const geo = new T.PlaneGeometry(diesel ? 1.13 : 1.03, diesel ? 1.278 : 1.35, diesel ? 16 : 1),
       at = geo.getAttribute('position')

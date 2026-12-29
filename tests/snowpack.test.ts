@@ -8,6 +8,7 @@ import { readTelemetry } from '../client/telemetry.ts'
 import {
   pressSnow,
   readSnow,
+  refillSnow,
   relief,
   sampleSnow,
   snowKey,
@@ -110,6 +111,24 @@ test('prediction and overpass decks isolate changes, incremental packets rebuild
   const restored = readSnow(snowpack(), JSON.parse(JSON.stringify(snowPacket(bed, true))), false)
   assert.deepEqual(copy.cells, restored.cells)
   assert.equal(restored.dirty.size, 0)
+})
+
+test('heavy squalls gradually refill old wheel ruts while light snow leaves them intact', () => {
+  const make = () => {
+    const bed = snowpack()
+    for (let n = 0; n < 90; n++) pressSnow(bed, 0, 0, false, 0, false, 34000, 0.24, 4)
+    return bed
+  }
+  const light = make()
+  const before = sampleSnow(light, 0, 0, false)
+  for (let n = 0; n < 300; n++) refillSnow(light, 0.2, C.step)
+  assert.deepEqual(sampleSnow(light, 0, 0, false), before)
+
+  const squall = make()
+  for (let n = 0; n < 600; n++) refillSnow(squall, 0.9, C.step)
+  const after = sampleSnow(squall, 0, 0, false)
+  assert(after.height > before.height && after.height <= 0)
+  assert(after.wet < before.wet)
 })
 
 test('snow and wheel motion are identical at 30, 60 and 144 Hz', () => {

@@ -112,7 +112,9 @@ export function surfaces(mats: Record<string, T.MeshStandardNodeMaterial>, diese
   const paint = grit('cream'),
     metal = grit('metal'),
     glass = grit('glass')
-  const night = uniform(1)
+  const night = uniform(1),
+    frostLevel = uniform(0),
+    cabinLight = uniform(0)
   const probe = skyline()
   for (const name of ['Skirt', 'Ivory', 'Scarlet']) {
     const m = mats[name]
@@ -192,12 +194,12 @@ export function surfaces(mats: Record<string, T.MeshStandardNodeMaterial>, diese
   const outside = step(0, dot(pane.xz, normalGeometry.xz))
   const rim = clamp(dot(normalView, positionViewDirection)).oneMinus().pow(3)
   const dirt = texture(glass.map).g.oneMinus().saturate()
-  const frost = smoothstep(0, 0.185, min(abs(pane.y.sub(1.785)), abs(pane.y.sub(2.89)))).oneMinus()
+  const frostBand = smoothstep(0, float(0.16).add(frostLevel.mul(0.24)), min(abs(pane.y.sub(1.785)), abs(pane.y.sub(2.89)))).oneMinus()
   const front = step(diesel ? -5.2 : -5.4, pane.z).oneMinus()
   const edge = outside
     .mul(night)
-    .mul(smoothstep(0, dirt.mul(0.065).add(0.043), abs(pane.y.sub(1.755))).oneMinus())
-  const film = clamp(dirt.mul(0.4).add(frost.mul(dirt.mul(0.78).add(0.12))))
+    .mul(smoothstep(0, dirt.mul(0.065).add(0.043).add(frostLevel.mul(0.08)), abs(pane.y.sub(1.755))).oneMinus())
+  const film = clamp(dirt.mul(0.4).add(frostBand.mul(dirt.mul(0.78).add(0.12).add(frostLevel.mul(0.55)))))
     .mul(front.mul(0.86).oneMinus())
     .add(edge.mul(dirt.mul(0.48).add(0.34)))
   const visor = front.mul(smoothstep(2.67, 2.69, pane.y))
@@ -206,10 +208,12 @@ export function surfaces(mats: Record<string, T.MeshStandardNodeMaterial>, diese
   )
   const image = texture(probe, equirectUV(reflectVector)).rgb.mul(visor.mul(0.73).oneMinus())
   const tint = mix(vec3(0.94, 0.94, 1), vec3(0.14, 0.2, 0.33), night)
+  const innerRefl = vec3(0.32, 0.24, 0.15).mul(cabinLight.mul(outside.oneMinus()).mul(rim.mul(0.5).add(0.1)))
   const light = output.rgb
     .mul(0.43)
     .add(tint.mul(image.mul(reflection).add(vec3(0.39, 0.42, 0.44).mul(film))))
     .add(vec3(0.16, 0.18, 0.19).mul(edge))
+    .add(innerRefl)
   const alpha = clamp(
     float(0.31)
       .add(outside.mul(0.19))
@@ -226,7 +230,7 @@ export function surfaces(mats: Record<string, T.MeshStandardNodeMaterial>, diese
         mix(alpha, rim.mul(0.25).add(0.52).add(visor.mul(0.12)), outside.mul(front)),
       )
     : vec4(light, alpha)
-  return { night, lens: lampLens() }
+  return { night, frost: frostLevel, cabin: cabinLight, env: probe, lens: lampLens() }
 }
 
 // One soft chassis footprint with tight contact patches under all four tyres.

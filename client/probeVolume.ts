@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import * as N from 'three/tsl'
 import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js'
 import type { LightSpot } from './districtLights.ts'
+import type { BuildingHeightfield } from './heightfield.ts'
 
 // A world-snapped radiance volume integrated on the GPU by a WebGPU compute
 // kernel directly into a Storage3DTexture, eliminating CPU SH packing and
@@ -31,6 +32,7 @@ export class WinterProbes {
   constructor(
     scene: T.Scene,
     private renderer: Pick<T.WebGPURenderer, 'compute'>,
+    buildings?: BuildingHeightfield,
   ) {
     const tex = new T.Storage3DTexture(nx, ny, 7 * (nz + 2))
     tex.type = T.HalfFloatType
@@ -75,7 +77,10 @@ export class WinterProbes {
         N.If(d2.lessThan(576.0), () => {
           const d = dir.mul(N.inverseSqrt(d2.max(0.0001)))
           const t = N.float(1.0).sub(d2.div(576.0))
-          const energy = d.y.negate().mul(t.mul(t)).div(d2.add(patch.w))
+          const wallVis = buildings
+            ? d2.greaterThan(25.0).select(buildings.occlusion(pos, patch.xyz, 2), N.float(1))
+            : N.float(1)
+          const energy = d.y.negate().mul(t.mul(t)).mul(wallVis).div(d2.add(patch.w))
           const col = patchCol.element(n).rgb.mul(energy)
           const dx = d.x,
             dyN = d.y,

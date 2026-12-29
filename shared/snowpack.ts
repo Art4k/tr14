@@ -129,3 +129,42 @@ export function pressSnow(
       put(bed, side, Math.min(S.bankLimit, relief(bank) + pushed * S.displaced), slurry(bank))
     }
 }
+
+// Heavy squalls gradually drift fresh powder back into abandoned wheel ruts.
+// Runs in bounded deterministic batches inside the fixed simulation step,
+// carrying sub-millimetre fractions so quantized cells still advance smoothly.
+const refillState = new WeakMap<Snowpack, { h: number; w: number; it: MapIterator<number> }>()
+export function refillSnow(bed: Snowpack, storm: number, dt: number) {
+  if (storm <= 0.55 || !bed.cells.size) return
+  const intensity = clamp((storm - 0.55) / 0.45, 0, 1)
+  const batchSize = Math.min(bed.cells.size, 48)
+  const scale = bed.cells.size / batchSize
+  let state = refillState.get(bed)
+  if (!state) {
+    state = { h: 0, w: 0, it: bed.cells.keys() }
+    refillState.set(bed, state)
+  }
+  state.h += dt * intensity * 0.0028 * scale
+  state.w += dt * intensity * 0.008 * scale
+  const heightDrop = Math.floor(state.h * 1000) / 1000
+  const wetDrop = Math.floor(state.w * 255) / 255
+  if (heightDrop <= 0 && wetDrop <= 0) return
+  state.h -= heightDrop
+  state.w -= wetDrop
+  for (let n = 0; n < batchSize; n++) {
+    let next = state.it.next()
+    if (next.done) {
+      state.it = bed.cells.keys()
+      next = state.it.next()
+      if (next.done) break
+    }
+    const key = next.value
+    const val = bed.cells.get(key)
+    if (val === undefined) continue
+    const h = relief(val)
+    const w = slurry(val)
+    const nh = Math.abs(h) <= heightDrop ? 0 : h - Math.sign(h) * heightDrop
+    const nw = Math.max(0, w - wetDrop)
+    put(bed, key, nh, nw)
+  }
+}

@@ -1,4 +1,4 @@
-import type { Snowpack } from './snowpack.ts'
+import { refillSnow, type Snowpack } from './snowpack.ts'
 import { emptyPayload } from './payload.ts'
 import { fleet, type Model } from './fleet.ts'
 import { elevation, grade, clamp, line, sites, world, wireY } from './route.ts'
@@ -243,6 +243,7 @@ function tick(b: Bus, h: Input, grid: boolean[], storm: number, up: Upgrades, be
   b.airBar = Math.max(0, b.airBar - Math.abs(b.open - prevOpen) * C.air.doorStroke)
   const active = live(b, grid)
   move(b, h, storm, active, up, grid, bed)
+  if (bed && storm > 0.55) refillSnow(bed, storm, dt)
   if ((b.electric < 78 || b.body < 65) && !b.damaged) {
     b.damaged = true
     b.fault = true

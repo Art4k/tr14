@@ -13,6 +13,7 @@ import { cloth, figure, hands, worker } from './worker.ts'
 import { depotKit } from './kit.ts'
 import { payphone } from './payphone.ts'
 import { Slush } from './slush.ts'
+import { VehicleEffects } from './vehicleEffects.ts'
 import { updateTracks } from './snowTracks.ts'
 import { sampleSnow } from '../shared/snowpack.ts'
 import { BUS_PHYSICS_CONFIG } from '../shared/busPhysicsConfig.ts'
@@ -52,13 +53,18 @@ export class Playing {
   rear = new T.PerspectiveCamera(66, 240 / 128, 0.12, 115)
   side = new T.RenderTarget(128, 256, { type: T.HalfFloatType })
   sideCam = new T.PerspectiveCamera(54, 0.5, 0.08, 140)
+  right = new T.RenderTarget(128, 256, { type: T.HalfFloatType })
+  rightCam = new T.PerspectiveCamera(54, 0.5, 0.08, 140)
   mirrorPlane: T.Mesh
   sidePlane: T.Mesh
+  rightPlane: T.Mesh
   spray: Slush
+  effects: VehicleEffects
   frames = 0
   constructor(public view: Scene) {
     const { scene, bus, camera } = view
     this.spray = new Slush(scene)
+    this.effects = new VehicleEffects(scene)
     scene.add(
       this.hands.group,
       ...this.cases.map((item) => item.prop),
@@ -86,13 +92,20 @@ export class Playing {
     for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5 - uv.getX(i) / 0.174, 0.5 + uv.getY(i) / 0.43)
     const side = new T.Mesh(face, new T.MeshBasicMaterial({ map: this.side.texture, color: 0xbbc5d0 }))
     side.position.set(-1.52, 2.244, -5.249)
+    const right = new T.Mesh(
+      face,
+      new T.MeshBasicMaterial({ map: this.right.texture, color: 0xbbc5d0 }),
+    )
+    right.position.set(1.43, 2.464, -5.579)
     // Neither mirror camera may sample its own render target. Frustum
     // culling alone does not exclude surfaces close to the camera.
     camera.layers.enable(1)
     side.layers.set(1)
+    right.layers.set(1)
     this.mirrorPlane.layers.set(1)
     this.sidePlane = side
-    bus.root.add(side)
+    this.rightPlane = right
+    bus.root.add(side, right)
     const geo = new T.PlaneGeometry(0.16, 0.3),
       mat = new T.MeshBasicMaterial({ color: 0x151a25, map: fade(), transparent: true, opacity: 0.81 })
     for (let i = 0; i < 80; i++) {
@@ -174,17 +187,24 @@ export class Playing {
     const factor = [1, 1, 2, 3][pref.quality]
     if (this.side.width !== 128 * factor) {
       this.side.setSize(128 * factor, 256 * factor)
+      this.right.setSize(128 * factor, 256 * factor)
       this.mirror.setSize(240 * factor, 128 * factor)
       this.frames = 0
     }
     const diesel = this.view.bus.active.model === 'ikarus'
-    if (diesel) this.sidePlane.position.set(-1.532, 2.316, -5.374)
-    else this.sidePlane.position.set(-1.52, 2.244, -5.249)
-    this.sidePlane.scale.y = diesel ? 0.91 : 1
+    if (diesel) {
+      this.sidePlane.position.set(-1.532, 2.316, -5.374)
+      this.rightPlane.position.set(1.532, 2.316, -5.374)
+    } else {
+      this.sidePlane.position.set(-1.52, 2.244, -5.249)
+      this.rightPlane.position.set(1.43, 2.464, -5.579)
+    }
+    this.sidePlane.scale.y = this.rightPlane.scale.y = diesel ? 0.91 : 1
     this.mirrorPlane.position.z = diesel ? -5.138 : -5.147
   }
   reset() {
     this.spray.reset()
+    this.effects.reset()
     updateTracks()
     this.mirrors()
     for (const a of this.actors.values()) a.group.removeFromParent()
@@ -231,10 +251,10 @@ export class Playing {
       preview.bus.doors = false
       preview.bus.open = 0
       const interval = [12, 12, 6, 6][pref.quality]
-      this.frames = 0
-      this.render(preview, playerId)
-      this.frames = interval / 2
-      this.render(preview, playerId)
+      for (const offset of [0, Math.floor(interval / 3), Math.floor((2 * interval) / 3)]) {
+        this.frames = offset
+        this.render(preview, playerId)
+      }
     }
     this.reset()
     by('markers').replaceChildren()
@@ -250,7 +270,7 @@ export class Playing {
     const height = (p: Point) => (b.district ? ground(p.x, p.z) : elevation(-p.z))
     const { balt, districtLight } = this.view
     updateTracks(g.bed, loc)
-    this.spray.update(b, t)
+    this.spray.update(b, t, camera)
     const rut = (a: Point) =>
       sampleSnow(g.bed, a.x, a.z, p.rise > BUS_PHYSICS_CONFIG.road.bridgeTolerance).height
     const cover = (a: Point) => (b.district ? balt.snow(a.x, a.z) : 0)
@@ -298,6 +318,7 @@ export class Playing {
     bus.shadow.position.set(b.x, base + 0.019, b.z)
     bus.shadow.quaternion.copy(bus.root.quaternion)
     bus.shadow.rotateX(-Math.PI / 2)
+    this.effects.update(b, base, t, g.storm, camera)
     bus.pose(
       b.open,
       bladeSweep(b.wipePhase),
@@ -524,9 +545,11 @@ export class Playing {
     )
     this.view.updateShadows(s, route, b.district ? loc : undefined)
     if (driving(g, p) && !this.external) {
-      // Stagger the two mirrors so a driving frame adds at most one view.
-      const interval = [12, 12, 6, Math.abs(b.v) > 0.1 ? 2 : 6][pref.quality]
+      // Stagger all three mirrors so a driving frame adds at most one view.
+      const interval = [12, 12, 6, Math.abs(b.v) > 0.1 ? 3 : 6][pref.quality]
       const tick = this.frames++ % interval
+      const rightTick = Math.floor(interval / 3)
+      const rearTick = Math.floor((2 * interval) / 3)
       if (tick === 0) {
         this.sideCam.position.copy(
           bus.root.localToWorld(
@@ -538,7 +561,18 @@ export class Playing {
         renderer.setRenderTarget(this.side)
         renderer.render(scene, this.sideCam)
         renderer.setRenderTarget(null)
-      } else if (tick === interval / 2) {
+      } else if (tick === rightTick) {
+        this.rightCam.position.copy(
+          bus.root.localToWorld(
+            b.model === 'ikarus' ? new V(1.56, 2.31, -5.33) : new V(1.47, 2.46, -5.54),
+          ),
+        )
+        this.rightCam.up.set(0, 1, 0).applyQuaternion(bus.root.quaternion)
+        this.rightCam.lookAt(bus.root.localToWorld(new V(2.35, 1.45, 3.1)))
+        renderer.setRenderTarget(this.right)
+        renderer.render(scene, this.rightCam)
+        renderer.setRenderTarget(null)
+      } else if (tick === rearTick) {
         this.rear.position.copy(bus.root.localToWorld(new V(0, 2.615, -3.79)))
         this.rear.quaternion.copy(bus.root.quaternion)
         this.rear.rotateY(Math.PI)

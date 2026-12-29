@@ -160,13 +160,15 @@ export function screenLight(
   const fade = N.smoothstep(0.01, 0.09, N.min(edge.x, edge.y))
   const fresnel = normals.xyz.dot(view.normalize().negate()).saturate().oneMinus().pow(5)
   const f0 = N.mix(N.float(0.036), 0.72, metal)
-  const weight = N.mix(f0, N.float(0.92), fresnel).mul(N.smoothstep(0.15, 0.61, rough).oneMinus())
+  // Broaden the roughness envelope so damp winter tarmac catches soft sodium light streaks.
+  const weight = N.mix(f0, N.float(0.92), fresnel).mul(N.smoothstep(0.14, 0.72, rough).oneMinus())
   const shine = reflection.getTextureNode()
+  const roughShine = shine.sample(N.screenUV).level(rough.pow2().mul(4))
   const environment = probe.sample(view, normals.xyz, rough)
-  const miss = shine.a.mul(fade).oneMinus().saturate()
+  const miss = roughShine.a.mul(fade).oneMinus().saturate()
   const fallback = miss.mul(environment.inside)
   const coverage = miss.oneMinus().add(fallback)
-  const radiance = shine.rgb.mul(fade).add(environment.radiance.min(N.vec3(5)).mul(fallback))
+  const radiance = roughShine.rgb.mul(fade).add(environment.radiance.min(N.vec3(5)).mul(fallback))
   const resolved = N.rtt(
     N.vec4(diffuse.mul(weight.mul(0.44).mul(coverage).oneMinus()).add(radiance.mul(weight)), distance),
     null,

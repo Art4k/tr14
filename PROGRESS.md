@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-29 · Visual and lighting realism pass
+
+Completed Track B (visual and lighting realism):
+
+- Added `client/heightfield.ts` (`256 × 256` `R8Unorm` roof heightfield) wired into `froxel.ts` and `probeVolume.ts` to block fog and bounce-light leakage through buildings.
+- Upgraded `client/windscreen.ts` with droplet-normal environment reflections, warm amber rim glints, and interior cabin reflections when lights are on; extended dynamic frost and interior reflection to side windows in `client/surfaces.ts` and `client/vehicle.ts`.
+- Switched `client/screenLight.ts` SSR lookups to roughness-scaled blur mips (`0.14–0.72` cutoff) for soft wet tarmac streaks, and added the passenger-side (right) exterior mirror in `client/play.ts` staggered into the 1-mirror-per-frame cycle using exact decoded GLB bounds.
+- Upgraded `client/slush.ts` to smooth damp clumps plus soft translucent mist billboards, and added `client/vehicleEffects.ts` (Ikarus 260 cold diesel exhaust plume and Škoda 14Tr catenary icing arcs/sparks).
+- Added subtle late-shift pre-dawn sky progression (`t > 600 s`) in `client/scene.ts` and deterministic squall rut refill (`storm > 0.55`) with sub-millimetre carry in `shared/snowpack.ts` + `tests/snowpack.test.ts`.
+
+Verified with `npm run build` (`1.15 s`), `npm test` (`106/106`), `tests/lighting.mjs`, `tests/apartments.mjs` (Baltupiai & Classic), `tests/skyline.mjs`, `tests/snow.mjs`, `DISTRICT=1 node tests/browser.mjs` (Škoda), and `DISTRICT=1 IKARUS=1 node tests/browser.mjs` (Ikarus). Visual inspection confirmed exhaust puffs, wheel slush mist, wet amber SSR streaks, windscreen/side-window reflections, and clean MRT/froxel buffers.
+
 ## 2026-12-29 · Performance and memory pass
 
 Completed Track A (performance and memory) without altering gameplay simulation:
