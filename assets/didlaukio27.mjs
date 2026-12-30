@@ -24,7 +24,8 @@ if (
   'beec292ab3eecd7664ddd3c73ba16590ce0babe9dfbc5f8c0a7e23d3a17df8e4'
 )
   throw Error('Review changed Concrete032 archive before baking')
-const size = 2048
+const size = 2048,
+  height = 3072
 async function channel(name, mono) {
   const file = execFileSync('unzip', ['-p', zip, 'Concrete032_2K-JPG_' + name + '.jpg'], {
     maxBuffer: 24 << 20,
@@ -38,9 +39,9 @@ const [diffuse, normal, rough, displacement] = await Promise.all([
   channel('Roughness', true),
   channel('Displacement', true),
 ])
-const rgb = Buffer.alloc(size * size * 3),
-  detail = Buffer.alloc(size * size * 4)
-const relief = new Float32Array(size * size)
+const rgb = Buffer.alloc(size * height * 3),
+  detail = Buffer.alloc(size * height * 4)
+const relief = new Float32Array(size * height)
 const sat = (x) => Math.min(1, Math.max(0, x))
 const byte = (x) => Math.round(sat(x / 255) * 255)
 const grain = (x, y) => {
@@ -60,6 +61,19 @@ function noise(x, y) {
 }
 // The colour of each painted surface is modulated in linear light by the
 // mesh tints. Leave a small guard region for oblique and mipmapped sampling.
+// Two hand-drawn, fictional marks. Bake into the plaster so their pigment
+// wears through wherever the substrate has crumbled. No overlapping decals.
+const tags = await Promise.all(
+  [
+    'M65 252 Q122 95 153 126 T117 254 L149 233 Q222 129 208 172 L180 266 Q213 235 244 154 L211 273 Q257 166 293 143 Q322 144 290 211 L246 207 Q250 293 340 187 L332 147 L355 243 L402 136 M72 278 Q250 226 433 263 L255 267 M376 116 L402 80 L410 115 L440 89 L422 127 Z M90 122 L78 99 M104 114 L104 88 M112 254 L109 309 M334 258 L332 311',
+    'M61 159 Q241 70 180 171 L77 262 Q55 280 211 231 M123 117 L117 277 M177 226 Q243 191 251 158 Q254 127 216 163 Q140 268 238 218 L283 125 L242 259 L303 172 Q363 100 284 238 L339 187 Q319 235 369 227 L449 141 M368 131 L404 221 M53 291 Q200 243 423 258 M125 275 L123 300 M395 258 L394 308 M77 127 Q57 95 129 73 Q189 57 173 83 Z',
+  ].map(async (d, i) => {
+    const mask = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">
+    <path d="${d}" transform="rotate(${i ? 4 : -5},256,210)" fill="none" stroke="white" stroke-width="${i ? 7 : 10}" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`)
+    return Promise.all([0.85, 5].map((s) => sharp(mask).blur(s).extractChannel(3).raw().toBuffer()))
+  }),
+)
 const paint = [
   [194, 185, 170],
   [189, 183, 170],
@@ -69,7 +83,7 @@ const paint = [
   [149, 75, 49],
   [168, 95, 67],
   [120, 49, 32],
-  [222, 220, 211],
+  [197, 194, 183],
   [193, 184, 161],
   [142, 136, 116],
   [119, 116, 105],
@@ -77,55 +91,121 @@ const paint = [
   [37, 62, 86],
   [113, 108, 97],
   [114, 133, 135],
+  [46, 54, 60], // curtains, slatted blind, delaminated end panel
+  [49, 56, 61],
+  [144, 69, 43],
+  [128, 120, 106], // cellar render with two tags
+  [126, 117, 102],
+  [191, 183, 166], // folded sheet, flaked joinery, balcony glass
+  [220, 207, 183],
+  [224, 230, 233],
 ]
-for (let y = 0; y < size; y++)
+for (let y = 0; y < height; y++)
   for (let x = 0; x < size; x++) {
     const k = y * size + x,
       tile = (x >> 9) + 4 * (y >> 9)
     const u = sat(((x % 512) - 8) / 496),
       v = sat(((y % 512) - 8) / 496)
     const edge = Math.min(u, v, 1 - u, 1 - v)
-    const [r, g, b] = paint[tile]
+    // Repeat the source grain for the two extra rows of fittings.
+    const scan = k % (size * size)
+    let [r, g, b] = paint[tile]
     let h = 0,
       roughness = 212,
       strength = 0.46
     const cloud = noise(x / 34, y / 31) - 0.5
-    const stone = diffuse[k] - 77,
-      pit = (176 - displacement[k]) / 160
+    const stone = diffuse[scan] - 77,
+      pit = (176 - displacement[scan]) / 160
     const grit = grain(x, y) - 0.5
     const stain = noise(x / 4, y / 90) * 0.45 + noise(x / 30, y / 210) * 0.55
     let tone = stone * 1.32 + cloud * 13 + grit * 10
     let rust = 0,
       moss = 0
-    if (tile < 4 || tile === 7) {
+    // Multi-scale freeze/thaw spalling, from whole patches down to
+    // individual flecks. Paint loss changes the base colour, height and
+    // roughness together. Concentrate damage by joints and under flashings.
+    const rim = sat(1 - 5 * edge)
+    const erosion =
+      (noise(x / 93, y / 71) - 0.5) * 0.63 +
+      cloud * 0.52 +
+      (noise(x / 10, y / 9) - 0.5) * 0.31 +
+      (noise(x / 3, y / 3) - 0.5) * 0.18 +
+      grit * 0.12 +
+      pit * 0.36
+    const peel = (threshold, depth = 2.2) => {
+      const breach = erosion + rim * 0.18 - threshold
+      const exposed = sat(breach * 22)
+      const chalk = sat(1 - Math.abs(breach + 0.009) * 23)
+      const aggregate = 144 + 40 * cloud + grit * 35
+      r += (aggregate + 8 - r) * exposed
+      g += (aggregate + 4 - g) * exposed
+      b += (aggregate - 7 - b) * exposed
+      tone += chalk * 20 - 25 * sat(1 - Math.abs(breach - 0.034) * 40)
+      h -= exposed * depth
+      strength += 0.32 * exposed
+      roughness += (228 - roughness) * exposed
+    }
+    if (tile < 4 || tile === 7 || tile === 18) {
       // Caulk, dark expansion gaps and bleed below the top edge of each precast panel.
       const joint = sat((0.006 - edge) * 410),
         reveal = sat((0.014 - edge) * 165)
       h -= reveal * 3.4
       tone -= reveal * 29 + ((1 - v) ** 8 + Math.exp(-v * 15)) * (stain * 53)
-      tone += (tile === 7 ? 111 : -15) * joint
+      tone += (tile >= 7 ? 100 : -15) * joint
       const trickle = sat((stain + pit * 0.2 - 0.44) * 2.6)
-      tone -= trickle * (20 + 12 * cloud) * sat((0.46 - v) * 4)
+      tone -= trickle * (39 + 22 * cloud) * sat((0.57 - v) * 3)
+      tone += cloud * 21 - 13 - 21 * rim * stain
+      peel(tile === 18 ? 0.26 : tile === 7 ? 0.49 : 0.48 + tile * 0.045)
+      const split = Math.abs(
+        u - 0.24 - 0.3 * v + 0.09 * cloud + 0.05 * noise(x / 18, y / 11) + 0.011 * noise(x / 4, y / 3),
+      )
+      const crack = sat((0.004 - split) * 520) * sat(1.7 - v * 3.6)
+      if (tile === 2 || tile === 18) {
+        tone -= crack * 78
+        h -= crack * 2
+      }
     } else if (tile < 7) {
       // Irregular flaking paint exposing the aggregate on the balcony lip.
-      const worn = sat(
-        (pit + 0.38 * cloud + sat((0.21 - Math.min(v, 1 - v)) * 7) * 0.24 + grit * 0.16 - 0.414) * 11,
-      )
-      h -= worn * 2.7
-      tone += worn * 88 - (stain - 0.4) * 34 - sat((v - 0.89) * 12) * 30
-      rust = worn * -48
-      roughness = 188 + 24 * worn
-    } else if (tile <= 11) {
+      roughness = 178
+      peel([0.29, 0.445, 0.36][tile - 4], 2.65)
+      // Fine rust runs from failing cap fixings. Short exposed patches of
+      // cement along the upper edge give way to surviving oxide lower down.
+      const scar = sat((noise(x / 26, y / 83) + erosion * 0.94 - 0.8) * 6) * sat(1.38 - v * 1.65)
+      tone -= 28 * scar
+      h -= 1.3 * scar
+      tone += cloud * 28 - (stain - 0.4) * 51 - sat((v - 0.9) * 12) * 30 - sat(1 - v * 6) * 42
+      const fastener = sat(1 - 41 * Math.abs(u * 4 - Math.round(u * 4) + 0.016 * cloud))
+      rust = fastener * sat(1.1 - v * 1.7) * 37
+      tone -= rust * 1.6
+    } else if (tile <= 11 || tile === 19 || tile === 20) {
       const damp = sat(1.7 * pit + stain + 0.65 * cloud - 0.7 + (tile === 10 ? 0.34 : 0))
       moss = tile === 10 ? damp : tile === 9 ? damp * sat(2 * v - 0.3) * 0.8 : 0
-      tone += tile === 8 ? -stone * 0.55 : stone * 0.66
+      tone += tile === 8 ? cloud * 39 - 29 * stain * rim - 16 * stain : stone * 0.66
       tone -= damp * 27 + moss * 42
-      if (tile === 11 || tile === 9) {
+      if (tile === 8) peel(0.39)
+      if (tile === 11 || tile === 9 || tile >= 19) {
         tone -= v * v * 42
         const seam = sat((0.004 - Math.min(u, 1 - u, Math.abs(v - 0.5))) * 480)
         tone -= seam * 52
         h -= seam * 3
-        if (tile === 9) {
+        if (tile !== 9) {
+          const water = sat(2.4 * v + 0.37 * cloud + erosion * 0.4 - 0.75)
+          const wash = sat(0.8 - Math.abs(v + 0.12 * cloud + 0.08 * erosion - 0.43) * 9)
+          moss += water * damp * 0.59
+          tone += 34 * wash - 33 * water - stain * 23
+          peel(0.43 - water * 0.23, 3.8)
+          if (tile >= 19) {
+            const [core, mist] = tags[tile - 19],
+              at = (y % 512) * 512 + (x % 512)
+            const ink =
+              sat((core[at] * 0.64 + mist[at] * 0.91) / 255 + (grit * mist[at]) / 285) *
+              sat((0.5 - erosion) * 4)
+            r += (tile === 19 ? 24 - r : 56 - r) * ink
+            g += (tile === 19 ? 29 - g : 32 - g) * ink
+            b += (tile === 19 ? 33 - b : 34 - b) * ink
+            roughness -= 45 * ink
+          }
+        } else {
           // Water tracks from the leaking pipe. Hairline fractures follow
           // the joint for a short distance, then break diagonally across it.
           const drip = sat(1.2 - 10 * Math.abs(u - 0.768 + 0.023 * cloud) + 0.4 * grit)
@@ -160,7 +240,7 @@ for (let y = 0; y < size; y++)
       rust = oxide * 52
       tone = stone * 0.83 + 16 * cloud + grit * 9 - oxide * 11
       strength = 0.18
-    } else {
+    } else if (tile === 15) {
       const gap = (t) => Math.abs(t - Math.round(t))
       const joint = sat((0.055 - Math.min(gap(u * 9), gap(v * 5))) * 28)
       h = -3 * joint + Math.cos(u * 162) * 0.34
@@ -171,14 +251,51 @@ for (let y = 0; y < size; y++)
         55 * joint
       roughness = 91 + 100 * joint
       strength = 0.12
+    } else if (tile === 16 || tile === 17) {
+      // Fabric sits behind the glass. Its folds attenuate the room shader,
+      // but never perturb the window's reflection normal.
+      const fold = 0.5 + 0.5 * Math.cos(u * 119 + 2 * noise(x / 51, y / 245))
+      const hem = sat((Math.abs(u - 0.44) - 0.25 - 0.09 * v + 0.03 * cloud) * 125)
+      const slat = 0.5 + 0.5 * Math.cos(v * 233 + u * 2)
+      const voile = (0.5 + 0.5 * Math.cos(u * 746 + 4 * fold)) * (0.5 + 0.5 * Math.sin(v * 495))
+      const veil =
+        tile === 16 ? hem * (25 + 47 * fold + 19 * voile) : sat((0.71 - v) * 100) * (39 + slat * 23)
+      tone = veil + 18 - 34 * v + 5 * grit + 6 * stain
+      roughness = 94 + 23 * stain + 13 * rim
+      strength = 0
+    } else if (tile === 21) {
+      const rib = Math.sin(2 * Math.PI * 32 * u)
+      tone += 32 * rib - 48 * stain * v - 26 * rim
+      h = rib * 2.7
+      rust = sat(stain + v - 1.42) * 95
+      roughness = 132 + rust
+      strength = 0.09
+    } else if (tile === 22) {
+      const bare = sat((erosion + rim * 0.28 - 0.32) * 14)
+      const fibres = noise(x / 2, y / 74)
+      tone = 13 * cloud + 26 * fibres - 77 * bare - 47 * rim - 24 * stain
+      h = -bare * 1.6 + fibres * 0.42
+      rust = bare * 27
+      strength = 0.19
+      roughness = 148 + bare * 78
+    } else {
+      // Frost gathers against a cold sash and along the bottom of the pane.
+      const fog = sat((0.135 - edge + 0.026 * cloud + erosion * 0.09 + 0.073 * v ** 5) * 8)
+      const condensation = sat(stain * 1.4 - 0.32 + fog * 0.85)
+      tone = cloud * 17 + fog * 19 - condensation * 32
+      strength = fog * 0.15
+      roughness = 42 + condensation * 46 + fog * 93
+      h = fog * grit * 0.23
     }
     rgb[k * 3] = byte(r + tone + rust - 14 * moss)
     rgb[k * 3 + 1] = byte(g + tone + 10 * moss)
     rgb[k * 3 + 2] = byte(b + tone - rust * 0.5 - 24 * moss)
     relief[k] = h
-    detail[4 * k] = byte(128 + (normal[k * 3] - 128) * strength)
-    detail[4 * k + 1] = byte(128 + (normal[k * 3 + 1] - 128) * strength)
-    detail[4 * k + 3] = byte(4 * Math.round((roughness + (rough[k] - 176) * 0.39) / 4))
+    detail[4 * k] = byte(128 + (normal[scan * 3] - 128) * strength)
+    detail[4 * k + 1] = byte(128 + (normal[scan * 3 + 1] - 128) * strength)
+    detail[4 * k + 3] = byte(
+      4 * Math.round((roughness + (rough[scan] - 176) * (strength < 0.1 ? 0.08 : 0.39)) / 4),
+    )
   }
 // Combine the local height gradients with the OpenGL tangent-space normal.
 for (let k = 0; k < relief.length; k++) {
@@ -193,7 +310,7 @@ for (const [name, data, channels] of [
   ['colour', rgb, 3],
   ['normal-roughness', detail, 4],
 ]) {
-  await sharp(data, { raw: { width: size, height: size, channels } })
+  await sharp(data, { raw: { width: size, height, channels } })
     .webp({ quality: 91, smartSubsample: true, effort: 5 })
     .toFile(root + '/' + name + '.webp')
 }

@@ -7,6 +7,7 @@ https://docs.ambientcg.com/license/
 https://creativecommons.org/publicdomain/zero/1.0/
 
 The game combines the source colour, displacement, tangent normals and
-roughness with custom painted concrete, weathering and entrance details.
+roughness with custom painted concrete, weathering, glass, joinery,
+curtains, original spray-painted marks and entrance details.
 The output consists of a colour atlas and an atlas with normals in RGB
 and roughness in alpha.

@@ -6,7 +6,8 @@ import * as T from 'three'
 import { letters, masonry, surface as mat } from './baltArchitectureAtlas.ts'
 import { didlaukio27 } from './didlaukio27.ts'
 import { didlaukioId } from '../shared/didlaukio27.ts'
-import { finish27, landmarkMaterials } from './didlaukioMaterials.ts'
+import { columns, rows, finish27, landmarkMaterials } from './didlaukioMaterials.ts'
+import { panelSection } from './panelBlock.ts'
 
 type LOD = 0 | 1 | 2
 type OpenYard = (x: number, z: number, radius: number) => boolean
@@ -162,7 +163,13 @@ export class Wall {
       nz = a * k - b * h
     const len = Math.hypot(nx, ny, nz)
     if (len < 0.000001) return
-    if (this.room && tile >= mat.window && tile < mat.shop) out.panes.push(start, this.room)
+    if (
+      this.room &&
+      ((tile >= mat.window && tile < mat.shop) ||
+        tile === finish27.curtains ||
+        tile === finish27.blinds)
+    )
+      out.panes.push(start, this.room)
     out.paint(4, (u * nx - v * nz) / len, ny / len, (v * nx + u * nz) / len, c, ao)
     out.points.push(
       px,
@@ -183,13 +190,13 @@ export class Wall {
       const kind = tile === finish27.glazing ? 2 : 1
       out.finishes.set(out.indices.length - 6, kind)
       out.finishes.set(out.indices.length - 3, kind)
-      const slot = (tile - finish27.precast) % 16
-      const left = (slot % 4) * 512 + 8,
-        top = Math.floor(slot / 4) * 512 + 8
-      const x0 = 32 * (left + 496 * u0),
-        x1 = 32 * (left + 496 * u1)
-      const y0 = 32 * (2048 - top - 496 * (1 - v0)),
-        y1 = 32 * (2048 - top - 496 * (1 - v1))
+      const slot = tile - finish27.precast
+      const left = (slot % columns) * 512 + 8,
+        top = Math.floor(slot / columns) * 512 + 8
+      const x0 = (65535 * (left + 496 * u0)) / (columns * 512),
+        x1 = (65535 * (left + 496 * u1)) / (columns * 512)
+      const y0 = 65535 * (1 - (top + 496 * (1 - v0)) / (rows * 512)),
+        y1 = 65535 * (1 - (top + 496 * (1 - v1)) / (rows * 512))
       out.uv.push(x0, y0, x1, y0, x1, y1, x0, y1)
       return
     }
@@ -776,7 +783,13 @@ function outline(b: House, grade: Grade, joints: Set<string>) {
   if (!edges.length) return
   heights.sort((a, b) => a - b)
   const ground = heights[heights.length >> 1]
-  return { a, edges, rings, ground, roof: ground + a.height, min: heights[0] - 0.67 }
+  // No. 27 has ~163 m² of exposed plinth over roughly 115 m of
+  // exterior wall. Include the corrected roof in party-wall clipping.
+  const section =
+    b.id === didlaukioId
+      ? panelSection(heights[0], heights[heights.length - 1], a.levels, 163 / 115)
+      : { base: ground + Math.min(0.64, a.height * 0.044), roof: ground + a.height }
+  return { a, edges, rings, ground, ...section, min: heights[0] - 0.67 }
 }
 
 // Party walls have no exterior windows or projecting cornices below the
@@ -811,13 +824,12 @@ function sharedWalls(grade: Grade) {
 function add(out: Tile, b: House, grade: Grade, lod: LOD, open?: OpenYard) {
   const frame = frames.get(b)
   if (!frame) return
-  const { a, edges, rings, ground, roof, min } = frame
+  const { a, edges, rings, ground, base, roof, min } = frame
   const walls = edges.map(({ p, q }) => {
     const w = new Wall(out, p.x, p.y, q.x, q.y)
     if (!a.canopy) w.neighbourRoof = roofs.get(edgeKey(q, p))
     return w
   })
-  const base = ground + Math.min(0.64, a.height * 0.044)
   const cornice = 0.23
   const floor = (roof - base - cornice) / a.levels
   const longest = walls.reduce((a, b) => (a.width > b.width ? a : b))

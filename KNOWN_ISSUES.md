@@ -2,6 +2,10 @@
 
 ## Didlaukio g. 27
 
+The 1-464LI-53/1 series identification follows the two stairwells, nine floors and facade layout in the Vilnius guide. No site section was available to confirm the exact finished floor height. The plinth area and uphill clearance informed the model. The steeper downhill side exposes more foundation.
+
+The facade represents a mix of eras from the reference photos. It retains more timber than the 2026 renovation inventory lists. The placement of specific frames, the refurbished east entrance, guards and two small graffiti designs are artistic choices. The two tags are fictional.
+
 The paint palette is a visual match to the supplied photos. Snow, exposure and daylight affect the result, and there are no measured paint samples. The survey gives the footprint and entrance locations. The balcony depths, individual glazing repairs, far end wall, rooftop equipment and stair dimensions are estimates.
 
 The door close-up shows number 71. It informed the timber, pipework, grilles and notice boxes at number 27. The ranges 1–36 and 37–72 assume four flats per floor per stairwell. Apartment lighting follows the game’s household schedules. Players can climb to both landings. The doors stay closed and there are no playable apartment interiors.

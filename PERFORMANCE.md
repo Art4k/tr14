@@ -1,6 +1,18 @@
 # Performance
 
-## 2026-12-30 · Didlaukio g. 27
+## 2026-12-30 · Raised basement and period glazing at Didlaukio g. 27
+
+The revised pair of WebPs totals 5,458,858 bytes, up 1,572,332 bytes. The two 2048 × 3072 RGBA8 atlases need approximately 64 MiB with mipmaps, up from 42.7 MiB. The building still uses the same three material groups, including the district material. New sash geometry, recessed cellar windows, light well guards and more glazed balconies raise the isolated mesh from 10,021 to 14,237 triangles at distance, 17,983 to 25,541 at intermediate detail and 33,771 to 48,589 up close.
+
+Matched 1296 × 864 Medium WebGPU captures on Intel Gen 9 used the same field of view, position and active sections before and after the change. These are whole-scene counts from individual frames. The brief checks do not measure sustained frame rate.
+
+| Camera | Draws before → after | Triangles before → after |
+|---|---:|---:|
+| Courtyard at (−94, 346.2) | 104 → 104 | 403,270 → 418,088 |
+| Street at (−43, 402) | 87 → 87 | 368,862 → 383,680 |
+| West entrance at (−89, 350.9) | 89 → 89 | 430,955 → 445,773 |
+
+## 2026-12-30 · Didlaukio g. 27, first version
 
 The two 2048 × 2048 WebP atlases add 3,886,526 bytes to a cold Baltupiai departure. At RGBA8 the two textures take about 42.7 MiB including mipmaps, excluding upload buffers. The model uses a single indexed building mesh with two extra material groups on its tile. Counting only this address, the generator emits 10,021 triangles at distance, 17,983 at intermediate detail and 33,771 up close.
 

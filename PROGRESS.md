@@ -1,6 +1,20 @@
 # Development log
 
-## 2026-12-30 · Didlaukio g. 27
+## 2026-12-30 · Didlaukio g. 27 reference corrections
+
+The [before](screenshots/didlaukio27/plinth-before.jpg) and [after](screenshots/didlaukio27/plinth.jpg) captures use the same eye height and camera. The first apartment floor rose 1.543 m from elevation 158.451 to 159.994. It now sits 0.953 m above the west entrance and 1.660 m above the east entrance. Both four-step approaches still start at the original terrain. The 2.70 m storey spacing raises the roof by 0.423 m while keeping all nine floors level. See the [section and sources](geodata/ARCHITECTURE.md#didlaukio-g-27) for the survey and the estimated dimensions.
+
+Compared the generated meshes at commit `530c956` and after the change against the same 0.5 m snow grid. The minimum sill clearance at the two ends of each ordinary apartment window rose from 0.48 to 1.92 m. Sampling eleven points along each balcony front found the lowest underside 1.21 m above the snow. It previously sank 0.33 m into it.
+
+The [courtyard](screenshots/didlaukio27/courtyard.jpg) and [street](screenshots/didlaukio27/street.jpg) now mix painted wood, stained pine, brown timber, metal sliders and white replacement frames. The [balconies](screenshots/didlaukio27/balconies.jpg) include eight open bays and 64 full or partial enclosures. The [gable](screenshots/didlaukio27/gable.jpg) and rail panels have exposed aggregate, chipped paint and runoff. Two original spray marks fade into the damp plinth. The [older west entry](screenshots/didlaukio27/entrance.jpg) and [replacement east entry](screenshots/didlaukio27/east-entrance.jpg) retain the original locations.
+
+All 120 tests and the production build passed. The new checks compare the widths, colours and counts of full-height front jambs at all three detail levels. They also verify that the two landings remain below the flats and that the uphill windows and balconies stay clear of the snow. The two exterior maps reproduced byte for byte in a separate bake. Seventeen Medium daylight and seven Ultra night views completed without browser or WebGPU validation errors. The [same corner at night](screenshots/didlaukio27/plinth-night.jpg) and [lit window detail](screenshots/didlaukio27/windows-night.jpg) show the shared room lighting behind the new frames.
+
+The isolated Blender 5.3.1 fleet rebuild, Škoda and Ikarus inspection sets and comparison completed. Crew and Ikarus matched the shipped models byte for byte. The Škoda model had matching nodes, positions, normals and indices with a maximum UV difference of 2.4 × 10⁻⁷. The shipped models remain unchanged.
+
+The two-client Baltupiai run initially timed out on the shared marker during heavy memory pressure. With more memory available, the unchanged `DISTRICT=1 LOW=1 sh tests/server-run.sh node tests/browser.mjs` passed the marker, both routes, boarding, driving, reconnect and restart. The successful run took 2 min 50 s and peaked at 5.5 GiB across the test service.
+
+## 2026-12-30 · Didlaukio g. 27, first version
 
 Rebuilt the 1978 nine-storey block at its surveyed Baltupiai location. The [previous street view](screenshots/didlaukio27/street-before.jpg) and [new street view](screenshots/didlaukio27/street.jpg) use the same camera. The two slotted [courtyard stairwells](screenshots/didlaukio27/courtyard.jpg) flank stacks of [open and glazed balconies](screenshots/didlaukio27/balconies.jpg). The adjoining five-storey wing at no. 25 now uses the pale panel finish visible in the street photo.
 

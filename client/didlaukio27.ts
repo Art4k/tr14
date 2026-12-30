@@ -3,6 +3,7 @@ import type { Wall } from './baltBuildings.ts'
 import { surface as mat } from './baltArchitectureAtlas.ts'
 import { households } from './apartments.ts'
 import { finish27 as finish } from './didlaukioMaterials.ts'
+import { panelBlock, casement, sash, stormWindows, type BalconyStyle } from './panelBlock.ts'
 
 type Tier = 0 | 1 | 2
 type Grade = (x: number, z: number) => number
@@ -51,12 +52,12 @@ function windowBay(
   door = false,
   narrow = false,
 ) {
-  const key = level * 37 + flat * 23 + room * 13
+  const key = level * 37 + flat * 23 + room * 13 + Math.round(left) * 7
   const tile = finish.precast + ((key * 7 + (level >> 1)) % 4)
   const tint = door ? 0xaaa19c : [0xf8efdf, 0xe9e3db, 0xf0f0ea, 0xf4eee4, 0xe9e4dc][key % 5]
-  const span = door ? width * 0.8 : narrow ? 1.38 : Math.min(2.27, width * 0.69)
-  const bottom = door ? 0.12 : 0.8
-  const h = door ? 2.16 : 1.55
+  const span = Math.min(width - 0.34, door ? width * 0.8 : narrow ? panelBlock.narrow : panelBlock.wide)
+  const bottom = door ? 0.06 : panelBlock.sill
+  const h = panelBlock.opening + panelBlock.sill - bottom
   const x = left + (width - span) / 2
   const sill = y + bottom
   const offset = (width - span) / 2,
@@ -74,47 +75,45 @@ function windowBay(
   w.top(finish.limestone, housing, x, sill + h, -depth, span, -depth, 0.38)
   w.top(door ? finish.skirt : mat.snow, white, x, sill, 0.064, span, 0.064 + depth)
   w.room = apartment(level, flat, room)
-  w.face(mat.window + (key % 4), white, x, sill, -depth, span, h)
+  const glass = [0xe3e0d9, 0xc0caca, 0xe6d2b8, 0x939caa, 0xb6b8bf, 0xfffcf5][key % 6]
+  const blind = key % 5 === 1 || key % 9 === 0
+  const forward = key % 2 === 0
+  const tuck = [0, 0.07, 0.22, 0.12, 0.04, 0.31, 0.02][key % 7]
+  w.face(
+    blind ? finish.blinds : finish.curtains,
+    glass,
+    x,
+    sill,
+    -depth,
+    span,
+    h,
+    1,
+    forward ? tuck : 1 - tuck,
+    blind ? (key % 4) * 0.065 : 0,
+    forward ? 1 - tuck * 0.52 : tuck * 0.52,
+    blind ? 1 - 0.09 * (key % 3) : 1,
+  )
   if (level < 6) w.emit(x + span / 2, sill + 0.78, span, false, 0, door ? 1.18 : 0)
   w.room = 0
   if (!door) {
     w.face(mat.snow, white, x - 0.045, sill - 0.044, 0.064, span + 0.09, 0.048)
     w.face(mat.metal, 0x928d82, x - 0.045, sill - 0.074, 0.06, span + 0.09, 0.03)
   }
-  if (lod === 2) {
-    const frame = key % 5 === 1 ? 0x9a8b7b : enamel
-    for (const at of [x, x + span - 0.045])
-      w.ledge(mat.metal, frame, at, sill, 0.038 - depth, 0.045, h, 0.042)
-    for (const line of [sill, sill + h - 0.046])
-      w.ledge(mat.metal, frame, x + 0.045, line, 0.036 - depth, span - 0.09, 0.046, 0.042)
-    if (door) {
-      const hinge = flat % 2 === 0 ? 0.31 : 0.69
-      w.ledge(
-        mat.metal,
-        frame,
-        x + span * hinge - 0.032,
-        sill + 0.01,
-        -depth + 0.06,
-        0.064,
-        h - 0.02,
-        0.06,
-      )
-      w.face(finish.limestone, frame, x + 0.03, sill + 0.03, -depth + 0.041, span - 0.06, 0.58, 0.74)
-    }
-  }
+  sash(w, lod, x, sill, -depth, span, h, casement(level * 8 + flat, room), key, door)
 }
 
-// The metal storm enclosures were fitted independently, some up to a
-// transom, some only halfway across a balcony. Leave open bays in every stack.
-const screens = [
-  '112011101',
-  '001101210',
-  '011201110',
-  '101110010',
-  '011210101',
-  '101111021',
-  '110101110',
-  '012011010',
+// From ground to roof. The courtyard photo places newer white frames
+// high on the outer stacks, with more timber in the middle. Preserve
+// those runs rather than rolling a fresh style whenever a sector streams.
+const stacks: BalconyStyle[][] = [
+  ['walnut', 'open', 'iron', 'pine', 'pvc', 'walnut', 'pine', 'walnut', 'iron'],
+  ['iron', 'walnut', 'aluminium', 'open', 'walnut', 'half', 'pine', 'iron', 'walnut'],
+  ['walnut', 'painted', 'open', 'iron', 'pine', 'pvc', 'walnut', 'pine', 'walnut'],
+  ['pine', 'walnut', 'aluminium', 'walnut', 'iron', 'walnut', 'aluminium', 'pine', 'walnut'],
+  ['pvc', 'pvc', 'pine', 'aluminium', 'pvc', 'ivory', 'pvc', 'pvc', 'pvc'],
+  ['open', 'iron', 'walnut', 'painted', 'walnut', 'pvc', 'pvc', 'open', 'open'],
+  ['iron', 'walnut', 'painted', 'walnut', 'open', 'iron', 'pine', 'pvc', 'pvc'],
+  ['pine', 'painted', 'iron', 'walnut', 'walnut', 'open', 'pvc', 'pvc', 'pvc'],
 ]
 function balcony(
   w: Wall,
@@ -132,18 +131,41 @@ function balcony(
     lip = 0.16,
     top = y + 1.07
   const tile = finish.balcony + ((key + Math.floor(key / 9)) % 3)
-  const c = [0xfff5ec, white, 0xe5dddd, 0xf2eeed, 0xe2d6d3][key % 5]
-  const screen = screens[flat][level]
-  const glazed = screen === '1',
-    half = screen === '2'
-  const frame = [0x44332f, 0x594740, 0x76513d, 0x393631, 0x765f52, 0xd4cdc0][key % 6]
+  const c = [0xf8eee0, 0xece7e1, 0xe2d9d5, 0xf0e3db, 0xd5ccbf][key % 5]
+  const screen = stacks[flat][level]
+  const glazed = screen !== 'open' && screen !== 'half'
   // An actual cantilever, including the underside seen from the pavement.
   w.ledge(finish.skirt, 0xe1dbd0, x, y - lip + 0.055, front, width, lip, front + 0.01)
-  w.ledge(tile, c, x, y + 0.055, front + 0.014, width, 0.91, 0.111)
+  // Sample a different span of the worn enamel per slab. Keep the rust
+  // streaks vertical, and use the narrower return for the short side.
+  const l = ((key * 11) % 19) / 73,
+    r = 1 - ((key * 7) % 17) / 63
+  const flip = key % 2 === 0
+  w.face(tile, c, x, y + 0.055, front + 0.014, width, 0.91, 1, flip ? r : l, 0, flip ? l : r, 1)
+  w.top(finish.steel, rail, x, y + 0.965, front + 0.014, width, 0.111)
+  w.top(finish.skirt, steel, x, y + 0.055, front - 0.097, width, -0.111, 0.49)
   w.patch(finish.patched, 0xbeb9b0, 0.7, x + width, y + 0.055, front - 0.097, -width, 0, 0, 0, 0.91, 0)
   for (const dir of [-1, 1]) {
     const side = dir === 1 ? x + width : x
-    w.side(tile, c, side, y + 0.055, dir > 0 ? front - 0.1 : 0, dir * (front - 0.1), 0.91)
+    const edge = dir === 1 ? r - 0.3 : l
+    w.patch(
+      tile,
+      c,
+      0.84,
+      side,
+      y + 0.055,
+      dir > 0 ? front + 0.014 : 0,
+      0,
+      0,
+      -dir * (front + 0.014),
+      0,
+      0.91,
+      0,
+      edge,
+      0,
+      edge + 0.3,
+      1,
+    )
     w.side(
       finish.patched,
       housing,
@@ -172,10 +194,14 @@ function balcony(
     for (const at of [x + 0.022, x + width - 0.079]) {
       box(w, mat.metal, rail, at, top - 0.068, front - 0.072, 0.057, 0.068, front - 0.075, !glazed)
     }
-    for (let j = 0; j <= 4; j++)
-      w.face(mat.metal, rail, x + ((width - 0.033) * j) / 4, y + 0.949, front + 0.026, 0.033, 0.067)
+    for (let j = 0; j <= 4; j++) {
+      const post = x + ((width - 0.033) * j) / 4
+      w.face(mat.metal, rail, post, y + 0.949, front + 0.026, 0.033, 0.067)
+      if (lod === 2 && !glazed)
+        w.face(finish.steel, steel, post, y + 0.847, front + 0.022, 0.033, 0.102)
+    }
   }
-  if (!glazed && !half) {
+  if (screen === 'open') {
     if (lod === 2) {
       const post = flat % 2 ? x + width - 0.05 : x + 0.02
       box(w, mat.metal, steel, post, top, front - 0.11, 0.028, pitch - 1.18, 0.028)
@@ -199,28 +225,29 @@ function balcony(
     }
     return
   }
-  const length = half ? width * 0.52 : width
-  const start = x + (half && flat % 2 ? width - length : 0)
-  const h = pitch - 1.176
-  const pane = [0x657270, 0x41494b, 0x64594e, 0x839090, 0x585450][key % 5]
-  w.face(finish.glazing, pane, start, top, front - 0.061, length, h)
-  const bars = half ? 3 : 4 + (key % 3)
-  for (let j = 0; j <= bars; j++) {
-    const at = start + ((length - 0.053) * j) / bars
-    if (lod) box(w, mat.metal, frame, at, top, front - 0.034, 0.053, h, 0.069)
-    else w.face(mat.metal, frame, at, top, front - 0.034, 0.053, h)
+  stormWindows(w, lod, x, top, front, width, pitch - 1.176, screen, key)
+  if (lod && key % 7 === 0) {
+    // Corrugated replacement covering fixed over part of the old rail.
+    const inset = 0.11 + 0.12 * (key % 3)
+    const sheet = width * (key % 2 ? 0.34 : 0.73)
+    w.face(
+      finish.fluted,
+      key % 2 ? 0xb9ae9d : 0x9a8b77,
+      x + inset,
+      y + 0.09,
+      front + 0.033,
+      sheet,
+      0.84,
+    )
+    for (const dx of [0, sheet - 0.037])
+      w.face(mat.metal, steel, x + inset + dx, y + 0.09, front + 0.036, 0.037, 0.84)
   }
-  for (const v of [0, h - 0.052, ...(key % 3 === 0 ? [h * 0.71] : [])])
-    w.face(mat.metal, frame, start, top + v, front - 0.03, length, 0.052)
-  if (lod) {
-    for (const dir of [-1, 1]) {
-      const side = dir > 0 ? start + length - 0.025 : start + 0.025
-      w.side(finish.glazing, pane, side, top, dir > 0 ? front - 0.092 : 0, dir * (front - 0.092), h)
-      if (lod === 2) box(w, mat.metal, frame, side - 0.021, top, 0.56, 0.042, h, 0.043)
-    }
+  if (lod === 2 && key % 5 === 0) {
+    // A cabinet in the corner, just visible through the glazing.
+    const side = key % 2 ? x + 0.15 : x + width - 0.8
+    box(w, finish.oak, 0xb2a599, side, y + 0.08, 0.64, 0.62, 1.76, 0.49)
+    w.face(mat.metal, 0xbeb39b, side + 0.5, y + 1.12, 0.65, 0.04, 0.16)
   }
-  if (lod === 2 && key % 5 === 0)
-    w.ledge(finish.steel, 0xf0f0ee, start + 0.21, top - 0.45, front + 0.036, 0.52, 0.27, 0.043)
 }
 
 // Two paired stacks at the middle of the street face, individual stacks
@@ -236,21 +263,132 @@ function apartments(w: Wall, lod: Tier, base: number, pitch: number, levels: num
   }
 }
 
-// Inset basement grates, cracks and splashback at the foot of the plinth.
-function foundation(w: Wall, lod: Tier, min: number, base: number) {
-  const bays = Math.ceil(w.width / 3.6)
-  const span = w.width / bays
-  for (let j = 0; j < bays; j++) {
+// The basement follows the slope but all cellar lintels are on a common
+// datum. Open the plaster around the old timber units to get real shadows.
+function foundation(w: Wall, lod: Tier, min: number, base: number, grade: Grade) {
+  const count = Math.round(w.width / 3.2)
+  const span = w.width / count
+  const top = base - panelBlock.slab
+  const frame = top - 0.19
+  const { balconies } = frontage(w.x, w.u, w.width)
+  for (let j = 0; j < count; j++) {
     const x = j * span
-    w.face(finish.skirt, housing, x, min, 0, span, base - min)
-    if (lod && span > 2.3) {
-      const left = x + span / 2 - 0.64
-      w.face(mat.railing, shadow, left, base - 0.51, 0.015, 1.28, 0.356)
-      w.ledge(finish.moss, housing, left - 0.11, base - 0.156, 0.115, 1.5, 0.071, 0.135, true)
-      if (lod === 2)
-        for (let j = 0; j < 12; j++)
-          w.ledge(mat.metal, 0x714935, left + j * 0.114, base - 0.513, 0.051, 0.021, 0.36, 0.033)
+    const centre = w.at(x + span / 2, 0)
+    const foot = grade(centre.x, centre.z)
+    const floor = Math.max(min, foot - 0.38)
+    const wall = top - floor
+    const c = [0xe8e5df, 0xe0dace, 0xd3cfc5, 0xf8f5f2][j % 4]
+    const tag = w.u < 0 && w.x < -88 && j === count - 1
+    const scrawl = w.u < 0 && w.width > 14 && j === 2
+    const painted = tag || scrawl
+    // Broad occlusion under the projecting slabs survives diffuse light
+    // and low settings without a separate ambient-occlusion texture.
+    const cover =
+      balconies.reduce(
+        (sum, b) => sum + Math.max(0, Math.min(x + span, b.left + b.width) - Math.max(x, b.left)),
+        0,
+      ) / span
+    const shade = 1 - cover * 0.42
+    if (floor > min) w.face(finish.skirt, shadow, x, min, 0, span, floor - min)
+    if (painted || j % 4 === 1) {
+      w.face(
+        tag ? finish.tag : scrawl ? finish.scrawl : finish.skirt,
+        c,
+        x,
+        floor,
+        0,
+        span,
+        wall,
+        shade,
+      )
+      continue
     }
+    const width = 1.19
+    const left = x + (span - width) / 2
+    const y = frame - 0.46
+    // Cut the opening without interrupting the wall's UV coordinates.
+    const patch = (a: number, b: number, r: number, t: number) =>
+      w.face(
+        finish.skirt,
+        c,
+        a,
+        b,
+        0,
+        r - a,
+        t - b,
+        shade,
+        (a - x) / span,
+        (b - floor) / wall,
+        (r - x) / span,
+        (t - floor) / wall,
+      )
+    patch(x, floor, x + span, y)
+    patch(x, frame, x + span, top)
+    patch(x, y, left, frame)
+    patch(left + width, y, x + span, frame)
+    w.side(finish.skirt, housing, left, y, 0, 0.14, 0.46)
+    w.side(finish.skirt, housing, left + width, y, -0.14, -0.14, 0.46)
+    w.top(finish.skirt, housing, left, frame, -0.14, width, -0.14, 0.37)
+    w.ledge(finish.moss, housing, left - 0.06, y - 0.068, 0.098, width + 0.12, 0.068, 0.25, true)
+    w.face(finish.blocks, 0x434a4b, left, y, -0.14, width, 0.46)
+    if (lod) {
+      for (const dx of [0, width / 2 - 0.027, width - 0.054])
+        w.ledge(finish.joinery, 0xa48d6e, left + dx, y, -0.094, 0.054, 0.46, 0.046)
+      for (const h of [0.049, 0.38])
+        w.ledge(finish.steel, 0x796257, left, y + h, 0.038, width, 0.03, 0.026)
+      if (lod === 2)
+        for (let k = 0; k < 11; k++)
+          w.ledge(finish.steel, 0x825a4b, left + 0.052 + k * 0.107, y, 0.055, 0.019, 0.46, 0.031)
+    }
+  }
+  w.ledge(finish.skirt, 0xe3ded3, 0, top, 0.045, w.width, panelBlock.slab, 0.082)
+  // Low guards around the light wells explain the same collision footprint
+  // under the higher cantilevers at the downhill end of the block.
+  for (const { left, width } of balconies) {
+    const mid = w.at(left + width / 2, projection)
+    const railHeight = grade(mid.x, mid.z) + 0.59
+    const oxide = 0x695046
+    for (const dx of [0.04, width / 2 - 0.022, width - 0.084])
+      w.ledge(finish.steel, oxide, left + dx, railHeight - 0.87, projection - 0.02, 0.044, 0.91, 0.054)
+    w.ledge(finish.steel, oxide, left, railHeight, projection, width, 0.054, 0.079, true)
+    if (lod) {
+      w.ledge(
+        finish.steel,
+        oxide,
+        left + 0.044,
+        railHeight - 0.39,
+        projection - 0.025,
+        width - 0.088,
+        0.028,
+        0.033,
+      )
+      if (lod === 2)
+        for (let j = 1; j < 16; j++) {
+          if (j === 8) continue
+          w.ledge(
+            finish.steel,
+            oxide,
+            left + (width * j) / 16 - 0.009,
+            railHeight - 0.366,
+            projection - 0.031,
+            0.018,
+            0.368,
+            0.021,
+          )
+        }
+    }
+    for (const dx of [0, width - 0.044])
+      w.ledge(
+        finish.steel,
+        oxide,
+        left + dx,
+        railHeight,
+        projection - 0.08,
+        0.044,
+        0.045,
+        projection - 0.08,
+        true,
+      )
   }
 }
 
@@ -403,7 +541,15 @@ function entrance(
   w.side(finish.patched, housing, left, sill, 0, 0.19, 2.1, 0.56)
   w.side(finish.patched, housing, left + span, sill, -0.19, -0.19, 2.1, 0.55)
   w.top(finish.moss, housing, left, head, -0.19, span, -0.19, 0.48)
-  w.face(finish.oak, west ? 0xeedcd3 : 0xe9ddd5, left, sill, -0.19, span, 2.1)
+  if (west) w.face(finish.oak, 0xeedcd3, left, sill, -0.19, span, 2.1)
+  else {
+    w.face(finish.joinery, 0xdedbd4, left, sill, -0.19, span, 2.1)
+    for (const dx of [0.072, 0.75]) {
+      w.face(finish.blocks, 0x929da2, left + dx, sill + 0.86, -0.176, 0.53, 1.145)
+      w.face(mat.blank, 0xb2b1a9, left + dx, sill + 0.11, -0.175, 0.53, 0.634)
+    }
+    w.face(finish.steel, 0xc8c7c6, left, sill, -0.17, span, 0.084)
+  }
   w.face(mat.metal, shadow, mid - 0.012, sill, -0.172, 0.024, 2.1)
   // The stoop follows the local grade. Each tread has a single exposed
   // riser and a worn nosing instead of four overlapping solid boxes.
@@ -524,11 +670,12 @@ function stairwell(
 ) {
   const mid = w.entries[0],
     west = w.x < -75
-  const start = base + pitch + 0.1,
+  // The screens cover the half-landings, starting at the entrance lintel.
+  const start = base + pitch / 2,
     top = roof + 1.03
   entrance(w, lod, grade, mid, min, start, west)
   const extent = 3.72
-  const chalk = 0xd6d5d3
+  const chalk = 0xe7e6df
   const a = (w.width - extent) / 2
   const floor = (top - start) / levels
   // Deep slots reveal a second skin of wired glass behind the concrete
@@ -537,18 +684,21 @@ function stairwell(
     const y = start + i * floor
     const gap = floor - 0.6
     w.face(finish.blocks, 0x494647, a, y, -0.4, extent, floor, 0.46)
-    w.face(finish.limestone, chalk, 0, y, 0, a, floor)
-    w.face(finish.limestone, chalk, a + extent, y, 0, a, floor)
+    const shade = [0xf8f8f6, 0xe3e1dc, 0xdfdcd8, 0xffffff][(i + (west ? 2 : 0)) % 4]
+    w.face(finish.limestone, shade, 0, y, 0, a, floor)
+    w.face(finish.limestone, shade, a + extent, y, 0, a, floor, 1, 1, 0, 0, 1)
     w.side(finish.patched, shadow, a, y, 0, 0.42, floor)
     w.side(finish.patched, shadow, a + extent, y, -0.42, -0.42, floor)
-    w.ledge(finish.limestone, chalk, a, y, 0.017, extent, 0.6, 0.42)
+    w.ledge(finish.limestone, shade, a, y, 0.017, extent, 0.6, 0.42)
     const slots = 9,
       stride = extent / slots
     for (let j = 0; j <= slots; j++) {
       const x = a + stride * j
       const left = Math.max(a, x - 0.108),
         right = Math.min(a + extent, x + 0.108)
-      w.face(finish.limestone, chalk, left, y + 0.6, 0.017, right - left, gap)
+      const u0 = (left - a) / extent,
+        u1 = (right - a) / extent
+      w.face(finish.limestone, shade, left, y + 0.6, 0.017, right - left, gap, 1, u0, 0, u1, 1)
       for (const dir of [-1, 1])
         w.side(
           finish.patched,
@@ -611,7 +761,21 @@ function endWall(w: Wall, lod: Tier, min: number, base: number, pitch: number, l
     if (sill >= y + pitch) continue
     for (let j = 0; j < cols; j++) {
       const tint = [white, 0xffeee6, 0xf3edeb, 0xeedcd9][(i + j * 3) % 4]
-      w.face(finish.gable, tint, j * step, sill, 0, step, y + pitch - sill, 1, 0, (sill - y) / pitch)
+      const eroded = (i * 3 + j * 5) % 7 < (i >= levels - 3 ? 4 : 1)
+      const reverse = (i + j) % 2 === 1
+      w.face(
+        eroded ? finish.erodedGable : finish.gable,
+        tint,
+        j * step,
+        sill,
+        0,
+        step,
+        y + pitch - sill,
+        1,
+        reverse ? 1 : 0,
+        (sill - y) / pitch,
+        reverse ? 0 : 1,
+      )
       if (lod) w.face(finish.limestone, 0xddd4cb, j * step, sill, 0.009, 0.059, y + pitch - sill)
     }
     if (lod) w.face(finish.limestone, 0xd8cfc6, 0, y + pitch - 0.057, 0.012, w.width, 0.057)
@@ -629,7 +793,7 @@ export function didlaukio27(
   roof: number,
   levels: number,
 ) {
-  const pitch = (roof - base - 0.26) / levels
+  const pitch = panelBlock.pitch
   for (const w of walls) {
     if (w.entries.length) {
       stairwell(w, lod, grade, base, min, roof, pitch, levels)
@@ -641,10 +805,10 @@ export function didlaukio27(
     }
     if (Math.abs(w.v) > 0.96) endWall(w, lod, min, base, pitch, levels)
     else {
-      foundation(w, lod, min, base)
+      foundation(w, lod, min, base, grade)
       apartments(w, lod, base, pitch, levels)
     }
-    w.face(finish.limestone, 0xded9ce, 0, roof - 0.26, 0, w.width, 0.26)
+    w.face(finish.limestone, 0xded9ce, 0, roof - panelBlock.parapet, 0, w.width, panelBlock.parapet)
     w.ledge(mat.metal, steel, 0, roof - 0.035, 0.085, w.width, 0.095, 0.29, true)
   }
 }
