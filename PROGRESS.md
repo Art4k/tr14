@@ -1,5 +1,30 @@
 # Development log
 
+## 2026-12-30 · Two walkable stairwells at Didlaukio g. 27
+
+Enter the right leaf of either pair of courtyard doors. The [west lobby](screenshots/didlaukio27/lobby.jpg) leads to flats 1–36 and the [east entrance](screenshots/didlaukio27/east-entrance.jpg) to 37–72. Both connect to nine full landings, eight intermediate landings and a [guarded top floor](screenshots/didlaukio27/top-return.jpg). The [plan notes](geodata/ARCHITECTURE.md#interior-plan-and-winter-lighting) distinguish the municipal series drawing and building inventory from choices based on the three supplied interior images.
+
+The [oak door in daylight](screenshots/didlaukio27/stair-7.jpg) and [under the timer light](screenshots/didlaukio27/stair-7-night.jpg), [flats on the ninth floor](screenshots/didlaukio27/flats-9.jpg), [bicycle beside the refuse chute](screenshots/didlaukio27/bicycle.jpg) and [lift notices](screenshots/didlaukio27/lift.jpg) share two [locally baked PBR atlases](ASSET_LICENSES.md#stairwell-materials). The cabinet, boxes, mail slots, stair rails and utility fittings have their own geometry. The [daytime landing](screenshots/didlaukio27/landing.jpg) and [same landing at night](screenshots/didlaukio27/return.jpg) show the balance between the caged bulb and the frosted windows. A few occupied flats have light at the sill and a quiet cooking cue nearby.
+
+The server resolves each movement against the current flight, landing or exterior surface and keeps co-op exchanges and rescues on the same level. Peer interpolation and local movement prediction include height. Snow stops indoors, footsteps change to concrete, outdoor sounds soften and the first three radiators give a little warmth. The status panel identifies the floor or half-flight in Lithuanian and English.
+
+`npm test` passed 127 tests, including street-to-ninth-floor round trips in both cores at 30, 60 and 144 Hz. Centre-line rays verified the depth of wear on all 271 treads. The suite also checks the guard rails, lift shafts, lower radiators, cross-floor separation, finite vertex attributes, texture dimensions and roughness. Repeating `node assets/stairwell.mjs` produced byte-identical sheets. `npm run build` passed.
+
+In an isolated solo save, a WebGPU client [resumed on the last half-landing](screenshots/didlaukio27/walk.jpg), climbed to the ninth floor using W and switched the torch on and off with F. After 49 seconds at rest the light was out. Moving back onto the stair switched it on again. The server reported 181.594 m at the landing. A second keyboard run on the production build checked the change from floors 8–9 to floor 9 on the HUD and confirmed that the torch still worked.
+
+Two independent Škoda clients passed `DISTRICT=1 LOW=1 sh tests/server-run.sh node tests/browser.mjs` on WebGPU, including the shared marker, both routes, boarding, driving, reconnect and restart. The stairwell movement tests and solo save covered the interior separately.
+
+Blender 5.3.1 rebuilt the fleet in an isolated copy using the existing generators. The daylight inspection angles and comparison completed for the fleet. Crew and Ikarus files matched byte for byte. The Škoda had identical nodes, positions, indices and normals, with UV differences up to 2.39 × 10⁻⁷. The game retains the existing vehicle files.
+
+After a production build, reproduce the west doorway, number 7 and top landing from the project root.
+
+```sh
+mkdir -p .tools/d27/check
+DAY=1 QUALITY=1 WIDTH=1350 HEIGHT=900 OUT=.tools/d27/check \
+  sh tests/server-run.sh node tests/baltViews.mjs \
+  -87.97,356.32,180,2.0112,4,79 -87.97,358.01,180,4.8201,9,81 -64.29,361.41,353,25.4885,-17,105
+```
+
 ## 2026-12-30 · Balcony alignment and winter planting at Didlaukio g. 27
 
 Compare the [previous corner](screenshots/didlaukio27/shutter-before.jpg) with the [same camera after the changes](screenshots/didlaukio27/shutter.jpg). The west shutter is clear of the balcony, and the bottom and top edges of the enclosure follow the apartment windows. The height checks cover 60 glazed fronts and 120 side panes at all three detail levels. Open bays retain their guards. The nine floors, 72 households and 144 room-light channels remain intact.

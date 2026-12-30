@@ -1,3 +1,5 @@
+import { firstFlat, kitchenLit, stairs, type StairCore } from '../shared/didlaukioStairs.ts'
+import { nearRadiator, shelteredAt, stairLevel } from '../shared/baltGeo.ts'
 import { loading } from './loading.ts'
 import { BUS_PHYSICS_CONFIG } from '../shared/busPhysicsConfig.ts'
 import { stationary } from '../shared/busDynamics.ts'
@@ -57,6 +59,19 @@ const keys = (keys: string) =>
 const actions = (html: string) => '<div class="actions">' + html + '</div>'
 const back = () => button('back', 'Back')
 // A random secret that names this browser's crew career on the server.
+function stairStatus(core: StairCore, p: Player) {
+  if (nearRadiator(core, p)) return 'Radiatorius · Radiator ↑'
+  const floor = 1 + Math.round(100 * stairLevel(core, p)) / 100
+  if (floor < 1) return 'Laiptinė · Stairwell'
+  if (Number.isInteger(floor)) return 'Aukštas · Floor ' + floor
+  return 'Aukštas · Floor ' + Math.floor(floor) + '–' + Math.ceil(floor)
+}
+
+function byKitchen(core: StairCore, p: Player) {
+  if (p.z - core.z < stairs.rear - 0.76 || Math.abs(p.x - core.x - 0.821) > 0.46) return false
+  return kitchenLit(firstFlat(core, Math.round(stairLevel(core, p))) + 1)
+}
+
 function careerKey() {
   const key = 'career'
   if (!/^[0-9a-f]{48}$/.test(localStorage[key] || ''))
@@ -691,9 +706,12 @@ export class UI {
       b.airBar < BUS_PHYSICS_CONFIG.air.warning
         ? '<strong>Low air ' + b.airBar.toFixed(1) + ' bar</strong>'
         : ''
+    const core = b.district && !p.inside && shelteredAt(p, p.rise)
     const status = p.inside
       ? `${live(b, g.grid) ? '●' : '○'} ${Math.round(b.battery)}% &nbsp; Cabin ${Math.round(b.warm)}°C${b.heat ? ' ↑' : ''}`
-      : '−28°C outside'
+      : core
+        ? stairStatus(core, p)
+        : '−28°C outside'
     by('bottom').innerHTML = `<div class="condition">
       <b>${p.temp.toFixed(1)}°C</b><span>${status} ${p.lamp ? ' · Lamp ' + Math.round(p.charge) + '%' : ''}</span>
       <section>${[
@@ -733,7 +751,8 @@ export class UI {
         ? 'Convoy departs in ' + Math.ceil(departure - g.time) + ' s<br>'
         : '') +
       (p.signal > g.time ? 'Radio · ' + esc(objective(g, p)) + ' · ' + d + ' m<br>' : '') +
-      (g.event
+      (core && !g.event && byKitchen(core, p) ? 'Kvepia sriuba · Smells like soup<br>' : '') +
+      (g.event && !(core && (g.event === 'warning' || g.event === 'gust'))
         ? '<div class="accent">' +
           term(g.event === 'radio' ? 'radioEvent' : g.event, b.model) +
           (g.event === 'warning' ? ' · ' + Math.ceil(g.until - g.time) + ' s' : '') +

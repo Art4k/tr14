@@ -88,7 +88,12 @@ export class Link {
         this.lastState = performance.now()
         this.wireState = undefined
         this.rewind()
-        this.resume = { type: 'resume', code: m.code, token: m.token, ...(wantDelta ? { delta: true } : {}) }
+        this.resume = {
+          type: 'resume',
+          code: m.code,
+          token: m.token,
+          ...(wantDelta ? { delta: true } : {}),
+        }
         const resume = JSON.stringify(this.resume)
         sessionStorage['rejoin'] = resume
         localStorage['lastRoom'] = resume
@@ -203,7 +208,15 @@ export class Link {
     }
     const x = now.x - to.x,
       z = now.z - to.z
-    this.from = { ...from, x: from.x + x, z: from.z + z, walk: from.walk + now.walk - to.walk }
+    // Reconcile height alongside the predicted horizontal step, including
+    // flights where several landings share the same x and z.
+    this.from = {
+      ...from,
+      x: from.x + x,
+      z: from.z + z,
+      rise: from.rise + now.rise - to.rise,
+      walk: from.walk + now.walk - to.walk,
+    }
     this.to = now
     const o = this.offsets.get(this.id) ?? { x: 0, z: 0, yaw: 0 }
     this.offsets.set(this.id, { x: o.x - x, z: o.z - z, yaw: 0 })
@@ -314,6 +327,7 @@ export class Link {
           ...p,
           ...place(from, to, same ? 2 + 7 * span : -1),
           yaw: turn(from.yaw, to.yaw, f),
+          rise: same ? mix(from.rise, to.rise, f) : p.rise,
           walk: mix(from.walk, to.walk, f),
           inside,
           seat,
@@ -334,7 +348,7 @@ export class Link {
     const me = out.players[this.id]
     if (me && this.from && this.to) {
       const f = clamp(1 - (this.next - now) / STEP, 0, 1)
-      for (const k of ['x', 'z', 'walk'] as const) me[k] = mix(this.from[k], this.to[k], f)
+      for (const k of ['x', 'z', 'rise', 'walk'] as const) me[k] = mix(this.from[k], this.to[k], f)
     }
     const fade = Math.exp(-dt / 0.12)
     for (const [id, o] of this.offsets) {

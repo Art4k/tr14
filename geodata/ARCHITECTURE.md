@@ -32,11 +32,26 @@ To adapt this model to another address, reuse the section, casement and storm wi
 
 The new address-specific photographs supersede the earlier door detail marked 71. Looking toward the building from the courtyard, left is east. Views 2–4 show four steps and a thin rail up to the green double doors. Views 5–7 show a lower platform with a ribbed refuse door, a maroon pair and the right leaf open. The parked car obscures the exact number of risers. The 5.75 and 5.96 m survey frontages set the scale of the outer piers. Each sheltered entrance has a 1.34 m refuse bay and a 2.42 m main bay separated by 16 cm of concrete. The door plane lies approximately 1.23 m behind the facade. The [building survey, page 6](https://amiestas.lt/data/public/uploads/2026/08/ip_k_parengtas_tinklapiui_didlaukio_27_2026-08-11.pdf#page=6) informed the worn steel and moisture damage.
 
-`shared/didlaukio27.ts` defines the 1.22 m balcony projection, stair dimensions and approach lengths. Only the collision outline follows the two split recesses. The original survey ring still defines the roof and exterior. The two approaches begin on paving at elevations 157.870 m east and 158.571 m west. The four east and two west risers are each 0.158 m high. Both landing surfaces extend to the doors, and the walkable portion of the west lobby ends at the first interior step.
+`shared/didlaukio27.ts` defines the 1.22 m balcony projection, stair dimensions and approach lengths. Only the collision outline follows the two split recesses. The original survey ring still defines the roof and exterior. The two approaches begin on paving at elevations 157.870 m east and 158.571 m west. The four east and two west risers are each 0.158 m high. The open right leaf at each entrance leads to a walkable stairwell.
 
 Views 7–9 guide the shutter positions, broken tile clusters, timber transoms and replacement glazing on the outer stacks. The [municipal guide, PDF pages 29 and 64](https://vilnius.lt/rest/assets/53d50d95-1d92-4afb-8536-82313d618ff8#page=64) documents the slotted screens, aggregate surfaces and small balcony mosaics. Image 1 identifies the exposed gable for new artwork. View 8 shows the smaller marks near the other end of the same wall. The west gable uses two adjoining texture slots covering the base and first row of red panels.
 
 The path turns around the west corner using 650 individually graded flags. Three adjoining texture slots carry a 7.5 m sequence of clear, snowy and trampled concrete. The underlying snow surface tapers below it on both sides of the sector boundary. The 8.1 m access paths meet this walk at both entrances.
+
+### Interior plan and winter lighting
+
+The plan on [printed page 47 of the Vilnius guide](https://vilnius.lt/rest/assets/53d50d95-1d92-4afb-8536-82313d618ff8#page=24) groups two flights with a rectangular lift shaft and four flat entrances. The [building survey on page 6](https://amiestas.lt/data/public/uploads/2026/08/ip_k_parengtas_tinklapiui_didlaukio_27_2026-08-11.pdf#page=6) distinguishes original timber from replacement stairwell windows. The model puts the timber in the west core and PVC in the east. That assignment and the fit of each core to its entrance are estimates.
+
+The three supplied interior images guided the peeling green oil paint and plain wood door, the [ochre lobby and pink steps](../screenshots/didlaukio27/lobby.jpg), and the [panelled door numbered 7](../screenshots/didlaukio27/stair-7.jpg) with wiring above the lintel. Individual door finishes, locks, storage and light leaks are imagined. The [lift](../screenshots/didlaukio27/lift.jpg) opens onto the full landing in the plan. A [chute and bicycle](../screenshots/didlaukio27/bicycle.jpg) occupy the window end of a half-landing. The frosted panes let in diffuse light. A timed lamp casts shadows across each [return flight](../screenshots/didlaukio27/return.jpg).
+
+| Model measurement | West | East |
+|---|---:|---:|
+| Porch datum (m) | 158.887 | 158.502 |
+| First flight | 6 risers | 9 risers |
+| First and last floors (m) | 159.994–181.594 | 159.994–181.594 |
+| Flat numbers | 1–36 | 37–72 |
+
+`shared/didlaukioStairs.ts` uses survey coordinates local to the doorway, east along X and inward along +Z. Each core occupies about 4.13 × 5.89 m. Above the first floor each half-flight climbs 1.35 m in eight steps with a 300 mm going. The server selects a walking surface from the previous foot height and rejects moves across railings, walls and the lift shaft. The mesh shares those endpoints. Only the visible tread dishes and camera smoothing depart from the discrete step heights. The [PBR source and rebuild instructions](../ASSET_LICENSES.md#stairwell-materials) describe the two interior atlases.
 
 ### Courtyard planting and balcony glazing
 

@@ -85,7 +85,7 @@ test('Didlaukio 27 retains its nine floors, 72 households and projecting balconi
         const open = Math.abs(t.normals[3 * k]) > 125
         if (!open || t.normals[3 * k] > 0) {
           leaves++
-          if (open) assert.equal(tile, finish27.burgundy)
+          if (open) assert.ok(tile === finish27.burgundy || tile === finish27.verdigris)
           else assert.ok(z > 356.6)
           doors.set(tile, y)
         }
@@ -257,7 +257,7 @@ test('flat and balcony sashes retain different physical profiles and vent lights
   }
 })
 
-test('swept courtyard approaches climb the correct landings and stop at the four recessed doors', () => {
+test('swept courtyard approaches climb the correct landings and keep the refuse doors closed and both stair entrances clear', () => {
   const tile = snowGrid(-1, 3, 0.5)
   const mask = surfaceMask(-1, 3)
   for (const [x, z] of [
@@ -291,7 +291,7 @@ test('swept courtyard approaches climb the correct landings and stop at the four
     assert.ok(blockedAt(x + 1.29, z + 1.09))
     assert.ok(blockedAt(x + 0.54, z + 0.52))
     assert.ok(blockedAt(x - 0.21, z + 1.09))
-    assert.equal(blockedAt(x - 1.23, z + 1.46), !entry.west)
+    assert.ok(!blockedAt(x - 1.23, z + 1.46))
     assert.ok(blockedAt(x - 1.23, z + 2.06))
     assert.ok(blockedAt(x - 1.79, z + 0.64))
     if (!entry.west) assert.ok(blockedAt(x - 1.79, z - 1.06))

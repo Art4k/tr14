@@ -4,6 +4,27 @@ export const didlaukioId = 'w58924786'
 export const projection = 1.22
 export const accessLength = 8.1
 
+// Vilnius municipal survey, 1-464LI series, pp. 30–31 and 124–125.
+// Dimensions describe the structural openings, before the frame goes in.
+export const panelBlock = {
+  pitch: 2.7,
+  sill: 0.7,
+  opening: 1.5,
+  narrow: 1.5,
+  wide: 2.3,
+  parapet: 0.58,
+  slab: 0.18,
+}
+
+// Keep one level floor across both stairwells. A median-only solution
+// buries the uphill apartments on long blocks. Allow space at that end
+// for the cellar window, lintel and slab even on the sloping game DEM.
+export function panelSection(low: number, high: number, storeys: number, exposedPlinth: number) {
+  const base = Math.max((low + high) / 2 + exposedPlinth, high + 1.02) + panelBlock.slab
+  const roof = base + storeys * panelBlock.pitch + panelBlock.parapet
+  return { base, roof }
+}
+
 // Two contiguous walks in world space. Rows of half-metre concrete flags
 // follow the terrain. Use their nominal height for walking, ignoring chips.
 export const paving = {
@@ -61,7 +82,7 @@ export function porch(x: number, z: number, grade: (x: number, z: number) => num
 }
 
 // Preserve the survey ring for roofs and foundations. Only the collision
-// outline follows the door reveals and the open leaf into the west lobby.
+// outline follows the door reveals and the open leaves into the lobbies.
 export function recessRing(ring: number[], entries: ReturnType<typeof porch>[]) {
   const result: number[] = []
   const { left, pier, main, right, inset, leaf, hall } = vestibule
@@ -80,7 +101,7 @@ export function recessRing(ring: number[], entries: ReturnType<typeof porch>[]) 
     point(pier, 0)
     point(main, 0)
     point(main, inset)
-    if (entry.west) {
+    {
       const hinge = (main + right) / 2 + leaf
       point(hinge - leaf, inset)
       point(hinge - leaf, inset + hall)

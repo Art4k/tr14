@@ -2,7 +2,7 @@ import { nearestPunch } from '../shared/tickets.ts'
 import { fleet } from '../shared/fleet.ts'
 import * as T from 'three/webgpu'
 import { chasePosition, handReach } from './chase.ts'
-import { ground } from '../shared/baltGeo.ts'
+import { ground, stepView, shelteredAt } from '../shared/baltGeo.ts'
 import { haltsAt, track } from '../shared/baltRoute.ts'
 import { kitAt, phoneAt } from '../shared/game.ts'
 import { coord } from '../shared/expedition.ts'
@@ -273,6 +273,7 @@ export class Playing {
     this.spray.update(b, t, camera)
     const rut = (a: Point) =>
       sampleSnow(g.bed, a.x, a.z, p.rise > BUS_PHYSICS_CONFIG.road.bridgeTolerance).height
+    const stairs = b.district && !p.inside && shelteredAt(loc, p.rise)
     const cover = (a: Point) => (b.district ? balt.snow(a.x, a.z) : 0)
     const lift = (a: Point) => cover(a) + rut(a)
     const mode = p.inside ? (driving(g, p) ? 'cab' : p.seat >= 0 ? 'sit' : 'walk') : 'street'
@@ -294,8 +295,7 @@ export class Playing {
       const dt = clamp(t - this.lastT, 0, 0.2)
       const d = b.dynamics
       const rutBuzz =
-        Math.min(1, Math.abs(b.v) / 8) *
-        Math.min(1, d.wheels.reduce((s, w) => s + w.drag, 0) / 14000)
+        Math.min(1, Math.abs(b.v) / 8) * Math.min(1, d.wheels.reduce((s, w) => s + w.drag, 0) / 14000)
       const idleBuzz =
         b.model === 'ikarus' && b.power && Math.abs(b.v) < 1.2 ? Math.sin(t * 62) * 0.0016 : 0
       const vib = rutBuzz * Math.sin(t * 37) * 0.0045 + idleBuzz
@@ -401,8 +401,7 @@ export class Playing {
           bob +
             height(loc) +
             p.rise +
-            Math.max(0, cover(loc) - 0.085) +
-            rut(loc) * 0.65 +
+            (stairs ? stepView(loc, p.rise) : Math.max(0, cover(loc) - 0.085) + rut(loc) * 0.65) +
             (!b.district && s > 15 && dx > curb && dx < 6.6 ? 0.14 : 0),
           loc.z,
         )
@@ -438,15 +437,20 @@ export class Playing {
     this.torch.intensity = p.lamp ? 244 : 0
     if (!p.lamp) {
       const friend = Object.values(g.players).find(
-        (q) => q.online && q.lamp && q.id !== p.id && dist(position(g, q), loc) < 23,
+        (q) =>
+          q.online &&
+          q.lamp &&
+          q.id !== p.id &&
+          (!stairs || Math.abs(q.rise - p.rise) < 1.9) &&
+          dist(position(g, q), loc) < 23,
       )
       if (friend) {
         const pt = position(g, friend),
           fy = friend.yaw + (friend.inside ? b.yaw : 0)
-        this.torch.position.set(pt.x, height(pt) + (friend.inside ? 2.16 : 1.41), pt.z)
+        this.torch.position.set(pt.x, height(pt) + (friend.inside ? 2.16 : friend.rise + 1.41), pt.z)
         this.torch.target.position.set(
           pt.x - Math.sin(fy) * 9,
-          height(pt) + 0.25,
+          height(pt) + (friend.inside ? 0 : friend.rise) + 0.25,
           pt.z - Math.cos(fy) * 9,
         )
         this.torch.intensity = 184
@@ -479,11 +483,15 @@ export class Playing {
         a.group.position.set(q.x, q.down ? 1.024 : y, q.z).applyMatrix4(bus.root.matrixWorld)
         a.group.quaternion.premultiply(bus.root.quaternion)
       } else {
-        const floor = height(pt) + q.rise + Math.max(0, lift(pt) - 0.064)
+        const floor =
+          height(pt) +
+          q.rise +
+          (b.district && shelteredAt(pt, q.rise) ? 0 : Math.max(0, lift(pt) - 0.064))
         a.group.position.set(pt.x, floor + (q.down ? 0.27 : y), pt.z)
       }
       a.pose(q.walk, sit, driving(g, q), t)
-      if (!this.external || q.id !== id) label(pt, y + 2, q.name + (q.down ? ' ✚' : ''), q.down > 0)
+      if ((!this.external || q.id !== id) && (!stairs || Math.abs(q.rise - p.rise) < 1.9))
+        label(pt, y + 2 + (q.inside ? 0 : q.rise), q.name + (q.down ? ' ✚' : ''), q.down > 0)
     }
     this.people(g, route, loc)
     for (let i = 0; i < 2; i++) {
@@ -517,8 +525,8 @@ export class Playing {
       }
       if (!p.inside && p.satchel < 0 && dist(loc, b) > 10) label(b, 3.68, fleet[b.model].number, true)
     }
-    by('markers').innerHTML = labels.join('')
-    if (!p.inside && p.walk - this.lastDistance > 0.625) {
+    by('markers').innerHTML = stairs ? '' : labels.join('')
+    if (!stairs && !p.inside && p.walk - this.lastDistance > 0.625) {
       this.lastDistance = p.walk
       const m = this.trails[this.cursor++ % this.trails.length],
         pt = world({ ...loc, yaw }, this.cursor % 2 ? 0.103 : -0.103, 0)
@@ -548,7 +556,7 @@ export class Playing {
       renderer.domElement.width,
       b.district ? loc : undefined,
     )
-    this.view.updateShadows(s, route, b.district ? loc : undefined)
+    this.view.updateShadows(s, route, b.district ? loc : undefined, this.torch)
     if (driving(g, p) && !this.external) {
       // Stagger all three mirrors so a driving frame adds at most one view.
       const interval = [12, 12, 6, Math.abs(b.v) > 0.1 ? 3 : 6][pref.quality]

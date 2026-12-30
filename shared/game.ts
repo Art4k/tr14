@@ -4,7 +4,7 @@ import { stationary } from './busDynamics.ts'
 import { newWallet, stamp } from './tickets.ts'
 import { fleet, type Model } from './fleet.ts'
 import { world, site, sites, local, dist, end, clamp, hut, track, line } from './route.ts'
-import { blockedAt, nextRise } from './baltGeo.ts'
+import { blockedAt, nextRise, nearRadiator, shelteredAt, stairMove, stairAt } from './baltGeo.ts'
 import { forkDistance, terminus, track as course } from './baltRoute.ts'
 import { aboard, blocked, near, slide } from './obstacles.ts'
 import { newBus, wired, vehicleStep, idle, type Input } from './vehicle.ts'
@@ -167,7 +167,8 @@ export function context(g: Game, p: Player) {
     i = nearby(g, p)
   if (p.down) return 'down'
   for (const q of Object.values(g.players))
-    if (q.down && q.online && dist(point, position(g, q)) < 2.1) return 'revive'
+    if (q.down && q.online && Math.abs(q.rise - p.rise) < 1.9 && dist(point, position(g, q)) < 2.1)
+      return 'revive'
   if (driving(g, p)) return 'stand'
   if (p.inside) {
     if (p.seat >= 0) return 'stand'
@@ -368,7 +369,11 @@ export function action(g: Game, p: Player, a: string, n = 0) {
   }
   if (k === 'revive') {
     const q = Object.values(g.players).find(
-      (q) => q.online && q.down && dist(position(g, p), position(g, q)) < 2.1,
+      (q) =>
+        q.online &&
+        q.down &&
+        Math.abs(q.rise - p.rise) < 1.9 &&
+        dist(position(g, p), position(g, q)) < 2.1,
     )!
     q.down = 0
     q.temp = 35
@@ -517,10 +522,23 @@ export function walk(g: Game, p: Player, h: Input, dt: number) {
       to = world(g.bus, next.x, next.z)
     }
     if (free) to = slide(solid, p, to)
-    for (const q of [to, { x: to.x, z: p.z }, { x: p.x, z: to.z }])
-      if (open(q)) {
+    // Sweep short increments on the narrow flights, even during a sprint
+    // or a delayed command. A single move cannot jump the centre guard.
+    const steps = g.bus.district && (stairAt(p) || stairAt(to)) ? Math.max(1, Math.ceil(v / 0.125)) : 1
+    const dx = (to.x - p.x) / steps,
+      dz = (to.z - p.z) / steps
+    for (let i = 0; i < steps; i++) {
+      const tx = p.x + dx,
+        tz = p.z + dz
+      for (const q of [
+        { x: tx, z: tz },
+        { x: tx, z: p.z },
+        { x: p.x, z: tz },
+      ]) {
+        const interior = g.bus.district ? stairMove(p, q) : null
+        if (interior === undefined || (interior === null && !open(q))) continue
         if (g.bus.district) {
-          const h = nextRise(q, p.rise, 0.12)
+          const h = interior ?? nextRise(q, p.rise, 0.12)
           if (h === undefined) continue
           p.rise = h
         }
@@ -528,6 +546,7 @@ export function walk(g: Game, p: Player, h: Input, dt: number) {
         p.z = q.z
         break
       }
+    }
   }
   p.walk += m * v
 }
@@ -557,7 +576,9 @@ export function step(
   for (const p of team) {
     for (const h of moves ? (moves[p.id] ?? []) : [inputs[p.id] ?? idle()]) walk(g, p, h, dt)
     const room = nearby(g, p)
-    const exposed = !p.inside && room < 0
+    const stairs = b.district && !p.inside ? shelteredAt(p, p.rise) : undefined
+    const byRadiator = stairs && nearRadiator(stairs, p)
+    const exposed = !p.inside && !stairs && room < 0
     const warmRoom =
       !p.inside && ((room === 1 && g.relays[0]) || (room === 4 && g.relays[1]) || room === 5)
     const friend = exposed && together(g, p).some((q) => !q.down)
@@ -567,20 +588,22 @@ export function step(
       p.charge = Math.max(0, p.charge - dt * 0.24)
       if (p.charge <= 0) p.lamp = false
     }
-    const loss = exposed
-      ? (0.037 + g.storm * 0.135) *
-        chill(g.night) *
-        (1 - 0.1 * g.career.up.coats) *
-        (p.coat ? 0.56 : 1) *
-        (friend ? 0.63 : 1) *
-        (p.satchel >= 0 ? 1.18 : 1)
-      : warmRoom
-        ? -0.22
-        : p.inside && b.warm > 3
-          ? -0.095 * (1 + 0.4 * g.career.up.heat)
-          : p.inside && b.warm < 0
-            ? 0.017
-            : 0.0057
+    const loss = byRadiator
+      ? -0.024
+      : exposed
+        ? (0.037 + g.storm * 0.135) *
+          chill(g.night) *
+          (1 - 0.1 * g.career.up.coats) *
+          (p.coat ? 0.56 : 1) *
+          (friend ? 0.63 : 1) *
+          (p.satchel >= 0 ? 1.18 : 1)
+        : warmRoom
+          ? -0.22
+          : p.inside && b.warm > 3
+            ? -0.095 * (1 + 0.4 * g.career.up.heat)
+            : p.inside && b.warm < 0
+              ? 0.017
+              : 0.0057
     p.temp = clamp(p.temp - loss * dt, 27, 37)
     if (p.temp < 33) p.health = Math.max(0, p.health - dt * (33 - p.temp) * 0.57)
     if (p.call && (p.inside || p.down || dist(p, phoneAt(g)) > 1.9)) p.call = false

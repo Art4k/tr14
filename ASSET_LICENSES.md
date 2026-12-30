@@ -6,6 +6,12 @@ The two 2048 × 4096 WebP atlases in `public/assets/didlaukio27/` use ambientCG�
 
 Run `node assets/didlaukio27.mjs` from the project root to regenerate both atlases. It uses curl, unzip and sharp, checks the source archive against its SHA-256 digest and keeps the archive in the ignored `.tools/d27/` directory. The runtime reads the two local maps.
 
+### Stairwell materials
+
+The two 2048 × 3072 WebP sheets [stairs-colour](public/assets/didlaukio27/stairs-colour.webp) and [stairs-normal-roughness](public/assets/didlaukio27/stairs-normal-roughness.webp) use ambientCG’s [Plaster007](https://ambientcg.com/view?id=Plaster007), [PaintedPlaster017](https://ambientcg.com/view?id=PaintedPlaster017), [Wood049](https://ambientcg.com/view?id=Wood049), [Metal036](https://ambientcg.com/view?id=Metal036) and [Concrete032](https://ambientcg.com/view?id=Concrete032) under [CC0 1.0](https://docs.ambientcg.com/license/). Base colour is sRGB. The second sheet packs OpenGL tangent normals in linear RGB and roughness in alpha. The mesh supplies metalness. The 24 tiles include original paint colours, flake edges, cracks, tread wear, grout, rubber, mats, glass, door numbers, lift indicators and fictional notices. No reference photo pixels, residents’ details or access codes are included.
+
+Run `node assets/stairwell.mjs` with the npm development dependencies, curl and unzip. It verifies all five archives, uses `.tools/d27/stairs/` as its cache and reuses the 2K concrete archive from `.tools/d27/`. DejaVu Sans is used for the lettering.
+
 ## Winter ground surfaces
 
 The four 2K materials in `public/assets/ground/` use ambientCG’s [Snow001](https://ambientcg.com/view?id=Snow001), [Footsteps001](https://ambientcg.com/view?id=Footsteps001), [Asphalt004](https://ambientcg.com/view?id=Asphalt004) and [PavingStones036](https://ambientcg.com/view?id=PavingStones036). All four sources are available under [CC0 1.0](https://docs.ambientcg.com/license/). A [source notice](public/licenses/ground.txt) ships with the game.

@@ -1,6 +1,6 @@
 import { dieselDrive } from '../shared/fleet.ts'
 import type { Game } from '../shared/game.ts'
-import { ground } from '../shared/baltGeo.ts'
+import { ground, shelteredAt } from '../shared/baltGeo.ts'
 import { coord } from '../shared/expedition.ts'
 import { position, nearby, phone, phoneAt } from '../shared/game.ts'
 import { live } from '../shared/vehicle.ts'
@@ -170,7 +170,8 @@ export class Sound {
       let o: OscillatorNode | BiquadFilterNode
       if (['wind', 'frost', 'wireWind', 'sleet', 'tires', 'slush', 'breath'].includes(name)) {
         const n = c.createBufferSource()
-        n.buffer = name === 'tires' || name === 'slush' || name === 'sleet' ? this.noise : this.winterAir
+        n.buffer =
+          name === 'tires' || name === 'slush' || name === 'sleet' ? this.noise : this.winterAir
         n.loop = true
         o = c.createBiquadFilter()
         if (name === 'wind') {
@@ -287,7 +288,7 @@ export class Sound {
 
   // Realistic multi-layer winter snow-crunch footstep (heel compression + granular crystal crunch +
   // cold-snow forefoot squeak + light toe brush), or muffled rubber-floor step inside the bus.
-  footstep(inside: boolean, fast = false) {
+  footstep(inside: boolean, fast = false, concrete = false) {
     this.stepCount++
     if (!this.c || this.c.state === 'closed') return
     const c = this.c,
@@ -297,14 +298,14 @@ export class Sound {
     const spd = fast ? 0.84 : 1.0
     const amp = fast ? 1.16 : 1.0
 
-    if (inside) {
-      // Muffled rubber-floor boot thud + subtle sole scuff aboard trolleybus 1615
+    if (inside || concrete) {
+      // Harder heels and a brighter reflected scuff on the stair treads.
       const off = Math.random() * 3.5
       const thud = c.createBufferSource()
       thud.buffer = this.winterAir
       const lp = c.createBiquadFilter()
       lp.type = 'lowpass'
-      lp.frequency.setValueAtTime(220 * pitch, t)
+      lp.frequency.setValueAtTime((concrete ? 490 : 220) * pitch, t)
       const g1 = c.createGain()
       g1.gain.setValueAtTime(0.0001, t)
       g1.gain.exponentialRampToValueAtTime(0.32 * amp, t + 0.008)
@@ -319,7 +320,7 @@ export class Sound {
       scuff.buffer = this.noise
       const bp = c.createBiquadFilter()
       bp.type = 'bandpass'
-      bp.frequency.setValueAtTime(680 * pitch, t + 0.012)
+      bp.frequency.setValueAtTime((concrete ? 1630 : 680) * pitch, t + 0.012)
       bp.Q.value = 1.4
       const g2 = c.createGain()
       g2.gain.setValueAtTime(0.0001, t + 0.012)
@@ -328,6 +329,7 @@ export class Sound {
       scuff.connect(bp)
       bp.connect(g2)
       g2.connect(this.master)
+      if (concrete) g2.connect(this.reverb)
       scuff.start(t + 0.012, Math.random() * 2.4, 0.09)
       return
     }
@@ -460,13 +462,17 @@ export class Sound {
       o.frequency.setTargetAtTime(f, t, 0.16)
     }
     this.master.gain.setTargetAtTime(volume, t, 0.05)
-    // Quiet insulated cabin or sheltered interior vs. crisp hushed snowy street
-    this.outside.frequency.setTargetAtTime(p.inside ? 1150 : nearby(g, p) >= 0 ? 2200 : 10500, t, 0.12)
-    this.reverbWet.gain.setTargetAtTime(p.inside ? 0.24 : 0, t, 0.1)
+    const landing = b.district && !p.inside && !!shelteredAt(point, p.rise)
+    this.outside.frequency.setTargetAtTime(
+      landing ? 640 : p.inside ? 1150 : nearby(g, p) >= 0 ? 2200 : 10500,
+      t,
+      0.12,
+    )
+    this.reverbWet.gain.setTargetAtTime(landing ? 0.37 : p.inside ? 0.24 : 0, t, 0.1)
     const height = (x: number, z: number) => (b.district ? ground(x, z) : elevation(-z))
     const booth = phoneAt(g)
     this.booth?.setPosition(booth.x, 1.5 + height(booth.x, booth.z), booth.z)
-    c.listener.setPosition(point.x, 1.6 + height(point.x, point.z), point.z)
+    c.listener.setPosition(point.x, 1.6 + height(point.x, point.z) + (landing ? p.rise : 0), point.z)
     c.listener.setOrientation(-Math.sin(yaw), 0, -Math.cos(yaw), 0, 1, 0)
     this.source.setPosition(b.x, 1 + height(b.x, b.z), b.z)
 
@@ -551,13 +557,13 @@ export class Sound {
       const moved = p.walk - this.lastWalk
       if (moved > 0.002) {
         const fast = !p.inside && dtReal > 0.005 && moved / dtReal > 4.2
-        const stepDist = p.inside ? 0.86 : fast ? 1.16 : 0.9
+        const stepDist = landing ? 0.58 : p.inside ? 0.86 : fast ? 1.16 : 0.9
         if (this.stillFor > 0.32 && p.walk - this.stride < stepDist * 0.55) {
           this.stride = p.walk - stepDist * 0.58
         }
         this.stillFor = 0
         if (p.walk - this.stride >= stepDist) {
-          this.footstep(p.inside, fast)
+          this.footstep(p.inside, fast, landing)
           this.stride = p.walk
         }
       } else {

@@ -50,11 +50,12 @@ export async function makeScene(
     loaded()
     return asset
   }
-  const [bus, worldAssets, , mapMod] = await Promise.all([
+  const [bus, worldAssets, , mapMod, stairView] = await Promise.all([
     fleetView(model).then(report),
     loadWorldAssets(district ? 'balt' : 'classic').then(report),
     loadCrew().then(report),
     district ? import('./baltCity.ts') : import('./city.ts'),
+    district ? import('./stairwell.ts').then((m) => m.makeStairs(scene)) : undefined,
     loadGround(),
     district && import('./didlaukioMaterials.ts').then((m) => m.loadDidlaukio()),
   ])
@@ -153,7 +154,17 @@ export async function makeScene(
     lastDoor = Infinity,
     lastQuality = -1
   let door = bus.active.root.getObjectByName('Door0_1')!
-  const updateShadows = (s: number, b: number, focus?: { x: number; z: number }) => {
+  const updateShadows = (
+    s: number,
+    b: number,
+    focus?: { x: number; z: number },
+    torch?: T.SpotLight,
+  ) => {
+    const stairs = stairView?.(camera.position, balt.active, daylight || !sky.night, torch)
+    if (stairs) winter.snow.visible = false
+    // Above the first return, slabs occlude the yard and the glass is opaque.
+    // Keep the district loaded for the descent, including other players.
+    if ('root' in balt) balt.root.visible = balt.active && stairs !== 'enclosed'
     buildings.update(camera.position, balt.active)
     probes.update(
       camera.position,

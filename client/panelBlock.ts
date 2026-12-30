@@ -2,26 +2,7 @@ import type { Wall } from './baltBuildings.ts'
 import { surface as mat } from './baltArchitectureAtlas.ts'
 import { finish27 as finish } from './didlaukioMaterials.ts'
 
-// Vilnius municipal survey, 1-464LI series, pp. 30–31 and 124–125.
-// Dimensions describe the structural openings, before the frame goes in.
-export const panelBlock = {
-  pitch: 2.7,
-  sill: 0.7,
-  opening: 1.5,
-  narrow: 1.5,
-  wide: 2.3,
-  parapet: 0.58,
-  slab: 0.18,
-}
-
-// Keep one level floor across both stairwells. A median-only solution
-// buries the uphill apartments on long blocks. Allow space at that end
-// for the cellar window, lintel and slab even on the sloping game DEM.
-export function panelSection(low: number, high: number, storeys: number, exposedPlinth: number) {
-  const base = Math.max((low + high) / 2 + exposedPlinth, high + 1.02) + panelBlock.slab
-  const roof = base + storeys * panelBlock.pitch + panelBlock.parapet
-  return { base, roof }
-}
+export { panelBlock, panelSection } from '../shared/didlaukio27.ts'
 
 // Different generations of retrofit. Width includes the glazing bead.
 // The narrow sliding aluminium sections and broad PVC profiles should

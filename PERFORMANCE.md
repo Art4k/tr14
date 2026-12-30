@@ -1,5 +1,25 @@
 # Performance
 
+## 2026-12-30 · Walkable Didlaukio g. 27 stairwells
+
+The district loads 1,672,068 bytes of sRGB colour and 5,164,320 bytes of linear normal and roughness data. The two 2048 × 3072 textures occupy about 64 MiB if uploaded as RGBA8 with full mip chains. The district-only stairwell module is 7.64 kB gzip in the production build. Classic loads neither sheet.
+
+Each storey is a single indexed mesh of 2,240–7,090 triangles. A visit can cache all nine storeys of one core, 4,201,780 bytes west or 4,232,360 bytes east in index and attribute arrays. Leaving the entrance area releases the geometries. The camera normally sees two to four batches. Dust uses one instanced draw. Two spotlights reuse static 1024² shadow maps, with separate movable window and bounce lights.
+
+The comparison below uses the same stairs before and after hiding exterior chunks when the upper floors completely block the view. The courtyard stays loaded. Brave WebGPU on Intel Gen 9 captured 20 daylight cameras at Medium, 1350 × 900, and 12 night cameras at Ultra, 1218 × 812. Counts include auxiliary passes and vary with the frames on which shadows update.
+
+| Camera | Draw calls before → after | Triangles before → after |
+|---|---:|---:|
+| [Third floor, day](screenshots/didlaukio27/landing.jpg) | 107 → 20 | 440,718 → 19,060 |
+| [Third floor, night](screenshots/didlaukio27/return.jpg) | 325 → 35 | 1,551,220 → 19,075 |
+| [Ninth floor, day](screenshots/didlaukio27/flats-9.jpg) | 110 → 19 | 421,402 → 11,250 |
+| [Upper guard, night](screenshots/didlaukio27/top-return-night.jpg) | 315 → 34 | 1,491,729 → 11,265 |
+| [West entrance, day](screenshots/didlaukio27/entrance.jpg) | 100 → 100 | 428,973 → 428,973 |
+
+The 20 daylight capture pairs differed by at most 0.04 per channel on average after resizing to 340 pixels wide, on a 0–255 scale. Moving dust, nighttime grain and lighting history differ between captures. The three timed frames per position serve as rendering checks. Ultra remained slow on this integrated adapter, especially with outdoor lighting and postprocessing enabled.
+
+The independent-client check on Low with the Baltupiai district took 93.6 seconds in its isolated group. The browser and service together peaked at 5.5 GiB of system memory and 607 MiB of swap.
+
 ## 2026-12-30 · Winter frontage at Didlaukio g. 27
 
 Compared with `57cc5d6` at 12 identical cameras in Brave WebGPU on Intel Gen 9 at 1260 × 840, Medium quality and fixed resolution. The loaded section count stayed at 14 or 15 per camera. Eleven views added 12 draws and 56,337 triangles. The street view added 11 draws and 56,323 triangles. These short captures measure submitted geometry and draw counts. They do not establish sustained frame rates.

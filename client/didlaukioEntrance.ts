@@ -1,59 +1,16 @@
 import type { Wall } from './baltBuildings.ts'
 import { surface as mat } from './baltArchitectureAtlas.ts'
 import { finish27 as finish } from './didlaukioMaterials.ts'
+import { stairs as core } from '../shared/didlaukioStairs.ts'
 import { porch, vestibule } from '../shared/didlaukio27.ts'
 
 const white = 0xffffff,
   shade = 0xb4b3ad,
   iron = 0x574b45
-const { left, pier, main, right, inset, leaf, height, run, step, landing, platform, handrail, hall } =
+const { left, pier, main, right, inset, leaf, height, run, step, landing, platform, handrail } =
   vestibule
 const back = -inset
 type Tier = 0 | 1 | 2
-
-// An open right leaf in the west tower reveals a short return flight.
-// The playable part of the lobby ends at its bottom riser.
-function lobby(w: Wall, centre: number, y: number) {
-  const d = back - hall,
-    tread = 0.28,
-    rise = 0.164,
-    count = 7
-  const depth = hall + tread * count
-  const hinge = centre + leaf
-  w.top(finish.skirt, 0x948f88, centre, y, back, leaf, hall, 0.54)
-  w.top(finish.limestone, shade, centre, y + height, back - depth, leaf, -depth, 0.3)
-  for (const [x, dir] of [
-    [centre, 1],
-    [hinge, -1],
-  ]) {
-    const edge = dir === 1 ? back : back - depth
-    w.side(finish.patched, 0x776b5b, x, y, edge, dir * depth, 1.26, 0.48)
-    w.side(finish.limestone, shade, x, y + 1.26, edge, dir * depth, height - 1.26, 0.42)
-  }
-  for (let i = 0; i < count; i++) {
-    const at = d - i * tread,
-      h = y + i * rise,
-      falloff = 0.66 - i * 0.067
-    w.face(finish.patched, 0x97928c, centre, h, at, leaf, rise, falloff)
-    w.top(finish.skirt, shade, centre, h + rise, at, leaf, tread, falloff)
-    w.face(mat.metal, 0xbab5a4, centre, h + rise - 0.017, at + 0.006, leaf, 0.017, falloff)
-  }
-  w.face(
-    finish.patched,
-    0x3e3734,
-    centre,
-    y + count * rise,
-    back - depth,
-    leaf,
-    height - count * rise,
-    0.21,
-  )
-  // Door thickness and the two painted steel faces at 90 degrees.
-  w.side(finish.burgundy, white, hinge - 0.045, y, back, -leaf, height)
-  w.side(finish.burgundy, shade, hinge, y, back + leaf, leaf, height)
-  w.face(finish.steel, 0x895547, hinge - 0.045, y, back + leaf, 0.045, height)
-  w.ledge(mat.metal, iron, hinge - 0.12, y + 0.91, back + leaf - 0.108, 0.08, 0.21, 0.03)
-}
 
 function doors(w: Wall, lod: Tier, mid: number, sill: number, west: boolean) {
   const trash = mid + (left + pier) / 2,
@@ -93,11 +50,16 @@ function doors(w: Wall, lod: Tier, mid: number, sill: number, west: boolean) {
         height - 0.035,
       )
   w.face(tile, white, centre - leaf, sill, back, leaf, height, 0.81)
-  if (west) lobby(w, centre, sill)
-  else {
-    w.face(tile, 0xf5f8f6, centre, sill, back, leaf, height, 0.81, 0.81, 0, 0.11, 0.935)
-    w.ledge(mat.metal, 0x3f4540, centre - 0.016, sill, back + 0.024, 0.032, height, 0.031)
-  }
+  // Both right leaves open outwards. Keep the 1.04 m passage clear
+  // through to the separate, full-height stairwell mesh.
+  const hinge = centre + leaf
+  w.side(tile, white, hinge - 0.045, sill, back, -leaf, height)
+  w.side(tile, shade, hinge, sill, back + leaf, leaf, height)
+  w.face(finish.steel, 0x895547, hinge - 0.045, sill, back + leaf, 0.045, height)
+  w.ledge(mat.metal, iron, hinge - 0.12, sill + 0.91, back + leaf - 0.108, 0.08, 0.21, 0.03)
+  // Behind the real rear wall, catch distant sightlines through an open
+  // leaf when the close interior has streamed out.
+  w.face(mat.blank, 0x342c28, mid - core.east, sill, -core.rear - 0.1, core.east - core.west, 4.65)
   if (!lod) return
   const latch = trash - width / 2 + 0.12
   w.ledge(mat.metal, iron, latch, sill + 0.94, back + 0.051, 0.14, 0.052, 0.061)
@@ -110,10 +72,6 @@ function doors(w: Wall, lod: Tier, mid: number, sill: number, west: boolean) {
   for (const y of [0.98, 1.16])
     w.ledge(mat.metal, iron, lock - 0.013, sill + y, back + 0.112, 0.032, 0.026, 0.12)
   w.ledge(finish.steel, 0xddd4c6, lock - 0.013, sill + 0.969, back + 0.126, 0.032, 0.22, 0.032)
-  if (!west) {
-    w.ledge(mat.metal, iron, centre + 0.163, sill + 1.04, back + 0.112, 0.032, 0.203, 0.124)
-    w.face(mat.blank, 0xd1bb93, centre + 0.42, sill + 1.927, back + 0.017, 0.18, 0.075)
-  }
   // Old enamel plate, small paper warning and torn adhesive residue.
   w.sign(west ? '1-36' : '37-72', centre - 0.57, sill + 2.01, back + 0.019, 0.29, 0.065)
   const note = centre - 0.254

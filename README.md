@@ -6,6 +6,8 @@
 
 [Mobile title](screenshots/dispatch/phone.jpg) · [Settings](screenshots/dispatch/settings.jpg) · [Didlaukio departure](screenshots/dispatch/street.jpg) · [District map](screenshots/dispatch/map.jpg) · [Cab HUD](screenshots/dispatch/cab.jpg) · [Didlaukio crossing](screenshots/baltupiai/signals.jpg) · [IKI](screenshots/baltupiai/iki.jpg) · [School](screenshots/baltupiai/school.jpg) · [Kalvarijų](screenshots/baltupiai/kalvariju.jpg) · [Ateities underpass](screenshots/baltupiai/viaduct.jpg)
 
+On foot, [Didlaukio g. 27](geodata/ARCHITECTURE.md#interior-plan-and-winter-lighting) has two walkable stairwells. Go around the west end of the block to the courtyard and enter the open side of the [maroon](screenshots/didlaukio27/entrance.jpg) or [green doors](screenshots/didlaukio27/east-entrance.jpg). Both stairwells reach the ninth floor. The lower radiators offer a little warmth. Move to wake the timed lights or press **F** for your torch.
+
 The default world uses surveyed roads, footprints and terrain. Façades, snow, lamp placement and storey counts have [different levels of confidence](geodata/VALIDATION.md). The mail shift is fiction. 1615 uses fictional auxiliary propulsion on this route and travels with its collectors stowed. For the original route with working poles, open [Classic](http://127.0.0.1:1615/?classic) or turn off **Baltupiai route** in Settings. A saved shift keeps its own map.
 
 ## Start locally

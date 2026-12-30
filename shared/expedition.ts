@@ -126,7 +126,14 @@ export const streetBox = (g: Game, p: Player) =>
   p.inside ? -1 : mail.findIndex((_, i) => dist(p, outpost(i, g.bus.branch, g.bus.district)) < 2.45)
 export const together = (g: Game, p: Player) =>
   Object.values(g.players)
-    .filter((q) => q.online && q !== p && q.inside === p.inside && dist(q, p) < 2.7)
+    .filter(
+      (q) =>
+        q.online &&
+        q !== p &&
+        q.inside === p.inside &&
+        (!g.bus.district || Math.abs(q.rise - p.rise) < 1.9) &&
+        dist(q, p) < 2.7,
+    )
     .sort((a, b) => dist(p, a) - dist(p, b))
 export const recipient = (g: Game, p: Player) =>
   together(g, p).find((q) => !q.down && q.inv.length < capacity)

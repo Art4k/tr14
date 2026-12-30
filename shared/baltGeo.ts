@@ -1,5 +1,6 @@
 // EPSG:3346. The survey grid is east/right, north/forward. Heights are metres
 // above the Baltic datum. The same compact map drives server and client.
+import { stairCore, stairs, stairSurface, type StairCore } from './didlaukioStairs.ts'
 import { clamp, type Point, type Pose, local, world } from './route.ts'
 import {
   didlaukioId,
@@ -224,7 +225,57 @@ export function roadOpen(p: Pose) {
 function circle(x: number, z: number, r: number) {
   solid([x - r, z - r, x + r, z + r], (a, b, w) => (a - x) ** 2 + (b - z) ** 2 < (r + w) ** 2)
 }
-const porches: ReturnType<typeof porch>[] = []
+export const stairwells: StairCore[] = []
+
+export function stairAt(p: Point) {
+  return stairwells.find(
+    (c) =>
+      p.x >= c.x + stairs.west &&
+      p.x <= c.x + stairs.east &&
+      p.z >= c.z + stairs.front &&
+      p.z <= c.z + stairs.rear,
+  )
+}
+export function shelteredAt(p: Point, rise: number) {
+  const c = stairAt(p)
+  if (!c) return
+  const y = ground(p.x, p.z) + rise
+  if (p.z >= c.z + vestibule.inset || y > c.sill + 0.38) return c
+}
+
+export function stairLevel(core: StairCore, p: Point & { rise: number }) {
+  return (ground(p.x, p.z) + p.rise - core.base) / stairs.pitch
+}
+
+// Radiators are confined to the first three half-landings, beneath the glazing.
+export function nearRadiator(core: StairCore, p: Point & { rise: number }) {
+  const d = p.z - core.z,
+    x = p.x - core.x
+  if (d >= 1.65 || x > 0.39 || x < -1.72) return false
+  const level = stairLevel(core, p)
+  return level > 0 && level < 3 && Math.abs((level % 1) - 0.5) < 0.04
+}
+
+// A return value of null leaves the normal street collision query in
+// charge. An undefined surface inside a core is an impassable wall.
+export function stairMove(from: Point & { rise: number }, to: Point) {
+  const c = stairAt(to)
+  if (!c) return null
+  const d = to.z - c.z,
+    x = to.x - c.x,
+    foot = ground(from.x, from.z) + from.rise
+  if (d < vestibule.inset - 0.27 && foot < c.sill + 0.38) return null
+  const y = stairSurface(c, x, d, foot)
+  if (y === undefined || Math.abs(y - foot) > 0.26) return undefined
+  return y - ground(to.x, to.z)
+}
+export function stepView(p: Point, rise: number) {
+  const c = shelteredAt(p, rise)
+  if (!c) return 0
+  const foot = ground(p.x, p.z) + rise
+  const y = stairSurface(c, p.x - c.x, p.z - c.z, foot, true)
+  return y === undefined ? 0 : clamp(y - foot, -0.1, 0.1)
+}
 function indexDidlaukio(h: Footprint) {
   for (const [x, z, radius] of gardenTrees) circle(x, z, radius)
   const doors = h.entrances ?? []
@@ -232,7 +283,7 @@ function indexDidlaukio(h: Footprint) {
     const x = doors[k],
       z = doors[k + 1]
     const entry = porch(x, z, ground)
-    porches.push(entry)
+    stairwells.push(stairCore(entry, h.ring, ground))
     if (!entry.west) {
       const side = x - vestibule.handrail
       solid(
@@ -279,12 +330,12 @@ export function useDistrict(map: Survey, height: Terrain) {
   index.clear()
   nearbyRoads.clear()
   stopPads.clear()
-  porches.length = 0
+  stairwells.length = 0
   for (const h of map.houses) {
     let ring = h.ring
     if (h.id === didlaukioId) {
       indexDidlaukio(h)
-      ring = recessRing(ring, porches)
+      ring = recessRing(ring, stairwells)
     }
     const [x, z, r, b] = limits(h.ring)
     cell((x + r) / 2, (z + b) / 2).houses.push(h)
@@ -425,12 +476,12 @@ export function bridgeRise(w: Way, x: number, z: number) {
 // Returns undefined for a step off the edge of a raised deck. A person or a
 // bus on the lower road remains at grade when entering the underpass.
 export function nextRise(p: Point, previous: number, margin = 0) {
-  let rise = porches.length && pavedAt(p.x, p.z) ? paving.lift : 0
-  for (const entry of porches) {
+  let rise = stairwells.length && pavedAt(p.x, p.z) ? paving.lift : 0
+  for (const entry of stairwells) {
     const depth = entry.z - p.z
     const s = entry.x - p.x
     const { left, main, right, inset, hall, platform, run, step } = vestibule
-    if (s < left + margin || s > right - margin || depth < -inset - (entry.west ? hall : 0)) continue
+    if (s < left + margin || s > right - margin || depth < -inset - hall) continue
     if (s < main) {
       if (depth <= platform) rise = entry.sill - ground(p.x, p.z)
     } else if (depth <= entry.nose) {
