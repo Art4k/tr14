@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
+import { bootTreads, gablePaint } from './didlaukioPaint.mjs'
 
 const root = 'public/assets/didlaukio27'
 mkdirSync(root, { recursive: true })
@@ -25,7 +26,7 @@ if (
 )
   throw Error('Review changed Concrete032 archive before baking')
 const size = 2048,
-  height = 3072
+  height = 4096
 async function channel(name, mono) {
   const file = execFileSync('unzip', ['-p', zip, 'Concrete032_2K-JPG_' + name + '.jpg'], {
     maxBuffer: 24 << 20,
@@ -74,6 +75,7 @@ const tags = await Promise.all(
     return Promise.all([0.85, 5].map((s) => sharp(mask).blur(s).extractChannel(3).raw().toBuffer()))
   }),
 )
+const [art, [tread, pressed]] = await Promise.all([gablePaint(), bootTreads()])
 const paint = [
   [194, 185, 170],
   [189, 183, 170],
@@ -82,23 +84,31 @@ const paint = [
   [158, 85, 58],
   [149, 75, 49],
   [168, 95, 67],
-  [120, 49, 32],
+  [156, 88, 65],
   [197, 194, 183],
   [193, 184, 161],
   [142, 136, 116],
-  [119, 116, 105],
+  [143, 137, 125],
   [108, 67, 41],
-  [37, 62, 86],
-  [113, 108, 97],
+  [171, 98, 71],
+  [157, 153, 143],
   [114, 133, 135],
   [46, 54, 60], // curtains, slatted blind, delaminated end panel
   [49, 56, 61],
-  [144, 69, 43],
-  [128, 120, 106], // cellar render with two tags
-  [126, 117, 102],
+  [165, 92, 63],
+  [161, 88, 65], // tagged courtyard tiles
+  [166, 93, 66],
   [191, 183, 166], // folded sheet, flaked joinery, balcony glass
   [220, 207, 183],
-  [224, 230, 233],
+  [212, 225, 238],
+  [89, 117, 112], // faded green and oxblood steel
+  [102, 55, 47],
+  [221, 220, 211], // limewash
+  [138, 135, 125], // exposed, snow-dusted and tracked flags
+  [146, 143, 134],
+  [148, 144, 133],
+  [158, 88, 64], // two halves of the ground floor west gable
+  [158, 88, 64],
 ]
 for (let y = 0; y < height; y++)
   for (let x = 0; x < size; x++) {
@@ -107,7 +117,7 @@ for (let y = 0; y < height; y++)
     const u = sat(((x % 512) - 8) / 496),
       v = sat(((y % 512) - 8) / 496)
     const edge = Math.min(u, v, 1 - u, 1 - v)
-    // Repeat the source grain for the two extra rows of fittings.
+    // Repeat the source grain for the extra rows of fittings.
     const scan = k % (size * size)
     let [r, g, b] = paint[tile]
     let h = 0,
@@ -150,11 +160,11 @@ for (let y = 0; y < height; y++)
       const joint = sat((0.006 - edge) * 410),
         reveal = sat((0.014 - edge) * 165)
       h -= reveal * 3.4
-      tone -= reveal * 29 + ((1 - v) ** 8 + Math.exp(-v * 15)) * (stain * 53)
-      tone += (tile >= 7 ? 100 : -15) * joint
+      tone -= reveal * 29 + ((1 - v) ** 8 + Math.exp(-v * 15)) * (stain * 34)
+      tone += (tile >= 7 ? 54 : 7) * joint
       const trickle = sat((stain + pit * 0.2 - 0.44) * 2.6)
-      tone -= trickle * (39 + 22 * cloud) * sat((0.57 - v) * 3)
-      tone += cloud * 21 - 13 - 21 * rim * stain
+      tone -= trickle * (23 + 15 * cloud) * sat((0.57 - v) * 3)
+      tone += cloud * 18 - 4 - 15 * rim * stain
       peel(tile === 18 ? 0.26 : tile === 7 ? 0.49 : 0.48 + tile * 0.045)
       const split = Math.abs(
         u - 0.24 - 0.3 * v + 0.09 * cloud + 0.05 * noise(x / 18, y / 11) + 0.011 * noise(x / 4, y / 3),
@@ -164,28 +174,66 @@ for (let y = 0; y < height; y++)
         tone -= crack * 78
         h -= crack * 2
       }
-    } else if (tile < 7) {
-      // Irregular flaking paint exposing the aggregate on the balcony lip.
-      roughness = 178
-      peel([0.29, 0.445, 0.36][tile - 4], 2.65)
-      // Fine rust runs from failing cap fixings. Short exposed patches of
-      // cement along the upper edge give way to surviving oxide lower down.
-      const scar = sat((noise(x / 26, y / 83) + erosion * 0.94 - 0.8) * 6) * sat(1.38 - v * 1.65)
-      tone -= 28 * scar
-      h -= 1.3 * scar
-      tone += cloud * 28 - (stain - 0.4) * 51 - sat((v - 0.9) * 12) * 30 - sat(1 - v * 6) * 42
-      const fastener = sat(1 - 41 * Math.abs(u * 4 - Math.round(u * 4) + 0.016 * cloud))
-      rust = fastener * sat(1.1 - v * 1.7) * 37
-      tone -= rust * 1.6
-    } else if (tile <= 11 || tile === 19 || tile === 20) {
+    } else if (tile < 7 || tile === 13 || tile === 19 || tile === 20) {
+      // Square ceramics. Detachment follows entire tile boundaries, while
+      // fine chips cross the edge and reveal a coarse grey adhesive bed.
+      const tx = u * 74,
+        ty = v * 17,
+        i = Math.floor(tx),
+        j = Math.floor(ty)
+      const mortar = sat(
+        (0.082 - Math.min(Math.abs(tx - Math.round(tx)), Math.abs(ty - Math.round(ty)))) * 16,
+      )
+      const field = noise(i / 6 + tile * 19, j / 5) + 0.4 * noise(i / 3, j / 3) + 0.22 * grain(i, j)
+      const lost =
+        tile === 4 &&
+        j > 6 &&
+        j < 15 &&
+        i > 4 &&
+        i < 52 &&
+        Math.abs(11 - j + 2 * Math.cos(i / 6)) < 1.6 + noise(i / 8, 5) * 2.1
+      const broken = lost || field > (tile === 5 ? 1.39 : tile === 6 ? 1.25 : 1.33) - 0.07 * rim
+      if (broken) {
+        r = 157
+        g = 153
+        b = 144
+        tone = stone * 1.6 + grit * 46 + cloud * 27 - 18 * stain
+        h = -3.3 + grit * 1.5
+        roughness = 227
+      } else {
+        const shade = grain(i + tile * 97, j)
+        h = -1.42 * mortar + shade * 0.4
+        tone = stone * 0.47 + cloud * 14 + (shade - 0.5) * 26 + grit * 8 + 23 * mortar - 21 * stain
+        roughness = 145 + shade * 30 + 43 * mortar
+        strength = 0.16
+      }
+      tone -= sat(1 - v * 4) * 36 * stain + 27 * sat((v - 0.91) * 12)
+      rust = sat((stain - 0.68) * 5) * sat(1 - v * 1.7) * 29
+      if (tile === 13 || tile >= 19) {
+        const [core, mist] = tags[tile === 19 ? 0 : 1]
+        const scale = tile === 19 ? 0.34 : 0.61,
+          local = (u - (tile === 19 ? 0.6 : 0.25)) / scale
+        const at = (y % 512) * 512 + Math.floor(local * 511)
+        if (local > 0 && local < 1) {
+          const ink =
+            sat((core[at] * 0.64 + mist[at] * 1.12) / 255 + (grit * mist[at]) / 280) *
+            (broken ? 0.28 : 0.89)
+          const accent = tile === 19 ? [196, 216, 103] : tile === 20 ? [219, 210, 207] : [212, 166, 68]
+          r += (accent[0] - r) * ink
+          g += (accent[1] - g) * ink
+          b += (accent[2] - b) * ink
+          roughness -= 24 * ink
+        }
+      }
+    } else if (tile <= 11) {
       const damp = sat(1.7 * pit + stain + 0.65 * cloud - 0.7 + (tile === 10 ? 0.34 : 0))
       moss = tile === 10 ? damp : tile === 9 ? damp * sat(2 * v - 0.3) * 0.8 : 0
       tone += tile === 8 ? cloud * 39 - 29 * stain * rim - 16 * stain : stone * 0.66
       tone -= damp * 27 + moss * 42
       if (tile === 8) peel(0.39)
-      if (tile === 11 || tile === 9 || tile >= 19) {
+      if (tile === 11 || tile === 9) {
         tone -= v * v * 42
-        const seam = sat((0.004 - Math.min(u, 1 - u, Math.abs(v - 0.5))) * 480)
+        const seam = sat((0.004 - Math.min(u, 1 - u)) * 480)
         tone -= seam * 52
         h -= seam * 3
         if (tile !== 9) {
@@ -194,17 +242,9 @@ for (let y = 0; y < height; y++)
           moss += water * damp * 0.59
           tone += 34 * wash - 33 * water - stain * 23
           peel(0.43 - water * 0.23, 3.8)
-          if (tile >= 19) {
-            const [core, mist] = tags[tile - 19],
-              at = (y % 512) * 512 + (x % 512)
-            const ink =
-              sat((core[at] * 0.64 + mist[at] * 0.91) / 255 + (grit * mist[at]) / 285) *
-              sat((0.5 - erosion) * 4)
-            r += (tile === 19 ? 24 - r : 56 - r) * ink
-            g += (tile === 19 ? 29 - g : 32 - g) * ink
-            b += (tile === 19 ? 33 - b : 34 - b) * ink
-            roughness -= 45 * ink
-          }
+          // Washed stone chips embedded in the plinth.
+          tone += grit * 47 + 12
+          h += grit * 1.5
         } else {
           // Water tracks from the leaking pipe. Hairline fractures follow
           // the joint for a short distance, then break diagonally across it.
@@ -234,9 +274,9 @@ for (let y = 0; y < height; y++)
       h = -groove * 3 + weather * grit
       roughness = 158 + weather * 55
       strength = 0.12
-    } else if (tile === 13 || tile === 14) {
+    } else if (tile === 14) {
       roughness = 136 + stain * 35
-      const oxide = sat((pit + grit * 0.12 + sat(0.13 - edge) * 3 - 0.36) * 9)
+      const oxide = sat((pit + grit * 0.12 + sat(0.13 - edge) * 2 - 0.64) * 9)
       rust = oxide * 52
       tone = stone * 0.83 + 16 * cloud + grit * 9 - oxide * 11
       strength = 0.18
@@ -260,7 +300,8 @@ for (let y = 0; y < height; y++)
       const voile = (0.5 + 0.5 * Math.cos(u * 746 + 4 * fold)) * (0.5 + 0.5 * Math.sin(v * 495))
       const veil =
         tile === 16 ? hem * (25 + 47 * fold + 19 * voile) : sat((0.71 - v) * 100) * (39 + slat * 23)
-      tone = veil + 18 - 34 * v + 5 * grit + 6 * stain
+      const lace = (0.5 + 0.5 * Math.sin(80 * v + Math.sin(122 * u) * 3)) * voile
+      tone = veil + (tile === 16 ? lace * 31 * hem : 0) + 18 - 34 * v + 5 * grit + 6 * stain
       roughness = 94 + 23 * stain + 13 * rim
       strength = 0
     } else if (tile === 21) {
@@ -278,18 +319,89 @@ for (let y = 0; y < height; y++)
       rust = bare * 27
       strength = 0.19
       roughness = 148 + bare * 78
-    } else {
+    } else if (tile === 23) {
       // Frost gathers against a cold sash and along the bottom of the pane.
       const fog = sat((0.135 - edge + 0.026 * cloud + erosion * 0.09 + 0.073 * v ** 5) * 8)
       const condensation = sat(stain * 1.4 - 0.32 + fog * 0.85)
       tone = cloud * 17 + fog * 19 - condensation * 32
       strength = fog * 0.15
-      roughness = 42 + condensation * 46 + fog * 93
+      roughness = 32 + condensation * 42 + fog * 87
       h = fog * grit * 0.23
+    } else if (tile <= 25) {
+      // Iron oxide breaks through the folded hem, spots where paint
+      // blistered and a few fine scratches dragged across the steel.
+      const wear = sat((v + 0.12 * cloud + 0.06 * grit - 0.84) * 9)
+      const chip = sat((erosion + 0.37 * wear + 0.24 * rim - 0.54) * 18)
+      const key = sat(1 - 320 * Math.abs(v - 0.61 + u * 0.26 + cloud * 0.023)) * sat((0.44 - u) * 7)
+      tone = cloud * 13 + grit * 11 + stone * 0.31 - stain * 18 - 14 * rim + key * 25 + 15 * wear
+      const steel = grain(x, 51) * 31 + 16 * cloud
+      r += (114 + steel - r) * chip
+      g += (62 + steel - g) * chip
+      b += (31 + steel - b) * chip
+      strength = 0.06 + chip * 0.4
+      h = -1.28 * chip - key
+      roughness = 116 + stain * 24 + chip * 75
+    } else if (tile === 26) {
+      const mould = sat((v + 0.12 * cloud + erosion * 0.19 - 0.76) * 6)
+      tone = stone * 0.67 + grit * 12 + 21 * cloud - 18 * rim - 28 * stain * (1 - v) ** 3 - 102 * mould
+      moss = mould * 0.17
+      peel(0.63 - 0.19 * mould)
+    } else if (tile <= 29) {
+      // 25 half-metre flags per swatch. Chipped joints, hairline
+      // fissures, salt and moist slush all alter the tangent normals.
+      const a = (u * 5) % 1,
+        bv = (v * 5) % 1,
+        border = Math.min(a, 1 - a, bv, 1 - bv)
+      const fracture = Math.abs(
+        a - 0.78 + bv * 0.44 - 0.24 * cloud - 0.068 * noise(x / 7, y / 6) - 0.024 * grit,
+      )
+      const crack =
+        grain(Math.floor(5 * u) + tile, Math.floor(5 * v)) < 0.13 ? sat((0.016 - fracture) * 120) : 0
+      const chip = sat((0.025 + 0.071 * erosion - 0.012 * grit - border) * 54)
+      const dirt = sat(0.31 + cloud * 0.64 + pit + chip * 0.5 + 0.21 * grit)
+      const px = (x % 512) + (tile - 27) * 496,
+        py = y % 512
+      const at = py * 1504 + px
+      const boot = tread[at] / 255
+      const rimIce = pressed[at] / 255
+      // The broad drift field loops after 15 flags. The narrower ridge
+      // at either edge survives shovelling and the centre turns to slush.
+      const turn = (2 * Math.PI * px) / 1488
+      const ridge = (2 * v - 1) ** 4
+      const field =
+        0.11 * Math.cos(3 * turn + v * 5) + 0.085 * Math.sin(5 * turn - v * 8) + 0.14 * Math.sin(turn)
+      const powder = field + 0.32 * ridge + 0.081 + erosion * 0.52 + 0.21 * cloud + 0.076 * grit
+      const snow = sat(powder * 4.4) * (1 - 0.8 * boot - 0.1 * rimIce)
+      tone = stone * 1.36 + grit * 34 + cloud * 27 - 43 * dirt - 74 * crack - 40 * chip - 27 * boot
+      r += (222 - r) * snow
+      g += (228 - g) * snow
+      b += (233 - b) * snow
+      tone *= 1 - 0.67 * snow
+      h = grit * 0.73 - 3 * crack - 2 * chip + snow * 2.7 - 1.6 * boot + 1.4 * rimIce
+      strength = 0.46 - 0.27 * snow
+      roughness = 184 - 69 * dirt + snow * 54 - boot * 48
+    } else {
+      // The layer crosses the plinth seam. Pigment wears through with
+      // the substrate and doesn't cover up the joints or cast shadows.
+      if (v > 0.6) {
+        r = 134
+        g = 128
+        b = 117
+        tone += grit * 44 + stone * 0.45 - 33 * sat((v - 0.72) * 5)
+        h = grit * 1.3
+      }
+      peel(0.44)
+      const at = 4 * ((y % 512) * 1008 + (x % 512) + (tile - 30) * 496)
+      const ink = (art[at + 3] / 255) * sat(0.89 - erosion * 0.56 + grit * 0.21)
+      r += (art[at] - r) * ink
+      g += (art[at + 1] - g) * ink
+      b += (art[at + 2] - b) * ink
+      roughness -= ink * 45
+      tone *= 1 - 0.45 * ink
     }
-    rgb[k * 3] = byte(r + tone + rust - 14 * moss)
-    rgb[k * 3 + 1] = byte(g + tone + 10 * moss)
-    rgb[k * 3 + 2] = byte(b + tone - rust * 0.5 - 24 * moss)
+    rgb[k * 3] = byte(r + tone + rust - 6 * moss)
+    rgb[k * 3 + 1] = byte(g + tone + 2 * moss)
+    rgb[k * 3 + 2] = byte(b + tone - rust * 0.5 - 11 * moss)
     relief[k] = h
     detail[4 * k] = byte(128 + (normal[scan * 3] - 128) * strength)
     detail[4 * k + 1] = byte(128 + (normal[scan * 3 + 1] - 128) * strength)

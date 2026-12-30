@@ -1,5 +1,20 @@
 # Performance
 
+## 2026-12-30 · Recessed entrances and paved walk at Didlaukio g. 27
+
+The two 2048 × 4096 WebP atlases total 7,235,416 bytes, up 1,776,558 bytes from `ea8309e`. Estimated GPU storage with RGBA8 and mipmaps is 85.3 MiB for both, up from 64 MiB. The mesh contains 17,673, 28,717 and 49,231 triangles at the three detail levels. The original three material groups carry the masonry, paving, spray lettering and glass. Two short-range lights supplement the downward entrance lamps.
+
+Matched views in Chromium WebGPU on Intel Gen 9 at 1260 × 840, Medium quality and fixed resolution showed 1,866 additional scene triangles. Draw counts and loaded section counts were unchanged. The captures measure individual inspection frames.
+
+| Camera | Draw calls | Triangles before → after |
+|---|---:|---:|
+| East entry at (−63.7, 348.6) | 81 | 302,139 → 304,005 |
+| West entry at (−86.8, 348.9) | 85 | 360,074 → 361,940 |
+| Gable at (−104, 370) | 90 | 481,369 → 483,235 |
+| Courtyard at (−75.2, 325.8) | 85 | 354,353 → 356,219 |
+
+Two independent WebGPU clients completed the Low Baltupiai run in 1 min 54 s. The browser test service peaked at 5.6 GiB of memory with a separate swap peak of about 930 MiB.
+
 ## 2026-12-30 · Raised basement and period glazing at Didlaukio g. 27
 
 The revised pair of WebPs totals 5,458,858 bytes, up 1,572,332 bytes. The two 2048 × 3072 RGBA8 atlases need approximately 64 MiB with mipmaps, up from 42.7 MiB. The building still uses the same three material groups, including the district material. New sash geometry, recessed cellar windows, light well guards and more glazed balconies raise the isolated mesh from 10,021 to 14,237 triangles at distance, 17,983 to 25,541 at intermediate detail and 33,771 to 48,589 up close.

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import sharp from 'sharp'
 import { blockedAt, cellSize, district, ground, nextRise, useDistrict } from '../shared/baltGeo.ts'
+import { vestibule, porch, paving } from '../shared/didlaukio27.ts'
 import { buildingSurfaces } from '../client/baltBuildings.ts'
 import { columns, rows, finish27 } from '../client/didlaukioMaterials.ts'
 import { snowGrid, snowLift, surfaceMask, maskStep } from '../client/baltSnow.ts'
@@ -32,6 +33,12 @@ test('Didlaukio 27 retains its nine floors, 72 households and projecting balconi
     assert.equal(new Set(rooms.map((n) => (n - 1) >> 1)).size, 72)
     const levels = new Map<number, number>()
     const doors = new Map<number, number>()
+    let leaves = 0,
+      trash = 0,
+      ceramicTags = 0,
+      flags = 0,
+      sections = new Set<number>(),
+      art = 0
     const stormWidths = new Set<number>()
     const tags = new Set<number>()
     let screens = 0,
@@ -57,14 +64,46 @@ test('Didlaukio 27 retains its nine floors, 72 households and projecting balconi
         continue
       }
       if (
-        (tile === finish27.oak || tile === finish27.joinery) &&
-        Math.abs(height - 2.1) < 1e-5 &&
-        Math.abs(width - 1.36) < 1e-5
-      )
-        doors.set(tile, y)
+        (tile === finish27.verdigris || tile === finish27.burgundy) &&
+        Math.abs(height - vestibule.height) < 1e-5 &&
+        Math.abs(width - vestibule.leaf) < 1e-5
+      ) {
+        const open = Math.abs(t.normals[3 * k]) > 125
+        if (!open || t.normals[3 * k] > 0) {
+          leaves++
+          if (open) assert.equal(tile, finish27.burgundy)
+          else assert.ok(z > 356.6)
+          doors.set(tile, y)
+        }
+      }
+      if (
+        (tile === finish27.burgundy || tile === finish27.steel) &&
+        Math.abs(width - 0.96) < 1e-5 &&
+        Math.abs(height - 2.175) < 1e-5
+      ) {
+        assert.ok(z > 356.6)
+        trash++
+      }
+      if (tile === finish27.aerosol || tile === finish27.aerosol + 1) {
+        assert.ok(x < -98.7 && t.normals[3 * k] < -125)
+        art++
+      }
+      if (tile >= finish27.pavement && tile < finish27.aerosol) {
+        assert.ok(Math.abs(y - winterGrade(x, z)) < 0.15)
+        assert.ok(t.normals[3 * k + 1] > 125)
+        flags++
+        sections.add(tile)
+      }
       if (tile === finish27.gable || tile === finish27.erodedGable) endPanels++
-      if (tile === finish27.tag || tile === finish27.scrawl) tags.add(tile)
-      if (tile < finish27.balcony || tile >= finish27.gable || Math.abs(t.normals[3 * k + 2]) < 125)
+      const tagged = tile === finish27.ochre || tile === finish27.tag || tile === finish27.scrawl
+      if (tagged) {
+        tags.add(tile)
+        ceramicTags++
+      }
+      if (
+        (!tagged && (tile < finish27.balcony || tile >= finish27.gable)) ||
+        Math.abs(t.normals[3 * k + 2]) < 125
+      )
         continue
       assert.ok(z > 369.8 || z < 355.6)
       const mid = (x + t.points[3 * (k + 1)]) / 2
@@ -82,7 +121,13 @@ test('Didlaukio 27 retains its nine floors, 72 households and projecting balconi
       levels.set(y, (levels.get(y) ?? 0) + 1)
     }
     assert.equal(doors.size, 2)
-    assert.equal(tags.size, 2)
+    assert.equal(leaves, 4)
+    assert.equal(trash, 2)
+    assert.equal(tags.size, 3)
+    assert.equal(ceramicTags, 3)
+    assert.equal(art, 4)
+    assert.equal(flags, 650)
+    assert.equal(sections.size, 3)
     assert.equal(collisions, 8)
     assert.ok(endPanels >= 36 && screens > 45 && screens < 72 && stormWidths.size >= 4)
     assert.deepEqual([...levels.values()], Array(9).fill(8))
@@ -139,39 +184,72 @@ test('flat and balcony sashes retain different physical profiles and vent lights
   }
 })
 
-test('both surveyed entrance walks stay clear and climb four solid treads to the doors', () => {
+test('swept courtyard approaches climb the correct landings and stop at the four recessed doors', () => {
   const tile = snowGrid(-1, 3, 0.5)
   const mask = surfaceMask(-1, 3)
   for (const [x, z] of [
     [-86.73, 355.49],
     [-63.67, 355.63],
   ]) {
+    const entry = porch(x, z, ground)
     let previous = 0
     const heights = new Set<number>()
-    for (let i = 160; i >= 6; i--) {
-      const p = { x, z: z - i / 20 }
-      assert.ok(!blockedAt(x, p.z))
-      assert.ok(snowLift(tile, x, p.z) < 0.035)
+    for (let i = 160; i >= -16; i--) {
+      const p = { x: x - 0.22, z: z - i / 20 }
+      assert.ok(!blockedAt(p.x, p.z))
+      assert.ok(snowLift(tile, p.x, p.z) < 0.035)
       const rise = nextRise(p, previous, 0.12)
       assert.ok(rise !== undefined && Math.abs(rise - previous) < 0.2)
-      if (rise > 0.08) heights.add(Math.round(1000 * (ground(x, p.z) + rise)))
+      if (rise > paving.lift) heights.add(Math.round(1000 * (ground(p.x, p.z) + rise)))
       previous = rise
     }
-    assert.equal(heights.size, 4)
-    assert.ok(previous > 0.56 && previous < 0.63)
+    assert.equal(heights.size, entry.west ? 2 : 4)
+    assert.ok(heights.has(Math.round(1000 * entry.sill)))
+    // Cross the shared landing to the smaller bay. Neither wall nor
+    // door can be passed, including when a sector has not been loaded.
+    for (let i = 0; i <= 26; i++) {
+      const p = { x: x + i / 20, z: z - 0.58 }
+      assert.equal(blockedAt(p.x, p.z), false)
+      const rise = nextRise(p, previous, 0.12)!
+      assert.ok(Math.abs(ground(p.x, p.z) + rise - entry.sill) < 1e-6)
+      previous = rise
+    }
+    assert.ok(!blockedAt(x + 1.29, z + 0.69))
+    assert.ok(blockedAt(x + 1.29, z + 1.09))
+    assert.ok(blockedAt(x + 0.54, z + 0.52))
+    assert.ok(blockedAt(x - 0.21, z + 1.09))
+    assert.equal(blockedAt(x - 1.23, z + 1.46), !entry.west)
+    assert.ok(blockedAt(x - 1.23, z + 2.06))
+    assert.ok(blockedAt(x - 1.79, z + 0.64))
+    if (!entry.west) assert.ok(blockedAt(x - 1.79, z - 1.06))
     const k =
       Math.round((x - tile.ox) / maskStep) + mask.side * Math.round((z - 4 - tile.oz) / maskStep)
     assert.ok(mask.data[k * 4] === 255 && mask.data[k * 4 + 1] > 150)
   }
 })
 
-test('the 24 exterior finishes have tangent relief and varied roughness', async () => {
+test('the flagstones join around the west corner and meet the snow on both sides of the sector boundary', () => {
+  for (const [x, z] of [
+    [-100, 368],
+    [-100, 354],
+    [-96.01, 353],
+    [-95.99, 353],
+    [-72, 352.5],
+    [-53, 354],
+  ]) {
+    assert.equal(nextRise({ x, z }, 0), paving.lift)
+    assert.ok(winterGrade(x, z) - ground(x, z) < 0.036)
+  }
+  assert.equal(nextRise({ x: -74, z: 351.6 }, paving.lift), 0)
+})
+
+test('the 32 exterior finishes have tangent relief and varied roughness', async () => {
   for (const layer of ['colour', 'normal-roughness']) {
     const { data, info } = await sharp('public/assets/didlaukio27/' + layer + '.webp')
       .raw()
       .toBuffer({ resolveWithObject: true })
     assert.equal(info.width, 2048)
-    assert.equal(info.height, 3072)
+    assert.equal(info.height, 4096)
     assert.equal(info.channels, layer === 'colour' ? 3 : 4)
     if (info.channels === 4) {
       const low = [255, 255, 255, 255],

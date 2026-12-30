@@ -1,5 +1,6 @@
 import { streetLabel } from './baltLabels.ts'
 import { stopLabel } from '../shared/baltRoute.ts'
+import { didlaukioId } from '../shared/didlaukio27.ts'
 import { illuminate } from './windowLight.ts'
 import { parkedLights } from './districtLights.ts'
 import * as T from 'three/webgpu'
@@ -540,7 +541,36 @@ function build(city: WorldHost, i: number, j: number, lod: Tier): Chunk {
         })
       }
     }
-    for (const h of c.houses)
+    for (const h of c.houses) {
+      if (lod && h.id === didlaukioId) {
+        // Winter stems and pockets of snow on the narrow bed between
+        // the flagstones and the cellar windows. Leave both walks open.
+        for (const [x, z, width, height] of [
+          [-95.3, 355.6, 0.61, 0.54],
+          [-93.6, 355.14, 0.41, 0.38],
+          [-82.5, 355.12, 0.38, 0.42],
+          [-79.7, 355.15, 0.51, 0.58],
+          [-78.4, 355.45, 0.79, 1.14],
+          [-77.2, 355.74, 0.67, 0.75],
+          [-74.3, 355.58, 0.73, 0.61],
+          [-71.5, 355.53, 0.78, 1.16],
+          [-70.1, 355.1, 0.45, 0.79],
+          [-58.8, 355.06, 0.42, 0.42],
+          [-56.7, 355.22, 0.51, 0.69],
+          [-55.5, 355.6, 0.67, 0.8],
+        ])
+          B.asset(
+            city.assets,
+            'SnowBush',
+            x,
+            ground(x, z) - 0.02,
+            z,
+            x * 3.1,
+            width,
+            height,
+            width * 0.84,
+          )
+      }
       if (lod && h.address === 'Didlaukio g. 23') {
         if (lod === 2) schoolYard(B, city)
         spots.push({
@@ -553,6 +583,7 @@ function build(city: WorldHost, i: number, j: number, lod: Tier): Chunk {
           priority: 1,
         })
       }
+    }
     for (const m of c.features) feature(B, city, spots, m, lod)
     if (lod) {
       linear(B, c, lod, city)

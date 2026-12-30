@@ -4,11 +4,9 @@
 
 The 1-464LI-53/1 series identification follows the two stairwells, nine floors and facade layout in the Vilnius guide. No site section was available to confirm the exact finished floor height. The plinth area and uphill clearance informed the model. The steeper downhill side exposes more foundation.
 
-The facade represents a mix of eras from the reference photos. It retains more timber than the 2026 renovation inventory lists. The placement of specific frames, the refurbished east entrance, guards and two small graffiti designs are artistic choices. The two tags are fictional.
+The courtyard reflects the supplied views across several years. The photograph of the right entrance shows a parked car obscuring part of its base. The two west risers, 1.23 m recesses, door widths, colour samples and landing heights are estimates. The ranges 1–36 and 37–72 assume four flats per floor per stairwell. The open maroon door is fixed in place. Players can cross its threshold as far as the interior stair flight. The flats and refuse rooms are closed.
 
-The paint palette is a visual match to the supplied photos. Snow, exposure and daylight affect the result, and there are no measured paint samples. The survey gives the footprint and entrance locations. The balcony depths, individual glazing repairs, far end wall, rooftop equipment and stair dimensions are estimates.
-
-The door close-up shows number 71. It informed the timber, pipework, grilles and notice boxes at number 27. The ranges 1–36 and 37–72 assume four flats per floor per stairwell. Apartment lighting follows the game’s household schedules. Players can climb to both landings. The doors stay closed and there are no playable apartment interiors.
+The game retains more timber than the 2026 inventory lists. Glazing, repairs, rooftop equipment and the dimensions of the balconies are interpretations. The west gable lettering and courtyard tags are original artwork. The 50 cm flags, broken kerbs and footprints use the photographed layout and an imagined winter cover. The tread impressions are baked into the surface, and walking follows the nominal flag height across small cracks and chips.
 
 ## Winter surfaces
 

@@ -8,6 +8,7 @@ https://creativecommons.org/publicdomain/zero/1.0/
 
 The game combines the source colour, displacement, tangent normals and
 roughness with custom painted concrete, weathering, glass, joinery,
-curtains, original spray-painted marks and entrance details.
+curtains, mosaic tiles, original spray-painted marks, entrance details,
+concrete flags and boot prints in snow.
 The output consists of a colour atlas and an atlas with normals in RGB
 and roughness in alpha.

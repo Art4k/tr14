@@ -1,7 +1,16 @@
 // EPSG:3346. The survey grid is east/right, north/forward. Heights are metres
 // above the Baltic datum. The same compact map drives server and client.
 import { clamp, type Point, type Pose, local, world } from './route.ts'
-import { didlaukioId, frontage, projection, stoop } from './didlaukio27.ts'
+import {
+  didlaukioId,
+  frontage,
+  projection,
+  porch,
+  recessRing,
+  vestibule,
+  pavedAt,
+  paving,
+} from './didlaukio27.ts'
 export type Footprint = {
   id: string
   ring: number[]
@@ -214,13 +223,21 @@ export function roadOpen(p: Pose) {
 function circle(x: number, z: number, r: number) {
   solid([x - r, z - r, x + r, z + r], (a, b, w) => (a - x) ** 2 + (b - z) ** 2 < (r + w) ** 2)
 }
-const porches: { x: number; z: number; bottom: number }[] = []
+const porches: ReturnType<typeof porch>[] = []
 function indexDidlaukio(h: Footprint) {
   const doors = h.entrances ?? []
   for (let k = 0; k < doors.length; k += 2) {
     const x = doors[k],
       z = doors[k + 1]
-    porches.push({ x, z, bottom: ground(x, z - stoop.nose) })
+    const entry = porch(x, z, ground)
+    porches.push(entry)
+    if (!entry.west) {
+      const side = x - vestibule.handrail
+      solid(
+        [side - 0.02, z - entry.nose, side + 0.02, z],
+        (u, v, r) => Math.abs(u - side) < r + 0.02 && v > z - entry.nose - r && v < z + r,
+      )
+    }
   }
   // The cantilevers reach down to the first storey. Keep walkers outside
   // their aprons even when no visual tile has been loaded on the client.
@@ -262,14 +279,18 @@ export function useDistrict(map: Survey, height: Terrain) {
   stopPads.clear()
   porches.length = 0
   for (const h of map.houses) {
-    if (h.id === didlaukioId) indexDidlaukio(h)
+    let ring = h.ring
+    if (h.id === didlaukioId) {
+      indexDidlaukio(h)
+      ring = recessRing(ring, porches)
+    }
     const [x, z, r, b] = limits(h.ring)
     cell((x + r) / 2, (z + b) / 2).houses.push(h)
     solid(
       [x, z, r, b],
       (u, v, w) =>
-        (inside(u, v, h.ring) && !h.holes?.some((p) => inside(u, v, p))) ||
-        ringDistance(u, v, h.ring, w, true),
+        (inside(u, v, ring) && !h.holes?.some((p) => inside(u, v, p))) ||
+        ringDistance(u, v, ring, w, true),
     )
   }
   for (const way of map.ways) {
@@ -402,13 +423,18 @@ export function bridgeRise(w: Way, x: number, z: number) {
 // Returns undefined for a step off the edge of a raised deck. A person or a
 // bus on the lower road remains at grade when entering the underpass.
 export function nextRise(p: Point, previous: number, margin = 0) {
-  let rise = 0
+  let rise = porches.length && pavedAt(p.x, p.z) ? paving.lift : 0
   for (const entry of porches) {
     const depth = entry.z - p.z
-    if (depth < 0 || depth > stoop.nose) continue
-    const i = Math.min(stoop.count - 1, Math.floor((stoop.nose - depth) / stoop.run))
-    if (Math.abs(p.x - entry.x) < stoop.half + i * stoop.flare - margin)
-      rise = entry.bottom + stoop.step * (i + 1) - ground(p.x, p.z)
+    const s = entry.x - p.x
+    const { left, main, right, inset, hall, platform, run, step } = vestibule
+    if (s < left + margin || s > right - margin || depth < -inset - (entry.west ? hall : 0)) continue
+    if (s < main) {
+      if (depth <= platform) rise = entry.sill - ground(p.x, p.z)
+    } else if (depth <= entry.nose) {
+      const i = Math.min(entry.count, 1 + Math.floor((entry.nose - depth) / run))
+      rise = entry.bottom + step * i - ground(p.x, p.z)
+    }
   }
   for (const l of roadsAt(p.x, p.z)) {
     const h = bridgeRise(l.way, p.x, p.z)

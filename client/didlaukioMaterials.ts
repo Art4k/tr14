@@ -5,7 +5,7 @@ import { interior, roomLight } from './windowLight.ts'
 // Leave 0–63 to the district atlas and 64–127 to its enamel lettering.
 // The dedicated sheet has an 8 px bleed around every 512 px tile.
 export const columns = 4,
-  rows = 6
+  rows = 8
 export const finish27 = {
   precast: 128, // four variations
   balcony: 132, // three variations
@@ -15,7 +15,7 @@ export const finish27 = {
   moss: 138,
   skirt: 139,
   oak: 140,
-  notices: 141,
+  ochre: 141,
   steel: 142,
   blocks: 143,
   curtains: 144,
@@ -26,6 +26,11 @@ export const finish27 = {
   fluted: 149,
   joinery: 150,
   glazing: 151,
+  verdigris: 152,
+  burgundy: 153,
+  limewash: 154,
+  pavement: 155, // 3 contiguous sections including snow and treads
+  aerosol: 158, // two neighbouring halves along the west gable
 }
 const maps = [new T.Texture(), new T.Texture()]
 const [colour, relief] = maps
@@ -48,12 +53,12 @@ const glass = new T.MeshStandardNodeMaterial({
   depthWrite: false,
   vertexColors: true,
   roughness: 0.31,
-  envMapIntensity: 0.42,
+  envMapIntensity: 0.71,
   side: T.DoubleSide,
 })
 const haze = texture(relief, uv()).a
 glass.roughnessNode = haze
-glass.opacityNode = haze.mul(0.66).add(0.18)
+glass.opacityNode = haze.mul(0.52).add(0.21)
 glass.name = 'Didlaukio 27 • balcony storm glazing'
 glass.forceSinglePass = true
 export const landmarkMaterials = [concrete, glass]

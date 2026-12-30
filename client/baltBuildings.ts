@@ -116,6 +116,9 @@ export class Wall {
   at(s: number, d = 0) {
     return { x: this.x + s * this.u - d * this.v, z: this.z + s * this.v + d * this.u }
   }
+  baseline(x: number, z: number, endX: number, endZ: number) {
+    return new Wall(this.out, x, z, endX, endZ)
+  }
   emit(s: number, y: number, width: number, shop: boolean, variant: number, projection = 0) {
     this.out.emitters.push({
       ...this.at(s, 0.33 + projection),

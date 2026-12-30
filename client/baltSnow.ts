@@ -20,7 +20,7 @@ import {
   type Zone,
 } from '../shared/baltGeo.ts'
 import { clamp } from '../shared/route.ts'
-import { accessLength, didlaukioId } from '../shared/didlaukio27.ts'
+import { accessLength, didlaukioId, paving as flags } from '../shared/didlaukio27.ts'
 
 const smooth = (v: number) => {
   const x = clamp(v, 0, 1)
@@ -179,6 +179,10 @@ export function surfaceMask(i: number, j: number) {
   let distances: Float32Array | undefined
   for (const { home } of surroundings(i, j)?.lots ?? []) {
     if (home.id !== didlaukioId) continue
+    const { west, corner, east, front, back, end } = flags
+    visit(west, front, east, end, (k, x, z) => {
+      if (z <= back || x <= corner) stamp(k, walk, -1)
+    })
     const p = home.entrances ?? []
     for (let k = 0; k < p.length; k += 2)
       segment(p[k], p[k + 1], p[k], p[k + 1] - accessLength, 2.25, (at, d) => {
@@ -297,11 +301,21 @@ export function snowGrid(i: number, j: number, stride: 0.5 | 1 | 2 | 4) {
     }
     edge(home.ring, 7.3, foundation)
     for (const hole of home.holes ?? []) edge(hole, 7.3, foundation)
+    if (home.id === didlaukioId) {
+      // The pavement carries its own patchy, compacted snow. Lower the
+      // drift mesh under both legs, including the seam between sectors.
+      const { west, corner, east, front, back, end } = flags
+      visit(west - 3, front - 3, east + 3, end + 3, (k, x, z) => {
+        const d = Math.max(west - x, x - east, front - z, z - end, Math.min(x - corner, z - back))
+        cover[k] = Math.min(cover[k], smooth((d - 0.42) * 0.7))
+        soil[k] = Math.max(soil[k], 0.87 * smooth(1 - d * 0.68))
+      })
+    }
     const p = home.entrances ?? []
     for (let a = 0; a < p.length; a += 2) {
       const length = home.id === didlaukioId ? accessLength : 0
       segment(p[a], p[a + 1], p[a], p[a + 1] - length, 4, (k, d) => {
-        cover[k] = Math.min(cover[k], smooth((d - (length ? 1.38 : 1.95)) * 0.6))
+        cover[k] = Math.min(cover[k], smooth((d - (length ? 2.15 : 1.95)) * 0.6))
         soil[k] = Math.max(soil[k], 0.91 * smooth((4 - d) * 0.49))
       })
     }

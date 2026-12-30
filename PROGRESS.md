@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-30 · Didlaukio g. 27 courtyard and west wall
+
+Rebuilt both entrances from the nine new references. The [east entrance](screenshots/didlaukio27/east-entrance.jpg) has a pale refuse-room door to the left of the green double doors, a chipped four-step stair and a single handrail. The [west entrance](screenshots/didlaukio27/entrance.jpg) has a ribbed refuse door, a lower two-step landing and an open maroon leaf revealing the [stair flight](screenshots/didlaukio27/lobby.jpg). Each bay is recessed beneath the slotted tower. The [east](screenshots/didlaukio27/east-entrance-night.jpg) and [west](screenshots/didlaukio27/entrance-night.jpg) lamps light the steps and spill onto the door faces.
+
+The [courtyard](screenshots/didlaukio27/courtyard.jpg) now has missing mosaic tiles, mixed timber and PVC frames, lowered shutters, small rail markings, patched concrete and winter shrubs. Added an original [west gable piece](screenshots/didlaukio27/gable.jpg) across the plinth and red precast panels. The [pavement](screenshots/didlaukio27/pavement.jpg) follows the grade around that corner. Its 650 flags share a snow layer with crossing footprints, cracked joints and broken kerbs. See the [photograph analysis and sources](geodata/ARCHITECTURE.md#courtyard-photographs-and-winter-treatment) for the estimates.
+
+The shared collision outline admits walkers to both bays and the west lobby. The original survey ring still drives the roof. An input trace through `walk()` at 30, 60 and 144 updates per second climbed each stair, approached the main door, crossed to the refuse room and returned to the street. The east trace reached 0.95 m into the recess. The west trace passed the open door and stopped 1.77–1.80 m behind the facade.
+
+All 121 tests and the production build passed. Both atlases reproduced byte for byte in a separate bake. The final WebGPU run covered 22 Medium daylight cameras and 9 Ultra night cameras, including the [courtyard lights](screenshots/didlaukio27/courtyard-night.jpg), with no browser or GPU validation errors. The isolated Blender 5.3.1 rebuild, both fleet inspection sets and the daylight comparison completed. The Ikarus and crew binaries matched. The Škoda matched node names, geometry and indices with a maximum UV difference of 2.4 × 10⁻⁷. The shipped vehicles remain unchanged.
+
+The two independent WebGPU clients passed `DISTRICT=1 LOW=1 sh tests/server-run.sh node tests/browser.mjs`, including the shared map marker, both routes, boarding, driving, reconnect and restart.
+
 ## 2026-12-30 · Didlaukio g. 27 reference corrections
 
 The [before](screenshots/didlaukio27/plinth-before.jpg) and [after](screenshots/didlaukio27/plinth.jpg) captures use the same eye height and camera. The first apartment floor rose 1.543 m from elevation 158.451 to 159.994. It now sits 0.953 m above the west entrance and 1.660 m above the east entrance. Both four-step approaches still start at the original terrain. The 2.70 m storey spacing raises the roof by 0.423 m while keeping all nine floors level. See the [section and sources](geodata/ARCHITECTURE.md#didlaukio-g-27) for the survey and the estimated dimensions.

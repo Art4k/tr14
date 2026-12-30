@@ -1,9 +1,89 @@
 // Exterior dimensions for the renderer and the authoritative collision grid.
 // Each frontage runs in the survey's clockwise order, with +d pointing out.
 export const didlaukioId = 'w58924786'
-export const stoop = { nose: 2.04, run: 0.302, step: 0.147, count: 4, half: 1.33, flare: 0.018 }
 export const projection = 1.22
 export const accessLength = 8.1
+
+// Two contiguous walks in world space. Rows of half-metre concrete flags
+// follow the terrain. Use their nominal height for walking, ignoring chips.
+export const paving = {
+  west: -101.5,
+  corner: -99,
+  east: -51.5,
+  front: 352,
+  back: 354.5,
+  end: 369.5,
+  lift: 0.103,
+  flag: 0.5,
+}
+export function pavedAt(x: number, z: number) {
+  return (
+    x >= paving.west &&
+    x <= paving.east &&
+    z >= paving.front &&
+    z <= (x <= paving.corner ? paving.end : paving.back)
+  )
+}
+
+// Inward recesses along the courtyard (-Z) face. Horizontals in this
+// section run right as viewed from the yard, relative to each survey node.
+export const vestibule = {
+  left: -1.96,
+  pier: -0.62,
+  main: -0.46,
+  right: 1.96,
+  inset: 1.23,
+  leaf: 1.04,
+  height: 2.21,
+  run: 0.31,
+  step: 0.158,
+  landing: 0.86,
+  platform: 1.19,
+  handrail: 1.79,
+  hall: 0.83,
+}
+export function porch(x: number, z: number, grade: (x: number, z: number) => number) {
+  const west = x < -75
+  const count = west ? 2 : 4
+  const nose = vestibule.landing + (count - 1) * vestibule.run
+  const bottom = grade(x - (vestibule.main + vestibule.right) / 2, z - nose) + paving.lift
+  return { x, z, west, count, nose, bottom, sill: bottom + count * vestibule.step }
+}
+
+// Preserve the survey ring for roofs and foundations. Only the collision
+// outline follows the door reveals and the open leaf into the west lobby.
+export function recessRing(ring: number[], entries: ReturnType<typeof porch>[]) {
+  const result: number[] = []
+  const { left, pier, main, right, inset, leaf, hall } = vestibule
+  for (let k = 0; k < ring.length; k += 2) {
+    const x = ring[k],
+      z = ring[k + 1]
+    const entry = entries.find((e) => e.x === x && e.z === z)
+    if (!entry) {
+      result.push(x, z)
+      continue
+    }
+    const point = (s: number, depth: number) => result.push(x - s, z + depth)
+    point(left, 0)
+    point(left, inset)
+    point(pier, inset)
+    point(pier, 0)
+    point(main, 0)
+    point(main, inset)
+    if (entry.west) {
+      const hinge = (main + right) / 2 + leaf
+      point(hinge - leaf, inset)
+      point(hinge - leaf, inset + hall)
+      point(hinge - 0.045, inset + hall)
+      point(hinge - 0.045, inset - leaf)
+      point(hinge, inset - leaf)
+      point(hinge, inset)
+    }
+    point(right, inset)
+    point(right, 0)
+  }
+  return result
+}
 
 export function frontage(x: number, direction: number, width: number) {
   const street = direction > 0

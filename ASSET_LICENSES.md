@@ -2,7 +2,7 @@
 
 ## Didlaukio g. 27
 
-The two 2048 × 3072 WebP atlases in `public/assets/didlaukio27/` use ambientCG’s [Concrete032](https://ambientcg.com/view?id=Concrete032) under [CC0 1.0](https://docs.ambientcg.com/license/). The 2K JPG package supplies concrete grain, displacement, OpenGL normals and roughness. The game adds tinted paint, seams, chipped edges, runoff, moss, timber and metal finishes, two original graffiti designs, curtains, blinds and frost. The supplied building photos and municipal documents guided the design. Their images stay outside the game.
+The two 2048 × 4096 WebP atlases in `public/assets/didlaukio27/` use ambientCG’s [Concrete032](https://ambientcg.com/view?id=Concrete032) under [CC0 1.0](https://docs.ambientcg.com/license/). The 2K JPG package supplies concrete grain, displacement, OpenGL normals and roughness. The game adds tinted paint, seams, chipped edges, runoff, moss, timber and metal finishes, original spray lettering, mosaic tile loss, curtains, blinds, frost, paving slabs and trampled snow. The gable piece and boot tread masks are original vector drawings in `assets/didlaukioPaint.mjs`. The supplied building photos and municipal documents guided the design. Their images stay outside the game.
 
 Run `node assets/didlaukio27.mjs` from the project root to regenerate both atlases. It uses curl, unzip and sharp, checks the source archive against its SHA-256 digest and keeps the archive in the ignored `.tools/d27/` directory. The runtime reads the two local maps.
 
