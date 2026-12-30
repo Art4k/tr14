@@ -2,6 +2,8 @@
 
 ## Didlaukio g. 27
 
+The faded rose paint on the six west entrance risers is an interpretation of the flash-lit reference. No paint samples or site light measurements were available. The corners and lower entrance steps are particularly dark at night on Ultra. Moving wakes the timed lamps. Press F for additional light.
+
 The 1-464LI-53/1 series identification follows the two stairwells, nine floors and facade layout in the Vilnius guide. No site section was available to confirm the exact finished floor height. The plinth area and uphill clearance informed the model. The steeper downhill side exposes more foundation.
 
 The courtyard reflects the supplied views across several years. The photograph of the right entrance shows a parked car obscuring part of its base. The two west risers, 1.23 m recesses, door widths, colour samples and landing heights are estimates. The ranges 1–36 and 37–72 assume four flats per floor per stairwell. The open leaves of the maroon and green doors are fixed in place. Players can climb all nine floors in both cores. Flat interiors, the cellar, lift and refuse rooms are inaccessible. Lift buttons and chute handles are scenery.

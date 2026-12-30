@@ -1,5 +1,11 @@
 # Performance
 
+## 2026-12-30 · Entrance wear and landing light levels
+
+Compared the previous build (`2fcca25`) and the retuned stairwells from the same 18 landing cameras, with both time settings, in Brave WebGPU on Intel Gen 9. On Medium at 870 × 580, mean image brightness decreased on every landing. The average change across those cameras was −40% in daylight and −32% at night. The measurement uses each screenshot’s mean sRGB luma (0.2126 R + 0.7152 G + 0.0722 B), then averages the paired ratios. These describe displayed brightness at the chosen viewpoints. They are unrelated to physical lux.
+
+The 2048 × 3072 colour and normal/roughness sheets are now 1,679,986 and 5,203,408 bytes. The six separate painted strips fit the same atlas slot and the same vertex and index counts. The lighting adjustment reuses the existing environment map and shadow slots. The independent Low client test took 126 seconds and peaked at 5.6 GiB of system memory and 497 MiB of swap while Blender was also running.
+
 ## 2026-12-30 · Walkable Didlaukio g. 27 stairwells
 
 The district loads 1,672,068 bytes of sRGB colour and 5,164,320 bytes of linear normal and roughness data. The two 2048 × 3072 textures occupy about 64 MiB if uploaded as RGBA8 with full mip chains. The district-only stairwell module is 7.64 kB gzip in the production build. Classic loads neither sheet.

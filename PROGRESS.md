@@ -1,5 +1,26 @@
 # Development log
 
+## 2026-12-30 · Worn entrance steps and dimmer stairwells
+
+The [six west entrance risers](screenshots/didlaukio27/risers.jpg) now have separate bands of worn paint, with grey concrete showing through along the walking line. The colour, tangent normal and roughness maps share the same scuff mask. Reversing the full width of each alternating tread keeps the grain continuous across its six sections. The regression test checks the texture joins, six occupied atlas rows and the colour balance of the paint.
+
+Both stairwells use a narrower warm pool below each caged bulb, less reflected skylight, lower indirect fill and dimmer window panes. Light from adjacent landings falls off earlier on the way up. The timing, flashlight strength and exterior lighting settings are unchanged. Compare the [daylight stair](screenshots/didlaukio27/stair-7.jpg), [same stair at night](screenshots/didlaukio27/stair-7-night.jpg) and [ninth-floor return](screenshots/didlaukio27/top-return-night.jpg).
+
+WebGPU checks used 18 fixed cameras on the apartment landings plus four more at the entrance, stair and window. Each camera was captured in daylight and at night before and after the change. The [brightness comparison](PERFORMANCE.md#2026-12-30--entrance-wear-and-landing-light-levels) covers both cores. A separate set of 13 Ultra night views checked the effect of post-processing.
+
+`npm run build` and all 128 tests passed. A [solo player](screenshots/didlaukio27/walk.jpg) resumed on the last half-landing, walked to floor 9 and toggled the flashlight. The lamp went dark after 48 seconds at rest and came back on when the player moved. Two independent Low clients passed `DISTRICT=1 LOW=1 sh tests/server-run.sh node tests/browser.mjs`, including driving, reconnect and restart.
+
+After the tread UV correction, Blender 5.3.1 rebuilt the fleet in an isolated copy. The daylight inspection angles and comparison completed. Ikarus and crew binaries matched. Škoda nodes, positions, indices and normals matched, with UV differences below 2.39 × 10⁻⁷. The original fleet assets remain in the game.
+
+To inspect the entrance and number 7 on a production build, run the following command. Omit `DAY=1` for night.
+
+```sh
+mkdir -p .tools/d27/light
+DAY=1 QUALITY=1 WIDTH=1350 HEIGHT=900 OUT=.tools/d27/light \
+  sh tests/server-run.sh node tests/baltViews.mjs \
+  -87.96,356.84,180,2.016,-28,91 -87.97,358.01,180,4.8201,9,81
+```
+
 ## 2026-12-30 · Two walkable stairwells at Didlaukio g. 27
 
 Enter the right leaf of either pair of courtyard doors. The [west lobby](screenshots/didlaukio27/lobby.jpg) leads to flats 1–36 and the [east entrance](screenshots/didlaukio27/east-entrance.jpg) to 37–72. Both connect to nine full landings, eight intermediate landings and a [guarded top floor](screenshots/didlaukio27/top-return.jpg). The [plan notes](geodata/ARCHITECTURE.md#interior-plan-and-winter-lighting) distinguish the municipal series drawing and building inventory from choices based on the three supplied interior images.

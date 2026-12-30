@@ -71,16 +71,19 @@ function stairFlight(p: Parts, c: StairCore, i: number) {
         b = f.x + w * v
       const ya = y + f.rise - loss(u),
         yb = y + f.rise - loss(v)
-      // Crop different strips of concrete on successive treads. Follow the
-      // physical x coordinate even on the opposite winding of the riser.
-      const offset = (j * 73 + i * 31) % 247
+      // Six distinct painted risers occupy the entrance tile. Concrete
+      // risers can instead take overlapping crops from the plain tile.
+      const painted = coping === m.pink
+      const top = painted ? 20 + (j % 6) * 80 : 6 + ((j * 73 + i * 31) % 247)
+      const foot = top + (painted ? 72 : 251)
       const left = 6 + u * 500,
         right = 6 + v * 500
       const flip = (i + j) % 2 === 1
       const uv: [number, number, number, number] = [
-        flip ? right : left,
+        // Mirror the whole tread so all six strips still meet at their UV edges.
+        flip ? 512 - left : left,
         reverse ? 506 : 6,
-        flip ? left : right,
+        flip ? 512 - right : right,
         reverse ? 6 : 506,
       ]
       const tint = (i + j) % 3 === 1 ? 0xe2dbcf : white
@@ -103,7 +106,7 @@ function stairFlight(p: Parts, c: StairCore, i: number) {
           [r, y - 0.012, d],
           [r, yr, d],
           [l, yl, d],
-          [reverse ? left : right, offset + 6, reverse ? right : left, offset + 257],
+          [reverse ? left : right, top, reverse ? right : left, foot],
           [0.53, 0.53, 1, 1],
         )
       if (reverse) rise(a, b, ya, yb)

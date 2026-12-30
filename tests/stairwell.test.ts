@@ -1,5 +1,6 @@
 import { Mesh, MeshBasicMaterial, Raycaster, DoubleSide } from 'three'
 import sharp from 'sharp'
+import { finish } from '../client/stairMesh.ts'
 import { storey } from '../client/stairStorey.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -158,4 +159,38 @@ test('interior colour and normal atlases align and roughness survives the WebP b
   assert.equal(info.channels, 4)
   const rough = data.filter((_, k) => k % 4 === 3)
   assert.ok(Math.max(...rough) - Math.min(...rough) > 82)
+})
+
+test('mirrored treads have continuous grain and each west entrance riser has its own worn strip', async () => {
+  const mesh = storey(stairwells[0], 0)
+  const pos = mesh.getAttribute('position'),
+    uv = mesh.getAttribute('uv')
+  const seen = new Map<string, number>()
+  const rows = new Set<number>()
+  let joins = 0
+  for (let i = 0; i < pos.count; i++) {
+    const u = uv.getX(i) * 2048,
+      v = (1 - uv.getY(i)) * 3072
+    const tile = 4 * Math.floor(v / 512) + Math.floor(u / 512)
+    if (tile === finish.pink) rows.add(Math.floor(((v % 512) - 16) / 80))
+    if (tile !== finish.tread) continue
+    // Adjacent strips duplicate the shared corner because their normals differ.
+    const key = [pos.getX(i), pos.getY(i), pos.getZ(i)].join(',')
+    if (seen.has(key)) {
+      assert.equal(u, seen.get(key))
+      joins++
+    }
+    seen.set(key, u)
+  }
+  mesh.dispose()
+  assert.ok(joins > 0)
+  assert.deepEqual([...rows].sort(), [0, 1, 2, 3, 4, 5])
+  const image = sharp('public/assets/didlaukio27/stairs-colour.webp')
+  const patch = await image
+    .extract({ left: 1536, top: 1024, width: 512, height: 512 })
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  const { channels } = await sharp(patch.data, { raw: patch.info }).stats()
+  // Saturated pink made each riser look like a bright band under warm lamps.
+  assert.ok(channels[0].mean - channels[1].mean < 35)
 })

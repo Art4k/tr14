@@ -76,7 +76,7 @@ const colours = [
   [209, 204, 182],
   [137, 137, 126],
   [144, 145, 142],
-  [197, 91, 129],
+  [154, 119, 116],
   [164, 121, 76],
   [176, 174, 166],
   [219, 164, 68],
@@ -136,31 +136,45 @@ function tile(n) {
         rough = (lower ? 114 : 202) + chip * 64 + tide * 20
         h += -chip * 1.52 + lift * 0.44 + grit * 0.11 - (crack ? 0.51 : 0)
         bump = chip ? 1.13 : 0.73
-      } else if (n <= 11) {
+      } else if (n <= 10) {
         src = cement
         const line =
           n === 9 ? Math.min(Math.abs(((u * 4) % 1) - 0.5), Math.abs(((v * 4) % 1) - 0.5)) : 1
         const seam = sat((0.017 - line + grit * 0.007) * 124)
         const polish = n === 10 ? sat(1.13 - Math.abs(u - 0.49) * 2.68) : 0
         const nose = n === 10 ? sat((v - 0.82 + grit * 0.08) * 6) : 0
-        const scar = n === 11 ? sat((patches + Math.abs(v - 0.5) * 0.52 - 0.395) * 9) : 0
-        if (scar > 0.44) color = colours[9]
         // Salt, tracked grit and heel scuffs collect on the walking line.
         const gritMark = sat((noise(x * 0.078, y * 0.024) + patches * 0.49 - 0.72) * 8)
         const tracked = polish * (sat((patches - 0.11) * 4) + gritMark * 0.83)
-        const kick = n === 11 ? sat((noise(x * 0.08, y * 0.031) + grain * 0.11 - 0.8) * 7) : 0
         tone +=
           -seam * 0.38 -
-          tracked * 0.35 -
-          kick * 0.26 +
+          tracked * 0.35 +
           polish * 0.09 +
           grain * 0.17 +
           patches * 0.17 +
           wear * 0.12 -
           nose * 0.095
-        h += grain * 0.21 + grit * 0.13 - seam * 1.36 - scar - nose * wear * 1.42
+        h += grain * 0.21 + grit * 0.13 - seam * 1.36 - nose * wear * 1.42
         rough = 193 - polish * 57 + seam * 30 + tracked * 33
         bump = 1.28 - polish * 0.5
+      } else if (n === 11) {
+        // West entrance risers. Boots have worn through the old rose paint
+        // along the walking line. Keep the concrete grain under both finishes.
+        src = cement
+        // Six 80 px rows with 4 px of bleed above and below each 72 px face.
+        const row = Math.max(0, Math.min(5, Math.floor((j - 16) / 80)))
+        const down = sat((j - 20 - row * 80) / 72)
+        const traffic = sat(1.14 - Math.abs(u - 0.5 + 0.06 * Math.sin(row * 2.4)) * 2.65)
+        const scrape = noise(x / 23, y / 6) - 0.5
+        const lip = sat(1 - 11 * Math.min(down, 1 - down) + grit * 0.55)
+        const abrasion = traffic * 0.34 + patches * 0.37 + scrape * 0.54 + grain * 0.15 + lip * 0.53
+        const bare = sat((abrasion - 0.16) * 14)
+        const scuff = sat((scrape + grit * 0.4 - 0.24) * 6)
+        color = color.map((value, channel) => value + (colours[10][channel] - value) * bare)
+        tone += grit * 0.14 + grain * 0.19 - scuff * 0.24 - traffic * 0.08 - lip * 0.18
+        h += grit * 0.15 - bare * 0.57 - scuff * 0.19
+        rough = 148 + bare * 56 + scuff * 17
+        bump = 0.75 + bare * 0.44
       } else if (n === 12) {
         src = oak
         rough = 107 + wear * 28

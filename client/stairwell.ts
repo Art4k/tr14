@@ -15,7 +15,7 @@ async function map(name: string) {
 // outside the walls. Only the two nearest floors need shadow maps. They
 // alternate slots by parity so walking across a landing never swaps both.
 function fixture() {
-  const lamp = new T.SpotLight(0xffdbac, 0, 6.45, 1.31, 0.29, 2)
+  const lamp = new T.SpotLight(0xffdbac, 0, 6.45, 1.24, 0.38, 2)
   lamp.castShadow = true
   lamp.shadow.autoUpdate = false
   lamp.shadow.mapSize.set(1024, 1024)
@@ -78,6 +78,9 @@ export async function makeStairs(scene: T.Scene) {
   const bulb = N.uniform(0),
     glazing = N.uniform(0)
   const mat = new T.MeshStandardNodeMaterial({
+    // Keep a weak sky reflection on metal without applying the full
+    // outdoor environment intensity to the walls of an enclosed stair.
+    envMap: scene.environment,
     map: colour,
     normalMap: normal,
     vertexColors: true,
@@ -155,10 +158,11 @@ export async function makeStairs(scene: T.Scene) {
     const power = T.MathUtils.smoothstep(trigger - now, 0, 1.25)
     dust.visible = inside && power > 0
     dust.material.opacity = 0.19 * power
-    bulb.value = power * 4.8
-    glazing.value = day ? 1.94 : 0.138
-    ambient.intensity = (day ? 0.36 : 0.225) + power * 0.43
-    entry.intensity = day ? 0.68 : 0.41
+    bulb.value = power * 2.45
+    glazing.value = day ? 0.88 : 0.082
+    mat.envMapIntensity = day ? 0.2 : 0.145
+    ambient.intensity = (day ? 0.32 : 0.205) + power * 0.23
+    entry.intensity = day ? 0.44 : 0.26
     set(entry, c.x - 1.218, c.sill + 1.91, c.z + 1.395)
     torch.intensity = flashlight ? flashlight.intensity * 0.142 : 0
     if (flashlight && torch.intensity > 0) {
@@ -172,7 +176,7 @@ export async function makeStairs(scene: T.Scene) {
       const l = controls[i % 2],
         y = c.base + pitch * i
       const { lamp, bounce, window } = l
-      const weight = 1 - T.MathUtils.smoothstep(Math.abs(i - floor), 0.56, 1.02)
+      const weight = 1 - T.MathUtils.smoothstep(Math.abs(i - floor), 0.32, 1)
       if (l.at !== i) {
         l.at = i
         set(lamp, c.x - 0.311, y + 2.202, c.z + far + 0.494)
@@ -180,8 +184,8 @@ export async function makeStairs(scene: T.Scene) {
         set(bounce, c.x + 0.43, y + 1.48, c.z + 5.416)
         lamp.shadow.needsUpdate = true
       }
-      lamp.intensity = power * weight * (i % 3 === 0 ? 14.1 : 12.9)
-      bounce.intensity = power * weight * 1.26
+      lamp.intensity = power * weight * (i % 3 === 0 ? 8.3 : 7.7)
+      bounce.intensity = power * weight * 0.75
       // The window is half a floor offset. Fade the old one completely
       // before reusing its slot to avoid a visible cut on the last riser.
       const pane = i - low + Math.floor(floor - 0.5)
@@ -190,7 +194,7 @@ export async function makeStairs(scene: T.Scene) {
       window.intensity =
         pane < 0 || pane >= floors - 1
           ? 0
-          : (day ? 4.51 : 1.14) * (1 - T.MathUtils.smoothstep(Math.abs(floor - half), 0.43, 0.96))
+          : (day ? 2.3 : 0.72) * (1 - T.MathUtils.smoothstep(Math.abs(floor - half), 0.43, 0.96))
     }
     if (inside) return floor >= 1 ? 'enclosed' : 'entry'
   }
