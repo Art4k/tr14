@@ -307,7 +307,9 @@ export function snowGrid(i: number, j: number, stride: 0.5 | 1 | 2 | 4) {
       const { west, corner, east, front, back, end } = flags
       visit(west - 3, front - 3, east + 3, end + 3, (k, x, z) => {
         const d = Math.max(west - x, x - east, front - z, z - end, Math.min(x - corner, z - back))
-        cover[k] = Math.min(cover[k], smooth((d - 0.42) * 0.7))
+        // Cut back the old coarse ridge below the new shovelled kerb.
+        const kerb = z < front && x >= west && x <= east
+        cover[k] = Math.min(cover[k], smooth((d - (kerb ? 1.48 : 0.42)) * 0.7))
         soil[k] = Math.max(soil[k], 0.87 * smooth(1 - d * 0.68))
       })
     }

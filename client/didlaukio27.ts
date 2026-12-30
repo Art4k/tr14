@@ -107,7 +107,7 @@ function windowBay(
     w.ledge(finish.joinery, enamel, x - 0.048, sill + h - 0.076, 0.119, span + 0.096, 0.15, 0.177, true)
     w.face(mat.blank, 0xbcb9af, x, sill + 0.006, 0.008, span, h - 0.071)
     for (let i = 0; i < 27; i++)
-      w.face(mat.metal, 0x928e84, x, sill + 0.027 + i * 0.052, 0.014, span, 0.007)
+      w.face(mat.metal, 0xa5a39a, x, sill + 0.027 + i * 0.052, 0.022, span, 0.013)
     for (const edge of [x, x + span - 0.052])
       w.ledge(mat.metal, enamel, edge, sill, 0.037, 0.052, h - 0.076, 0.051)
   }
@@ -138,9 +138,17 @@ function balcony(
   last: boolean,
 ) {
   const key = flat * 43 + level * 13
-  const front = projection,
-    lip = 0.16,
-    top = y + 1.07
+  const front = projection
+  const screen = stacks[flat][level]
+  const glazed = screen !== 'open'
+  const top = y + (glazed ? panelBlock.sill : 1.07)
+  const head = top + panelBlock.opening
+  // Each enclosing panel runs down past its slab edge to the head of
+  // the glass below. Above an open balcony the slab soffit stays exposed.
+  const fascia = level && stacks[flat][level - 1] !== 'open'
+  const bottom = y - (fascia ? pitch - panelBlock.sill - panelBlock.opening : panelBlock.slab)
+  const cap = 0.052
+  const panelHeight = top - bottom - cap
   const missing =
     (flat === 5 && level === 1) ||
     (flat === 4 && level === 6) ||
@@ -150,24 +158,31 @@ function balcony(
   const lipFinish =
     level === 0 && flat >= 4 ? [finish.ochre, finish.tag, tile, finish.scrawl][flat - 4] : tile
   const c = [0xf8eee0, 0xece7e1, 0xe2d9d5, 0xf0e3db, 0xd5ccbf][key % 5]
-  const screen = stacks[flat][level]
-  const glazed = screen !== 'open' && screen !== 'half'
-  // An actual cantilever, including the underside seen from the pavement.
-  w.ledge(finish.skirt, 0xe1dbd0, x, y - lip + 0.055, front, width, lip, front + 0.01)
-  // Sample a different span of the worn enamel per slab. Keep the rust
-  // streaks vertical, and use the narrower return for the short side.
+  // The cantilever sits inside the front and return panels.
+  w.ledge(
+    finish.skirt,
+    0xe1dbd0,
+    x + 0.076,
+    y - panelBlock.slab,
+    front - 0.1,
+    width - 0.152,
+    panelBlock.slab + 0.055,
+    front - 0.09,
+  )
   const l = ((key * 11) % 19) / 73,
     r = 1 - ((key * 7) % 17) / 63
   const flip = key % 2 === 0 && !missing
-  // On the courtyard side the coloured tile stops below a wood or vinyl
-  // infill strip. Open balconies retain a narrow gap under the top rail.
-  const skirt = flat < 4 ? 0.91 : 0.72
   const tagged = lipFinish !== tile
+  const band = glazed ? (flat >= 4 ? 0.206 : 0.105) : 0.214
+  const skirt = panelHeight - band
+  const pvc = screen === 'pvc' || screen === 'ivory' || screen === 'aluminium'
+  const lining = pvc ? finish.joinery : finish.oak
+  const tint = pvc ? white : 0xb8a693
   w.face(
     lipFinish,
     c,
     x,
-    y + 0.055,
+    bottom,
     front + 0.014,
     width,
     skirt,
@@ -177,63 +192,53 @@ function balcony(
     tagged ? 1 : flip ? l : r,
     1,
   )
-  if (flat >= 4) {
-    if (glazed)
-      w.face(
-        screen === 'pvc' ? finish.joinery : finish.oak,
-        screen === 'pvc' ? white : 0xb8a693,
-        x,
-        y + 0.055 + skirt,
-        front + 0.012,
-        width,
-        0.91 - skirt,
+  if (glazed) w.face(lining, tint, x, bottom + skirt, front + 0.012, width, band)
+  else {
+    w.top(mat.metal, rail, x, bottom + skirt, front + 0.014, width, 0.111)
+    for (let j = 0; j <= 11; j++)
+      w.ledge(
+        mat.metal,
+        rail,
+        x + ((width - 0.024) * j) / 11,
+        bottom + skirt,
+        front,
+        0.024,
+        band,
+        0.028,
       )
-    else {
-      w.top(mat.metal, rail, x, y + 0.055 + skirt, front + 0.014, width, 0.111)
-      for (let j = 0; j <= 11; j++)
-        w.ledge(
-          mat.metal,
-          rail,
-          x + ((width - 0.024) * j) / 11,
-          y + 0.055 + skirt,
-          front,
-          0.024,
-          0.91 - skirt,
-          0.028,
-        )
-    }
   }
-  w.top(finish.steel, rail, x, y + 0.965, front + 0.014, width, 0.111)
-  w.top(finish.skirt, steel, x, y + 0.055, front - 0.097, width, -0.111, 0.49)
   w.patch(
     finish.patched,
     0xbeb9b0,
     0.7,
     x + width,
-    y + 0.055,
+    bottom,
     front - 0.097,
     -width,
     0,
     0,
     0,
-    glazed ? 0.91 : skirt,
+    glazed ? panelHeight : skirt,
     0,
   )
+  w.top(finish.skirt, steel, x, bottom, front - 0.097, width, -0.111, 0.49)
+  box(w, mat.metal, rail, x - 0.015, top - cap, front + 0.043, width + 0.03, cap, 0.145, !glazed)
   for (const dir of [-1, 1]) {
     const side = dir === 1 ? x + width : x
     const edge = dir === 1 ? r - 0.3 : l
+    const from = dir > 0 ? front + 0.014 : 0
     w.patch(
       tile,
       c,
       0.84,
       side,
-      y + 0.055,
-      dir > 0 ? front + 0.014 : 0,
+      bottom,
+      from,
       0,
       0,
       -dir * (front + 0.014),
       0,
-      0.91,
+      skirt,
       0,
       edge,
       0,
@@ -241,39 +246,50 @@ function balcony(
       1,
     )
     w.side(
+      glazed ? lining : finish.patched,
+      glazed ? tint : housing,
+      side,
+      bottom + skirt,
+      from,
+      dir * (front + 0.014),
+      band,
+    )
+    w.side(
       finish.patched,
       housing,
       side - dir * 0.072,
-      y + 0.055,
+      bottom,
       dir > 0 ? 0 : front - 0.1,
       -dir * (front - 0.1),
-      0.91,
+      panelHeight,
     )
-    w.top(mat.metal, rail, dir > 0 ? side - 0.072 : side, y + 0.965, front - 0.1, 0.072, front - 0.1)
+    box(
+      w,
+      mat.metal,
+      rail,
+      dir > 0 ? side - 0.072 : side,
+      top - cap,
+      front - 0.102,
+      0.072,
+      cap,
+      front - 0.102,
+      !glazed,
+    )
   }
-  if (last)
+  if (last) {
+    const ceiling = y + pitch - 0.105
+    if (glazed) w.ledge(finish.limestone, housing, x, head, front, width, ceiling - head, front)
     w.ledge(
       finish.limestone,
       housing,
       x - 0.047,
-      y + pitch - 0.105,
+      ceiling,
       front + 0.08,
       width + 0.094,
       0.18,
       front + 0.11,
       true,
     )
-  if (lod) {
-    box(w, mat.metal, rail, x - 0.015, top - 0.065, front + 0.043, width + 0.03, 0.065, 0.116, !glazed)
-    for (const at of [x + 0.022, x + width - 0.079]) {
-      box(w, mat.metal, rail, at, top - 0.068, front - 0.072, 0.057, 0.068, front - 0.075, !glazed)
-    }
-    for (let j = 0; j <= 4; j++) {
-      const post = x + ((width - 0.033) * j) / 4
-      w.face(mat.metal, rail, post, y + 0.949, front + 0.026, 0.033, 0.067)
-      if (lod === 2 && !glazed)
-        w.face(finish.steel, steel, post, y + 0.847, front + 0.022, 0.033, 0.102)
-    }
   }
   if (screen === 'open') {
     if (lod === 2) {
@@ -299,7 +315,24 @@ function balcony(
     }
     return
   }
-  stormWindows(w, lod, x, top, front, width, pitch - 1.176, screen, key)
+  stormWindows(w, lod, x, top, front, width, panelBlock.opening, screen, key)
+  if (screen === 'half') {
+    // The unscreened half retains a raised iron guard.
+    const start = x + (key % 2 ? 0 : width * 0.52)
+    const gap = width * 0.48
+    box(w, mat.metal, rail, start, y + 1.018, front, gap, cap, 0.069, true)
+    for (let i = 0; i < 6; i++)
+      w.ledge(
+        mat.metal,
+        rail,
+        start + ((gap - 0.026) * i) / 5,
+        top,
+        front,
+        0.026,
+        1.018 - panelBlock.sill,
+        0.026,
+      )
+  }
   if (lod && flat < 4 && key % 7 === 0) {
     // Corrugated replacement covering fixed over part of the old rail.
     const inset = 0.11 + 0.12 * (key % 3)
@@ -308,13 +341,13 @@ function balcony(
       finish.fluted,
       key % 2 ? 0xb9ae9d : 0x9a8b77,
       x + inset,
-      y + 0.09,
+      bottom + 0.034,
       front + 0.033,
       sheet,
-      0.84,
+      skirt - 0.04,
     )
     for (const dx of [0, sheet - 0.037])
-      w.face(mat.metal, steel, x + inset + dx, y + 0.09, front + 0.036, 0.037, 0.84)
+      w.face(mat.metal, steel, x + inset + dx, bottom + 0.034, front + 0.036, 0.037, skirt - 0.04)
   }
   if (lod === 2 && key % 5 === 0) {
     // A cabinet in the corner, just visible through the glazing.

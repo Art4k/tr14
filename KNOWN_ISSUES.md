@@ -6,7 +6,9 @@ The 1-464LI-53/1 series identification follows the two stairwells, nine floors a
 
 The courtyard reflects the supplied views across several years. The photograph of the right entrance shows a parked car obscuring part of its base. The two west risers, 1.23 m recesses, door widths, colour samples and landing heights are estimates. The ranges 1–36 and 37–72 assume four flats per floor per stairwell. The open maroon door is fixed in place. Players can cross its threshold as far as the interior stair flight. The flats and refuse rooms are closed.
 
-The game retains more timber than the 2026 inventory lists. Glazing, repairs, rooftop equipment and the dimensions of the balconies are interpretations. The west gable lettering and courtyard tags are original artwork. The 50 cm flags, broken kerbs and footprints use the photographed layout and an imagined winter cover. The tread impressions are baked into the surface, and walking follows the nominal flag height across small cracks and chips.
+The game retains more timber than the 2026 inventory lists. Glazing, repairs, rooftop equipment and the dimensions of the balconies are interpretations. The west gable lettering and courtyard tags are original artwork. The 50 cm flags, broken kerbs and footprints use the photographed layout and an imagined winter cover. Walking follows the nominal flag height across small cracks and chips.
+
+The alignment follows the new shutter photograph. The 115 mm gap and the planting positions are estimates. The winter species, snow accumulation and litter are inferred from the summer views. The five trunks block movement. Shrubs and small objects are decorative, and thin branches can appear flat when viewed edge-on. The shovel piles are fixed scenery. Older tracks repeat in the paving texture, with separate fixed boot trails leading to both doors. Fresh player steps leave no persistent marks.
 
 ## Winter surfaces
 

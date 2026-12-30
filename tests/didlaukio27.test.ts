@@ -3,7 +3,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import sharp from 'sharp'
 import { blockedAt, cellSize, district, ground, nextRise, useDistrict } from '../shared/baltGeo.ts'
-import { vestibule, porch, paving } from '../shared/didlaukio27.ts'
+import { frontage, gardenTrees, vestibule, porch, paving } from '../shared/didlaukio27.ts'
+import { gardenCover, gardenDepth } from '../client/didlaukioSnow.ts'
+import { slabHeight } from '../client/didlaukioPaving.ts'
+import { panelBlock } from '../client/panelBlock.ts'
 import { buildingSurfaces } from '../client/baltBuildings.ts'
 import { columns, rows, finish27 } from '../client/didlaukioMaterials.ts'
 import { snowGrid, snowLift, surfaceMask, maskStep } from '../client/baltSnow.ts'
@@ -31,7 +34,16 @@ test('Didlaukio 27 retains its nine floors, 72 households and projecting balconi
     previous = rooms
     assert.equal(new Set(rooms).size, 144)
     assert.equal(new Set(rooms.map((n) => (n - 1) >> 1)).size, 72)
-    const levels = new Map<number, number>()
+    // Recover the common floor datum from the lowest apartment sill.
+    const windows = new Set<number>()
+    for (let i = 0; i < t.panes.length; i += 2) {
+      const k = t.panes[i] * 3,
+        y = t.points[k + 1]
+      if (Math.abs(t.points[k + 10] - y - 1.5) < 1e-6) windows.add(y)
+    }
+    const floors = [...windows].sort((a, b) => a - b).map((sill) => sill - 0.7)
+    const levels = Array(9).fill(0)
+    let sideLights = 0
     const doors = new Map<number, number>()
     let leaves = 0,
       trash = 0,
@@ -57,10 +69,12 @@ test('Didlaukio 27 retains its nine floors, 72 households and projecting balconi
       const width = Math.hypot(t.points[3 * (k + 1)] - x, t.points[3 * (k + 1) + 2] - z)
       if (material === 2) {
         assert.equal(tile, finish27.glazing)
+        assert.ok(windows.has(y), 'balcony sill aligns with apartment sills')
+        assert.ok(Math.abs(height - 1.5) < 1e-6, 'same head for front glazing and returns')
         if (Math.abs(t.normals[3 * k + 2]) > 125) {
           screens++
           stormWidths.add(Math.round(width * 10))
-        }
+        } else sideLights++
         continue
       }
       if (
@@ -92,6 +106,13 @@ test('Didlaukio 27 retains its nine floors, 72 households and projecting balconi
         assert.ok(Math.abs(y - winterGrade(x, z)) < 0.15)
         assert.ok(t.normals[3 * k + 1] > 125)
         flags++
+        // Tread and litter placement uses the same tilted plane as each flag.
+        if (z < paving.back && z > paving.front && width > 0.47) {
+          const cx = (x + t.points[(k + 2) * 3]) / 2
+          const cy = (y + t.points[(k + 2) * 3 + 1]) / 2
+          const cz = (z + t.points[(k + 2) * 3 + 2]) / 2
+          assert.ok(Math.abs(cy - slabHeight(cx, cz, ground)) < 0.001)
+        }
         sections.add(tile)
       }
       if (tile === finish27.gable || tile === finish27.erodedGable) endPanels++
@@ -112,13 +133,15 @@ test('Didlaukio 27 retains its nine floors, 72 households and projecting balconi
         // Check the underside of the actual cantilever, including the
         // uphill corners where the former median-based slab was buried.
         for (const at of [x, mid, t.points[3 * (k + 1)]]) {
-          assert.ok(y - 0.16 - winterGrade(at, z) > 0.94)
+          assert.ok(y - winterGrade(at, z) > 0.94)
         }
         const outward = Math.sign(t.normals[3 * k + 2])
         assert.equal(blockedAt(mid, z - outward * 0.55), true)
         assert.equal(blockedAt(mid, z + outward * 0.55), false)
       }
-      levels.set(y, (levels.get(y) ?? 0) + 1)
+      const floor = floors.findIndex((f) => f - y >= 0.17 && f - y <= 0.501)
+      assert.ok(floor >= 0)
+      levels[floor]++
     }
     assert.equal(doors.size, 2)
     assert.equal(leaves, 4)
@@ -130,11 +153,10 @@ test('Didlaukio 27 retains its nine floors, 72 households and projecting balconi
     assert.equal(sections.size, 3)
     assert.equal(collisions, 8)
     assert.ok(endPanels >= 36 && screens > 45 && screens < 72 && stormWidths.size >= 4)
-    assert.deepEqual([...levels.values()], Array(9).fill(8))
-    const floors = [...levels.keys()].sort((a, b) => a - b).map((y) => y - 0.055)
+    assert.deepEqual(levels, Array(9).fill(8))
+    assert.equal(sideLights, 2 * screens)
     assert.ok(floors[0] - Math.max(...doors.values()) > 0.85)
     for (let i = 1; i < 9; i++) assert.ok(Math.abs(floors[i] - floors[i - 1] - 2.7) < 1e-6)
-    const windows = new Set<number>()
     for (let i = 0; i < t.panes.length; i += 2) {
       const k = t.panes[i] * 3
       const sill = t.points[k + 1]
@@ -142,10 +164,61 @@ test('Didlaukio 27 retains its nine floors, 72 households and projecting balconi
       if (Math.abs(height - 1.5) > 1e-6) continue
       assert.ok(floors.some((f) => Math.abs(sill - f - 0.7) < 1e-6))
       assert.ok(sill - winterGrade(t.points[k], t.points[k + 2]) > 1.75)
-      windows.add(sill)
     }
     assert.equal(windows.size, 9)
   }
+})
+
+test('all four courtyard returns meet a pier and leave the entire adjacent shutter visible', () => {
+  let count = 0
+  for (const [x, length] of [
+    [-89.85, 8.88],
+    [-66.44, 17.44],
+    [-51.57, 9.12],
+  ]) {
+    const row = frontage(x, -1, length)
+    for (const stack of row.balconies) {
+      count++
+      const bay = row.bays.find((b) => b.flat === stack.flat && b.narrow)!
+      const door = row.bays.find((b) => b.flat === stack.flat && b.door)!
+      const gap =
+        Math.abs(bay.left + bay.width / 2 - stack.left - stack.width / 2) -
+        (stack.width + panelBlock.narrow) / 2
+      assert.ok(gap > 0.065 && gap < 0.15, 'the shutter housing clears the balcony cap')
+      assert.ok(door.left + door.width * 0.1 > stack.left)
+      assert.ok(door.left + door.width * 0.9 < stack.left + stack.width)
+    }
+  }
+  assert.equal(count, 4)
+})
+
+test('winter beds and shovelled kerbs keep both entrances and the central path open', () => {
+  for (const [x, z, r] of gardenTrees) {
+    assert.ok(blockedAt(x, z, 0.01))
+    assert.ok(!blockedAt(x, z - r - 0.1, 0.01))
+    assert.ok(z - r > paving.back)
+    assert.ok(gardenDepth(x, z) > 0.08)
+  }
+  let shrubPeak = 0,
+    kerbPeak = 0
+  for (let ix = 0; ix <= 500; ix++) {
+    const x = paving.west + ix / 10
+    for (let iz = 0; iz <= 65; iz++) {
+      const z = 350.3 + iz / 10,
+        depth = gardenDepth(x, z)
+      assert.ok(depth >= 0 && depth < 1)
+      if (Math.min(Math.abs(x + 86.73), Math.abs(x + 63.67)) < 2 || (z >= 352.7 && z <= 353.78)) {
+        assert.equal(depth, 0)
+        assert.equal(gardenCover(x, z), 0)
+      }
+      if (z >= 352 && z <= 354.5)
+        assert.ok(Math.abs(gardenCover(x, z) - Math.max(0, depth - paving.lift)) < 1e-6)
+      if (z > 354.5) shrubPeak = Math.max(shrubPeak, depth)
+      if (z < 352) kerbPeak = Math.max(kerbPeak, depth)
+    }
+    assert.ok(!blockedAt(x, 353.2))
+  }
+  assert.ok(shrubPeak > 0.61 && kerbPeak > 0.35)
 })
 
 test('flat and balcony sashes retain different physical profiles and vent lights through LOD changes', () => {
@@ -167,15 +240,15 @@ test('flat and balcony sashes retain different physical profiles and vent lights
       if (height === 48 && width > 300) vents++
       // Outer jambs run the full height of the opening. The shorter
       // mullions, handles and seals must not count as separate profiles.
-      if (width < 30 || width > 90 || (height !== 1500 && height !== 1524)) continue
+      if (width < 30 || width > 90 || height !== 1500) continue
       const at = k * 3
       // The short sides get additional end posts only at close range.
       // Compare just the front edges of the two surveyed balcony rows.
       const z = t.points[at + 2]
-      if (height === 1524 && z > 355.6 && z < 369.8) continue
+      if ((z > 355.6 && z < 356.72) || (z > 368.7 && z < 369.8)) continue
       profiles.push([width, height, ...t.colours.slice(at, at + 3)].join('/'))
-      if (height === 1500) inner.add(width)
-      else outer.add(width)
+      if (z < 355.6 || z > 369.8) outer.add(width)
+      else inner.add(width)
     }
     assert.ok(vents > 12)
     assert.ok(inner.size >= 3 && outer.size >= 6)

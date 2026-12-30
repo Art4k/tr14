@@ -1,5 +1,21 @@
 # Performance
 
+## 2026-12-30 · Winter frontage at Didlaukio g. 27
+
+Compared with `57cc5d6` at 12 identical cameras in Brave WebGPU on Intel Gen 9 at 1260 × 840, Medium quality and fixed resolution. The loaded section count stayed at 14 or 15 per camera. Eleven views added 12 draws and 56,337 triangles. The street view added 11 draws and 56,323 triangles. These short captures measure submitted geometry and draw counts. They do not establish sustained frame rates.
+
+| Camera | Draw calls before → after | Triangles before → after |
+|---|---:|---:|
+| West shutter at (−97.1, 351.1) | 83 → 95 | 344,659 → 400,996 |
+| Courtyard at (−75.2, 325.8) | 85 → 97 | 356,219 → 412,556 |
+| Planting strip at (−77.2, 349.9) | 97 → 109 | 471,740 → 528,077 |
+| West steps at (−86.68, 347.5) | 86 → 98 | 361,950 → 418,287 |
+| East steps at (−63.9, 347.2) | 83 → 95 | 318,305 → 374,642 |
+
+Replacing the dense grids on the small foliage sprays and curled scraps and simplifying loose snow fragments saved 39,096 triangles in the courtyard view. The shovel banks share a mesh and use the district snow maps. Spacing changes from 114 mm near the player to 210 and 390 mm further away. Vegetation and litter use instanced meshes. Their small maps are generated once on demand. The game downloads no additional textures or models for this frontage.
+
+The independent-client check used the Low preset. The server and browser test unit peaked at 5.5 GiB of memory and 962.5 MiB of swap, including the reconnect. The separate 1296 × 864 Ultra night captures used 31–33 loaded sections on the same adapter.
+
 ## 2026-12-30 · Recessed entrances and paved walk at Didlaukio g. 27
 
 The two 2048 × 4096 WebP atlases total 7,235,416 bytes, up 1,776,558 bytes from `ea8309e`. Estimated GPU storage with RGBA8 and mipmaps is 85.3 MiB for both, up from 64 MiB. The mesh contains 17,673, 28,717 and 49,231 triangles at the three detail levels. The original three material groups carry the masonry, paving, spray lettering and glass. Two short-range lights supplement the downward entrance lamps.

@@ -148,18 +148,17 @@ export function stormWindows(
   const pane = [0x9cacaf, 0x716966, 0x5b625d, 0xadb4b5, 0x5a616c][key % 5]
   w.face(finish.glazing, pane, start, y, d, length, h)
   sash(w, lod, start, y, d, length, h, type, key, false, true)
-  if (!lod) return
   const frame = profiles[type]
   for (const dir of [-1, 1]) {
     const side = dir > 0 ? start + length - 0.025 : start + 0.025
     w.side(finish.glazing, pane, side, y, dir > 0 ? d : 0, dir * d, h)
+    if (!lod) continue
     // Some replacement end lights were closed in with folded zinc sheet.
     if (key % 5 === 1)
       w.side(finish.fluted, 0xb2aaa0, side + dir * 0.009, y, dir > 0 ? 0.56 : 0, dir * 0.56, h)
-    if (lod === 2) {
-      for (const z of [0.066, 0.59]) w.ledge(frame.tile, frame.tint, side - 0.03, y, z, 0.06, h, 0.055)
-      for (const v of [0, h - 0.053])
-        w.ledge(frame.tile, frame.tint, side - 0.029, y + v, d - 0.012, 0.058, 0.053, d - 0.016)
-    }
+    // Close the side lights all the way to the wall jamb at street distance.
+    for (const z of [0.066, 0.59]) w.ledge(frame.tile, frame.tint, side - 0.03, y, z, 0.06, h, 0.055)
+    for (const v of [0, h - 0.053, ...(lod === 2 && type === 'walnut' ? [h - 0.387] : [])])
+      w.ledge(frame.tile, frame.tint, side - 0.029, y + v, d - 0.012, 0.058, 0.053, d - 0.016)
   }
 }

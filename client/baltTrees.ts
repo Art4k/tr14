@@ -75,8 +75,8 @@ function crown() {
       // Broken ribbons of snow collect mainly on the upper side of shallow forks.
       if (snow > 0.14 && radius > 0.003) {
         const rise = radius * 0.75
-        g.lineWidth = 0.011 + radius * Math.min(.38 + snow, .88)
-        g.strokeStyle = snow > .38 ? '#f2f4fa' : '#cdd5de'
+        g.lineWidth = 0.011 + radius * Math.min(0.38 + snow, 0.88)
+        g.strokeStyle = snow > 0.38 ? '#f2f4fa' : '#cdd5de'
         g.beginPath()
         g.moveTo(a[0] + dx * 0.1, a[1] + dy * 0.1 + rise)
         g.lineTo(mx, my + rise)
@@ -222,7 +222,28 @@ function vegetation() {
     cards.computeVertexNormals()
     return { cards, trunk: skeleton(lod, forks, planes) }
   }
-  return { twigs, bark, levels: [model(0), model(1), model(2)] }
+  // Small courtyard trees grow towards the open walk (-Z). Shorten the
+  // wall-facing branches and their attached sprays together, leaving the
+  // trunk round. These three variants share bark and twig maps with the park.
+  function sheltered(lod: Detail) {
+    const level = model(lod)
+    for (const mesh of [level.cards, level.trunk]) {
+      const p = mesh.getAttribute('position')
+      for (let i = 0; i < p.count; i++) {
+        const d = p.getZ(i)
+        if (d > 0.27) p.setZ(i, 0.27 + (d - 0.27) * 0.32)
+      }
+      mesh.computeVertexNormals()
+    }
+    return level
+  }
+  const wall: ReturnType<typeof model>[] = []
+  return {
+    twigs,
+    bark,
+    levels: [model(0), model(1), model(2)],
+    wall: (lod: Detail) => (wall[lod] ??= sheltered(lod)),
+  }
 }
 
 let assets: ReturnType<typeof vegetation> | undefined
@@ -243,4 +264,16 @@ export function tree(B: Batch, x: number, y: number, z: number, seed: number, lo
     colour = tint[Math.floor(rand() * tint.length)]
   B.add(trunk, bark, colour, x, y, z, sx, height, sz, yaw, undefined, lod === 2)
   B.add(cards, twigs, colour, x, y, z, sx, height, sz, yaw)
+}
+
+export function wallTree(B: Batch, x: number, y: number, z: number, radius: number, lod: Detail) {
+  const { twigs, bark, wall } = (assets ??= vegetation())
+  const { cards, trunk } = wall(lod)
+  const width = radius / 0.18
+  const height = width * (1.09 + 0.12 * Math.sin(x * 5))
+  const lean = new T.Quaternion().setFromEuler(
+    new T.Euler(-0.06, 0.35 * Math.cos(x), 0.098 * Math.sin(x * 3), 'ZXY'),
+  )
+  B.add(trunk, bark, 0xd7c8b3, x, y, z, width, height, width, 0, lean, lod === 2)
+  B.add(cards, twigs, 0xe3dbce, x, y, z, width, height, width, 0, lean)
 }

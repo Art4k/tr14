@@ -28,7 +28,7 @@ import {
 } from '../shared/baltGeo.ts'
 
 // One continuous ground surface, plus raised lanes, plough banks and ice.
-class Surface {
+export class Surface {
   p: number[] = []
   uv: number[] = []
   rgb: number[] = []

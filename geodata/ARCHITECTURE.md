@@ -38,6 +38,14 @@ Views 7–9 guide the shutter positions, broken tile clusters, timber transoms a
 
 The path turns around the west corner using 650 individually graded flags. Three adjoining texture slots carry a 7.5 m sequence of clear, snowy and trampled concrete. The underlying snow surface tapers below it on both sides of the sector boundary. The 8.1 m access paths meet this walk at both entrances.
 
+### Courtyard planting and balcony glazing
+
+The close comparison of the west stack shows the sill of the timber enclosure level with the roller shutter. All 60 enclosed or partly enclosed balconies now use the same 0.70 m sill and 2.20 m head as the apartment openings, including the side glazing. The open balconies keep a 1.07 m guard. In the four courtyard stacks, the side wall ends on the pier 115 mm from the smaller opening, allowing for the shutter box. These dimensions are model estimates. The block keeps its surveyed footprint and all 144 room-light channels.
+
+Views 3 and 5 show trees and shrubs filling the space between stairwells. The [winter planting](../screenshots/didlaukio27/garden.jpg) uses a group of four trees and a smaller tree in the east bed. The crowns reach over the path and shorten towards the wall. Only the trunks are solid. Seeded shrubs, tufts, receipts, cans and leaves share geometry between instances.
+
+`client/didlaukioSnow.ts` supplies the snow heights for the camera, planting and both banks. `client/didlaukioGarden.ts` builds the two ribbons in one local mesh so the western end can cross the sector boundary without a joint. The raised walkway remains clear for a central 1.10 m, and the snow tapers away beside both stairwells. `client/didlaukioWear.ts` places separate trails of boot marks over the pavement and approaches. The close detail follows tilted flags, while the player walks over their mean level.
+
 ## Visual references
 
 [The Lithuanian national encyclopaedia](https://www.vle.lt/straipsnis/baltupiai/) and [the state archives exhibition](https://virtualios-parodos.archyvai.lt/lt/virtualios-parodos/34/kaip-augo-vilniaus-miegamieji-rajonai/exh-345/baltupiai/case-1852) describe large-panel and brick construction beginning in 1978, and a later group on Didlaukio. Material distinctions come from a combination of metadata and visual comparisons. An address or code match identifies the building. A style observed on one block is only an estimate on its neighbours.

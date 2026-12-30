@@ -3,6 +3,7 @@
 import { clamp, type Point, type Pose, local, world } from './route.ts'
 import {
   didlaukioId,
+  gardenTrees,
   frontage,
   projection,
   porch,
@@ -225,6 +226,7 @@ function circle(x: number, z: number, r: number) {
 }
 const porches: ReturnType<typeof porch>[] = []
 function indexDidlaukio(h: Footprint) {
+  for (const [x, z, radius] of gardenTrees) circle(x, z, radius)
   const doors = h.entrances ?? []
   for (let k = 0; k < doors.length; k += 2) {
     const x = doors[k],

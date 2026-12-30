@@ -1,5 +1,28 @@
 # Development log
 
+## 2026-12-30 · Balcony alignment and winter planting at Didlaukio g. 27
+
+Compare the [previous corner](screenshots/didlaukio27/shutter-before.jpg) with the [same camera after the changes](screenshots/didlaukio27/shutter.jpg). The west shutter is clear of the balcony, and the bottom and top edges of the enclosure follow the apartment windows. The height checks cover 60 glazed fronts and 120 side panes at all three detail levels. Open bays retain their guards. The nine floors, 72 households and 144 room-light channels remain intact.
+
+The [planting strip](screenshots/didlaukio27/garden.jpg) follows the tree group between the stairwells in the supplied views. Five trunks share positions with the collision grid. Short evergreen sprays, bare branches and dried grasses emerge from uneven, continuous [snowbanks](screenshots/didlaukio27/pavement.jpg). The doorway approaches cut through the kerb piles. Near the [west steps](screenshots/didlaukio27/footsteps.jpg), alternating boot marks cross the older scuffed path. Curled receipts, dented cans and leaves follow the slopes of individual flags.
+
+A 5 cm sampling grid found local peaks of 0.87 m in the beds and 0.61 m along the kerb. The tests check clear approaches, the unobstructed central walk and the height of the flagstones. Replaying walking input at 30, 60 and 144 updates per second reached both main and refuse doors, the open lobby and the return to the street. A separate trace crossed 47.92 m of the pavement in both directions at all three input rates without a collision or change in walking height.
+
+Captured 24 daylight views at Medium and 12 night views at Ultra on Intel Gen 9 WebGPU. The first night capture stopped after five images and a second run saved the remaining seven. See the [shutter under snowfall](screenshots/didlaukio27/shutter-night.jpg) and [night planting](screenshots/didlaukio27/garden-night.jpg).
+
+All 123 tests and the production build passed. Two independent Škoda clients passed `DISTRICT=1 LOW=1 sh tests/server-run.sh node tests/browser.mjs` on WebGPU. The run covered the shared marker, both routes, boarding, driving, reconnect and restart.
+
+Rebuilt the fleet with Blender 5.3.1 in an isolated copy using identical generator inputs. The Škoda and Ikarus inspection views and comparison completed. The Ikarus and crew binaries matched the checked-in assets. Škoda node transforms, positions, normals and indices matched. The largest texture-coordinate difference was below 2.39 × 10⁻⁷. The shipping models are unchanged.
+
+To reproduce the shutter, planting and boot marks after a production build, run the following from the project root.
+
+```sh
+mkdir -p .tools/d27/yard/check
+DAY=1 QUALITY=1 WIDTH=1260 HEIGHT=840 OUT=.tools/d27/yard/check \
+  sh tests/server-run.sh node tests/baltViews.mjs \
+  -97.1,351.1,145,1.58,10,75 -78.3,346.7,171,1.62,13,85 -89.8,352.19,134,1.27,-33,81
+```
+
 ## 2026-12-30 · Didlaukio g. 27 courtyard and west wall
 
 Rebuilt both entrances from the nine new references. The [east entrance](screenshots/didlaukio27/east-entrance.jpg) has a pale refuse-room door to the left of the green double doors, a chipped four-step stair and a single handrail. The [west entrance](screenshots/didlaukio27/entrance.jpg) has a ribbed refuse door, a lower two-step landing and an open maroon leaf revealing the [stair flight](screenshots/didlaukio27/lobby.jpg). Each bay is recessed beneath the slotted tower. The [east](screenshots/didlaukio27/east-entrance-night.jpg) and [west](screenshots/didlaukio27/entrance-night.jpg) lamps light the steps and spill onto the door faces.

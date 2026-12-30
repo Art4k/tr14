@@ -9,6 +9,26 @@ const speckle = (id: number) => {
   return t - Math.floor(t)
 }
 
+function weather(i: number, j: number, corner = false) {
+  const seed = i * 31 + j + (corner ? 4700 : 0)
+  const n = speckle(seed),
+    age = speckle(seed + 47)
+  return { n, age, dip: n < 0.065 ? 0.022 : age * 0.006, tilt: (n - 0.5) * 0.014 }
+}
+
+// Sample the face of the individual flag, including the sunken slabs.
+// The walker's broad footprint still uses the nominal level.
+export function slabHeight(x: number, z: number, grade: Grade) {
+  const i = Math.floor((x - west) / flag),
+    j = Math.floor((back - z) / flag)
+  const a = west + i * flag,
+    b = back - j * flag
+  const { dip, tilt } = weather(i, j)
+  const slope = (grade(a + flag, back) - grade(a, back)) / flag
+  const fall = (grade(a, paving.front) - grade(a, back)) / (back - paving.front)
+  return grade(a, b) + lift - dip + (x - a) * slope + (b - z) * (fall + tilt / flag)
+}
+
 // The two edges meet at the west corner, sharing a continuous grade.
 // Both local frames advance along the walk with rows receding in -d.
 export function courtyard(frame: Wall, grade: Grade, lod: 0 | 1 | 2) {
@@ -28,9 +48,7 @@ export function courtyard(frame: Wall, grade: Grade, lod: 0 | 1 | 2) {
       w.patch(finish.skirt, 0x776b59, 1, x, base - 0.037, 0, flag, along, 0, 0, across, -rows * flag)
       for (let j = 0; j < rows; j++) {
         const d = -j * flag
-        const seed = i * 31 + j + (returnWalk ? 4700 : 0)
-        const n = speckle(seed),
-          age = speckle(seed + 47)
+        const { n, age, dip, tilt } = weather(i, j, returnWalk)
         const seam = lod === 2 ? 0.006 + 0.009 * n : 0.003
         const size = flag - seam
         // A 15-by-5 slab strip, continuous over every expansion joint.
@@ -40,7 +58,6 @@ export function courtyard(frame: Wall, grade: Grade, lod: 0 | 1 | 2) {
         const u = (column % 5) / 5,
           v = j / rows
         const dirt = age < 0.24 ? 0xd4cdc1 : age < 0.54 ? 0xe1dfd8 : 0xf4f0e9
-        const dip = n < 0.065 ? 0.022 : age * 0.006
         const y = elevation(x, d) - dip
         w.patch(
           tile,
@@ -53,7 +70,7 @@ export function courtyard(frame: Wall, grade: Grade, lod: 0 | 1 | 2) {
           along,
           0,
           0,
-          across / rows + (n - 0.5) * 0.014,
+          across / rows + tilt,
           -size,
           u,
           v,

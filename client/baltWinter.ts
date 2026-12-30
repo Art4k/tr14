@@ -70,6 +70,30 @@ snowfield.colorNode = powderColor
 snowfield.normalNode = groundNormal(snow.detail, 0.75)
 snowfield.roughnessNode = snow.detail.a
 
+// Granular compacted snow in the shaded strip between plinth and pavement.
+// Small salt pockets darken the broken faces of the shovel cuts.
+export const gardenSnow = new T.MeshStandardNodeMaterial({ vertexColors: true })
+// Blend in the vertical projections on steep cuts. A top-down sample
+// alone stretches a scattering of grains into long streaks.
+const facing = N.normalGeometry.abs()
+const grains = N.mix(
+  N.texture(wind, metres.mul(1.47)).g,
+  N.mix(
+    N.texture(wind, N.positionGeometry.xy.mul(1.47)).g,
+    N.texture(wind, N.positionGeometry.zy.mul(1.47)).g,
+    facing.x.div(facing.z.add(facing.x).max(0.001)),
+  ),
+  N.smoothstep(0.1, 0.86, facing.y).oneMinus(),
+)
+const specks = N.smoothstep(0.56, 0.91, grains.add(grit.g.sub(0.5).mul(0.36)))
+gardenSnow.colorNode = N.mix(
+  powderColor.mul(grains.mul(0.36).add(0.62)),
+  N.vec3(0.17, 0.15, 0.12),
+  specks.mul(0.54),
+)
+gardenSnow.normalNode = groundNormal(snow.detail, 1.05)
+gardenSnow.roughnessNode = snow.detail.a.max(0.78)
+
 // A single sheet from asphalt shoulder to pavement. 'plough' carries
 // how much the bank rises through the snow and the dirt on its road face.
 export const powder = new T.MeshStandardNodeMaterial({ vertexColors: true })

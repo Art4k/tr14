@@ -25,6 +25,16 @@ export function pavedAt(x: number, z: number) {
   )
 }
 
+// Winter estimates from the courtyard views. Metres east, south and
+// trunk radius. The path passes on the street side of all five stems.
+export const gardenTrees = [
+  [-79.1, 355.08, 0.091],
+  [-76.41, 355.38, 0.125],
+  [-74.22, 355.04, 0.115],
+  [-71.75, 355.22, 0.093],
+  [-54.18, 355.13, 0.087],
+] as const
+
 // Inward recesses along the courtyard (-Z) face. Horizontals in this
 // section run right as viewed from the yard, relative to each survey node.
 export const vestibule = {
@@ -120,10 +130,17 @@ export function frontage(x: number, direction: number, width: number) {
       stack(0, end, flat)
       stack(span - middle, middle, flat + 1)
     } else {
-      bay(0, span * 0.4, flat, 0)
-      bay(span * 0.4, span * 0.3, flat, 1)
-      bay(span * 0.7, span * 0.3, flat, 1, true)
-      stack(span * 0.53, span * 0.47, flat)
+      // The balcony return lands on the concrete pier between the door
+      // panel and the smaller window. Keep the entire shutter outside it.
+      const wide = 3.04,
+        narrow = 1.91
+      const end = wide + narrow
+      bay(0, wide, flat, 0)
+      bay(wide, narrow, flat, 1, false, true)
+      bay(end, span - end, flat, 1, true)
+      // Overlap the solid pier by 9 cm. This leaves 11.5 cm to the
+      // adjacent 1.50 m opening and clears its projecting shutter box.
+      stack(end - 0.18, span - end + 0.18, flat)
     }
   }
   return { bays, balconies }
