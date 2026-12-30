@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-30 · Didlaukio g. 27
+
+Rebuilt the 1978 nine-storey block at its surveyed Baltupiai location. The [previous street view](screenshots/didlaukio27/street-before.jpg) and [new street view](screenshots/didlaukio27/street.jpg) use the same camera. The two slotted [courtyard stairwells](screenshots/didlaukio27/courtyard.jpg) flank stacks of [open and glazed balconies](screenshots/didlaukio27/balconies.jpg). The adjoining five-storey wing at no. 25 now uses the pale panel finish visible in the street photo.
+
+Each of the 72 flats has two lighting channels. The [west](screenshots/didlaukio27/entrance.jpg) and [east](screenshots/didlaukio27/east-entrance.jpg) entrances have their own ground heights, four walkable steps, timber doors, grilles, intercoms and weathered canopies. The shared layout drives the balcony collision boundaries and the cleared approaches. The new concrete maps include roughness and normal detail. [Street lighting](screenshots/didlaukio27/street-night.jpg), [apartment windows](screenshots/didlaukio27/windows-night.jpg) and [entry lighting](screenshots/didlaukio27/entrance-night.jpg) were checked at Ultra in falling snow.
+
+The production build and all 119 tests passed. The geometry checks cover the painted balcony faces on all nine storeys, household IDs at all three detail levels, the two snowy approaches, stair heights, collision and the texture channels. Sixteen daylight captures and five Ultra night captures completed without WebGPU validation errors.
+
+The independent WebGPU clients passed the Baltupiai run with `DISTRICT=1 LOW=1 sh tests/server-run.sh node tests/browser.mjs`, including a shared marker, both routes, boarding, driving, reconnect and restart. A separate bake reproduced both exterior WebPs byte for byte.
+
+The isolated Blender 5.3.1 rebuild and both vehicle inspection sets completed, including the daylight comparison. Ikarus and crew output matched byte for byte. Škoda nodes, positions, normals and indices matched, with a maximum UV difference of 1.2 × 10⁻⁷. The checked-in vehicle files are unchanged.
+
 ## 2026-12-29 · Dry winter streets
 
 Baltupiai and Classic now share matte asphalt, broken patches of powder and dried salt along the wheel paths. Car chevrons, twin tyres and an older offset track each have their own tread pitch. Crossing traffic clears both directions at junctions. The [four ambientCG materials](ASSET_LICENSES.md#winter-ground-surfaces) load during departure and share a single WebGPU texture array.

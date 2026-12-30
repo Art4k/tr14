@@ -4,6 +4,9 @@ import { households } from './apartments.ts'
 import type { LightSpot } from './districtLights.ts'
 import * as T from 'three'
 import { letters, masonry, surface as mat } from './baltArchitectureAtlas.ts'
+import { didlaukio27 } from './didlaukio27.ts'
+import { didlaukioId } from '../shared/didlaukio27.ts'
+import { finish27, landmarkMaterials } from './didlaukioMaterials.ts'
 
 type LOD = 0 | 1 | 2
 type OpenYard = (x: number, z: number, radius: number) => boolean
@@ -39,6 +42,8 @@ class Tile {
   colours: number[] = []
   uv: number[] = []
   indices: number[] = []
+  // Offsets of quads using the two additional materials on the landmark.
+  finishes = new Map<number, number>()
   paint(n: number, nx: number, ny: number, nz: number, c: number, ao: number) {
     const r = Math.round(colorLUT[c >> 16] * ao)
     const g = Math.round(colorLUT[(c >> 8) & 255] * ao)
@@ -63,9 +68,23 @@ class Tile {
     for (let i = 0; i < this.panes.length; i += 2)
       rooms.fill(this.panes[i + 1], this.panes[i], this.panes[i] + 4)
     g.setAttribute('room', new T.BufferAttribute(rooms, 1))
-    g.setIndex(this.indices)
+    if (this.finishes.size) {
+      // Keep the triangle stream intact for the geometry checks, then batch
+      // the landmark with the rest of the block by material on upload.
+      const groups: number[][] = [[], [], []]
+      for (let k = 0; k < this.indices.length; k += 3) {
+        const group = groups[this.finishes.get(k) ?? 0]
+        group.push(this.indices[k], this.indices[k + 1], this.indices[k + 2])
+      }
+      let first = 0
+      for (const [index, list] of groups.entries()) {
+        if (list.length) g.addGroup(first, list.length, index)
+        first += list.length
+      }
+      g.setIndex(groups.flat())
+    } else g.setIndex(this.indices)
     g.computeBoundingSphere()
-    const m = new T.Mesh(g, masonry())
+    const m = new T.Mesh(g, this.finishes.size ? [masonry(), ...landmarkMaterials] : masonry())
     m.castShadow = true
     m.receiveShadow = true
     group.add(m)
@@ -75,7 +94,7 @@ class Tile {
 }
 
 // Local coordinates on one surveyed wall. u points right, v up, d out.
-class Wall {
+export class Wall {
   room = 0
   u: number
   v: number
@@ -110,7 +129,7 @@ class Wall {
       intensity: shop ? 25 : this.room ? (projection ? 4.5 : 7.5) : 3.2,
     })
   }
-  private patch(
+  patch(
     tile: number,
     c: number,
     ao: number,
@@ -160,6 +179,20 @@ class Wall {
       pz + hz,
     )
     out.indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
+    if (tile >= finish27.precast) {
+      const kind = tile === finish27.glazing ? 2 : 1
+      out.finishes.set(out.indices.length - 6, kind)
+      out.finishes.set(out.indices.length - 3, kind)
+      const slot = (tile - finish27.precast) % 16
+      const left = (slot % 4) * 512 + 8,
+        top = Math.floor(slot / 4) * 512 + 8
+      const x0 = 32 * (left + 496 * u0),
+        x1 = 32 * (left + 496 * u1)
+      const y0 = 32 * (2048 - top - 496 * (1 - v0)),
+        y1 = 32 * (2048 - top - 496 * (1 - v1))
+      out.uv.push(x0, y0, x1, y0, x1, y1, x0, y1)
+      return
+    }
     const glyph = tile >= 64
     const lft = glyph ? ((tile - 64) % 32) * 32 + 1 : (tile % 8) * 128 + 2
     const top = glyph ? 896 + ((tile - 64) >> 5) * 64 + 2 : (tile >> 3) * 128 + 2
@@ -408,6 +441,9 @@ function fabric(b: House, area: number) {
     !modern &&
     !/brick/.test(b.material) &&
     ((balt && no < 69) ||
+      // The five-storey wing joined to the red end of no. 27 shares the
+      // pale panel finish in the street photo.
+      b.id === 'w58924787' ||
       (did && [43, 68, 70, 72, 74, 76, 78].includes(no)) ||
       /concrete|panel/.test(b.material))
   const tower = did && no === 80 && levels >= 10
@@ -807,6 +843,11 @@ function add(out: Tile, b: House, grade: Grade, lod: LOD, open?: OpenYard) {
   if (!walls.some((w) => w.entries.length) && !a.garage && !a.shed && longest.width >= 2.3) {
     const n = a.flats ? Math.max(1, Math.round(longest.width / 21)) : 1
     for (let i = 0; i < n; i++) longest.entries.push(((i + 0.5) * longest.width) / n)
+  }
+  if (b.id === didlaukioId) {
+    cap(out, rings, roof)
+    didlaukio27(walls, grade, lod, base, min, roof, a.levels)
+    return
   }
   if (a.primary) {
     // Didlaukio 23. The two sides of the projecting vestibule are only

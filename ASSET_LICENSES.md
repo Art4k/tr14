@@ -1,5 +1,11 @@
 # Asset provenance
 
+## Didlaukio g. 27
+
+The two WebP atlases in `public/assets/didlaukio27/` use ambientCG’s [Concrete032](https://ambientcg.com/view?id=Concrete032) under [CC0 1.0](https://docs.ambientcg.com/license/). The 2K JPG package supplies concrete grain, displacement, OpenGL normals and roughness. The game adds tinted paint, seams, chipped edges, runoff, moss, timber and metal finishes. The supplied building photos guided the design. Neither the photos nor crops of them ship with the game.
+
+Run `node assets/didlaukio27.mjs` from the project root to regenerate both atlases. It uses curl, unzip and sharp, checks the source archive against its SHA-256 digest and keeps the archive in the ignored `.tools/d27/` directory. The runtime reads the two local maps.
+
 ## Winter ground surfaces
 
 The four 2K materials in `public/assets/ground/` use ambientCG’s [Snow001](https://ambientcg.com/view?id=Snow001), [Footsteps001](https://ambientcg.com/view?id=Footsteps001), [Asphalt004](https://ambientcg.com/view?id=Asphalt004) and [PavingStones036](https://ambientcg.com/view?id=PavingStones036). All four sources are available under [CC0 1.0](https://docs.ambientcg.com/license/). A [source notice](public/licenses/ground.txt) ships with the game.

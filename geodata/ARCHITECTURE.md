@@ -16,12 +16,21 @@ The renderer produces one indexed mesh per non-empty building group. Position is
 | 1, intermediate | Adds projecting loggias, fascia, sill snow, stairs, canopies, drainpipes and shop blades |
 | 2, close | Window openings with 141 mm reveals, return walls, snow ledges, balcony rails and slabs, address plates, pipe bands and selected air-conditioning units |
 
+### Didlaukio g. 27
+
+The survey ring for `w58924786` includes the projecting stairwells and both courtyard door positions. The 1978 block has nine storeys and 72 flats. `client/didlaukio27.ts` places four balcony stacks facing the street and four flanking the stairwells. Each storey has eight households, each with a pair of room light IDs that stay stable as detail changes. The model retains the balcony slabs, window reveals and slotted stair screens even at distance.
+
+The indexed mesh for this block has two additional material groups. One uses the [dedicated PBR atlases](../ASSET_LICENSES.md#didlaukio-g-27) and one draws the translucent balcony panes. The district material still drives the window lights. The two maps load on Baltupiai departure. The adjoining five-storey wing at no. 25 uses the district’s pale panel finish.
+
+`shared/didlaukio27.ts` defines the 1.22 m balcony projection, stair dimensions and approach length. The service uses the same dimensions for collision and walk height. Each staircase starts at the terrain height of its own bottom step. The two starting elevations differ by about 0.71 m. The client clears an 8.1 m approach through the snow at each entrance.
+
 ## Visual references
 
 [The Lithuanian national encyclopaedia](https://www.vle.lt/straipsnis/baltupiai/) and [the state archives exhibition](https://virtualios-parodos.archyvai.lt/lt/virtualios-parodos/34/kaip-augo-vilniaus-miegamieji-rajonai/exh-345/baltupiai/case-1852) describe large-panel and brick construction beginning in 1978, and a later group on Didlaukio. Material distinctions come from a combination of metadata and visual comparisons. An address or code match identifies the building. A style observed on one block is only an estimate on its neighbours.
 
 | Location | Visual evidence | Treatment and confidence |
 |---|---|---|
+| Didlaukio g. 27 | Supplied courtyard and street photos, plus an entrance detail marked 71 | [Courtyard](../screenshots/didlaukio27/courtyard.jpg) and [street](../screenshots/didlaukio27/street.jpg) views show the cream panel grid, paired white stair screens, terracotta balconies and red end wall. The [door fittings](../screenshots/didlaukio27/entrance.jpg), number ranges and exact paint colours are interpretations. |
 | Baltupio g. 49 and 51 | [Municipal photo survey, sheets 8–10](https://vilnius.lt/rest/assets/57ab1cf5-7af2-4019-aaa1-832768721330?download=#page=9) | Nine and five floors respectively. Pale wall panels, terracotta blind end panels, brighter ground-floor repairs, grey plinth and red-brown enclosed loggias. High confidence for the storey transition and end colour. Approximate glazing, entry bays and repair patches. |
 | Didlaukio g. 80A | [IKI street view from the bus](https://baltasislinaris.lt/vilnius/iki-baltupiai/) | Dark horizontal sun blades, wraparound glazing, green and yellow lettering on a raised white panel. High confidence for the street frontage. The second sign face, rear elevation, shelving and dimensions are estimates. |
 | Didlaukio g. 23 | [Vilnius municipality school photograph](https://vilnius.lt/nfe/assets/3b0af3b2-8a42-49ec-b573-a83e59824673/Baltupiai.jpg) | Cream walls, sage plinth, broad paired classroom windows and the school name above the south vestibule on square posts. The photograph shows three occupied levels at the entrance. Other wing heights, railings and flags require further survey. |

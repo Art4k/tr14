@@ -1,5 +1,11 @@
 # Known limitations
 
+## Didlaukio g. 27
+
+The paint palette is a visual match to the supplied photos. Snow, exposure and daylight affect the result, and there are no measured paint samples. The survey gives the footprint and entrance locations. The balcony depths, individual glazing repairs, far end wall, rooftop equipment and stair dimensions are estimates.
+
+The door close-up shows number 71. It informed the timber, pipework, grilles and notice boxes at number 27. The ranges 1–36 and 37–72 assume four flats per floor per stairwell. Apartment lighting follows the game’s household schedules. Players can climb to both landings. The doors stay closed and there are no playable apartment interiors.
+
 ## Winter surfaces
 
 The dry salt and powder are a visual treatment. The server still calculates traction, ice, slush and wheel sinkage independently, so a matte lane can still be slippery. Isolated frozen puddles remain on footpaths away from the driving lanes.

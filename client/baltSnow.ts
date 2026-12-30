@@ -20,6 +20,7 @@ import {
   type Zone,
 } from '../shared/baltGeo.ts'
 import { clamp } from '../shared/route.ts'
+import { accessLength, didlaukioId } from '../shared/didlaukio27.ts'
 
 const smooth = (v: number) => {
   const x = clamp(v, 0, 1)
@@ -176,6 +177,15 @@ export function surfaceMask(i: number, j: number) {
     data[index] = Math.max(data[index], Math.round(255 * clamp(0.5 - d / (2 * feather), 0, 1)))
   }
   let distances: Float32Array | undefined
+  for (const { home } of surroundings(i, j)?.lots ?? []) {
+    if (home.id !== didlaukioId) continue
+    const p = home.entrances ?? []
+    for (let k = 0; k < p.length; k += 2)
+      segment(p[k], p[k + 1], p[k], p[k + 1] - accessLength, 2.25, (at, d) => {
+        stamp(at, walk, d - 1.19)
+        stamp(at, paving, d - 0.48)
+      })
+  }
   for (const [kind, r, , , holes] of surroundings(i, j)?.clear ?? []) {
     if (kind === 'water') continue
     const channel = kind === 'pitch' ? walk : yard
@@ -288,11 +298,13 @@ export function snowGrid(i: number, j: number, stride: 0.5 | 1 | 2 | 4) {
     edge(home.ring, 7.3, foundation)
     for (const hole of home.holes ?? []) edge(hole, 7.3, foundation)
     const p = home.entrances ?? []
-    for (let a = 0; a < p.length; a += 2)
-      segment(p[a], p[a + 1], p[a], p[a + 1], 4, (k, d) => {
-        cover[k] = Math.min(cover[k], smooth((d - 1.95) * 0.6))
+    for (let a = 0; a < p.length; a += 2) {
+      const length = home.id === didlaukioId ? accessLength : 0
+      segment(p[a], p[a + 1], p[a], p[a + 1] - length, 4, (k, d) => {
+        cover[k] = Math.min(cover[k], smooth((d - (length ? 1.38 : 1.95)) * 0.6))
         soil[k] = Math.max(soil[k], 0.91 * smooth((4 - d) * 0.49))
       })
+    }
   }
   for (let u = i - 1; u <= i + 1; u++)
     for (let v = j - 1; v <= j + 1; v++) {

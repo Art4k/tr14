@@ -56,6 +56,7 @@ export async function makeScene(
     loadCrew().then(report),
     district ? import('./baltCity.ts') : import('./city.ts'),
     loadGround(),
+    district && import('./didlaukioMaterials.ts').then((m) => m.loadDidlaukio()),
   ])
   const skyDome = makeSky()
   const illumination = new DistrictLights(scene)

@@ -1,5 +1,18 @@
 # Performance
 
+## 2026-12-30 · Didlaukio g. 27
+
+The two 2048 × 2048 WebP atlases add 3,886,526 bytes to a cold Baltupiai departure. At RGBA8 the two textures take about 42.7 MiB including mipmaps, excluding upload buffers. The model uses a single indexed building mesh with two extra material groups on its tile. Counting only this address, the generator emits 10,021 triangles at distance, 17,983 at intermediate detail and 33,771 up close.
+
+Two Medium WebGPU camera pairs on Intel Gen 9 kept the same field of view, aspect ratio and 14 active sections. The before frames are 1200 × 800 and the after frames are 1320 × 880. These are whole-scene draw and triangle counts. The short captures do not establish a frame-rate change.
+
+| Camera | Draws before → after | Triangles before → after |
+|---|---:|---:|
+| Street at (−43, 402) | 85 → 87 | 343,410 → 368,862 |
+| West entrance at (−86.73, 348.8) | 84 → 86 | 319,814 → 345,266 |
+
+Five Ultra night views at 1248 × 832 also rendered with the WebGPU lighting and shadow passes enabled. Their three-frame samples on the integrated GPU are suitable only for inspecting the image.
+
 ## 2026-12-29 · Dry winter streets
 
 The five local WebPs total 9,407,188 bytes. The browser test saw zero ground requests at the title screen and one successful response per map during departure. Four 2048 × 2048 RGBA layers share a texture array. The 768 × 4096 traffic map uses a second binding. Their combined RGBA8 allocation is approximately 101 MiB with mipmaps, excluding staging buffers, terrain masks and other scene assets. These replace the old canvas-generated ground maps. The scan bake reproduced all five files byte for byte.

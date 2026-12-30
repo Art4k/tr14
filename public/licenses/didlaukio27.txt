@@ -1,0 +1,12 @@
+Didlaukio g. 27 exterior
+
+Concrete032, 2K JPG package by ambientCG
+https://ambientcg.com/view?id=Concrete032
+Creative Commons CC0 1.0 Universal
+https://docs.ambientcg.com/license/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The game combines the source colour, displacement, tangent normals and
+roughness with custom painted concrete, weathering and entrance details.
+The output consists of a colour atlas and an atlas with normals in RGB
+and roughness in alpha.

@@ -1,6 +1,7 @@
 // EPSG:3346. The survey grid is east/right, north/forward. Heights are metres
 // above the Baltic datum. The same compact map drives server and client.
 import { clamp, type Point, type Pose, local, world } from './route.ts'
+import { didlaukioId, frontage, projection, stoop } from './didlaukio27.ts'
 export type Footprint = {
   id: string
   ring: number[]
@@ -213,6 +214,44 @@ export function roadOpen(p: Pose) {
 function circle(x: number, z: number, r: number) {
   solid([x - r, z - r, x + r, z + r], (a, b, w) => (a - x) ** 2 + (b - z) ** 2 < (r + w) ** 2)
 }
+const porches: { x: number; z: number; bottom: number }[] = []
+function indexDidlaukio(h: Footprint) {
+  const doors = h.entrances ?? []
+  for (let k = 0; k < doors.length; k += 2) {
+    const x = doors[k],
+      z = doors[k + 1]
+    porches.push({ x, z, bottom: ground(x, z - stoop.nose) })
+  }
+  // The cantilevers reach down to the first storey. Keep walkers outside
+  // their aprons even when no visual tile has been loaded on the client.
+  const p = h.ring
+  for (let k = 0; k < p.length; k += 2) {
+    const x = p[k],
+      z = p[k + 1],
+      next = (k + 2) % p.length
+    const dx = p[next] - x,
+      dz = p[next + 1] - z
+    if (Math.abs(dx) < 8 || Math.abs(dz) > 0.1) continue
+    const length = Math.hypot(dx, dz),
+      u = dx / length,
+      v = dz / length
+    for (const b of frontage(x, u, length).balconies) {
+      const mid = b.left + b.width / 2,
+        cx = x + u * mid,
+        cz = z + v * mid
+      const half = b.width / 2
+      const edge = cz + u * projection
+      solid(
+        [cx - half - 0.05, Math.min(cz, edge) - 0.05, cx + half + 0.05, Math.max(cz, edge) + 0.05],
+        (px, pz, r) => {
+          const lateral = (px - cx) * u + (pz - cz) * v
+          const depth = (pz - cz) * u - (px - cx) * v
+          return Math.abs(lateral) < half + r && depth > -r && depth < projection + r
+        },
+      )
+    }
+  }
+}
 export function useDistrict(map: Survey, height: Terrain) {
   district = map
   dem = { ...height, cm: height.cm.slice() }
@@ -221,7 +260,9 @@ export function useDistrict(map: Survey, height: Terrain) {
   index.clear()
   nearbyRoads.clear()
   stopPads.clear()
+  porches.length = 0
   for (const h of map.houses) {
+    if (h.id === didlaukioId) indexDidlaukio(h)
     const [x, z, r, b] = limits(h.ring)
     cell((x + r) / 2, (z + b) / 2).houses.push(h)
     solid(
@@ -362,6 +403,13 @@ export function bridgeRise(w: Way, x: number, z: number) {
 // bus on the lower road remains at grade when entering the underpass.
 export function nextRise(p: Point, previous: number, margin = 0) {
   let rise = 0
+  for (const entry of porches) {
+    const depth = entry.z - p.z
+    if (depth < 0 || depth > stoop.nose) continue
+    const i = Math.min(stoop.count - 1, Math.floor((stoop.nose - depth) / stoop.run))
+    if (Math.abs(p.x - entry.x) < stoop.half + i * stoop.flare - margin)
+      rise = entry.bottom + stoop.step * (i + 1) - ground(p.x, p.z)
+  }
   for (const l of roadsAt(p.x, p.z)) {
     const h = bridgeRise(l.way, p.x, p.z)
     if (!h || gap(l, p.x, p.z) > l.way[4] / 2 - margin) continue

@@ -126,6 +126,7 @@ test('district walls and roofs survive conversion to GPU precision at every deta
   const load = (name: string) => JSON.parse(readFileSync('public/baltupiai/' + name + '.json', 'utf8'))
   useDistrict(load('map'), load('height'))
   const examples = new Set([
+    'w58924786',
     'w53550052',
     'w227342034',
     'w211963684',
