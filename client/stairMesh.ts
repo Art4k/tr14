@@ -64,7 +64,7 @@ export class Parts {
       this.positions.push(this.ox + x * this.c + z * this.s, y, this.oz + z * this.c - x * this.s)
       const shade = ao?.[i] ?? 1
       this.shades.push(tint.r * shade, tint.g * shade, tint.b * shade)
-      this.params.push(tile === finish.steel ? 0.57 : tile === finish.rail ? 0.11 : 0, this.glow)
+      this.params.push(tile === finish.steel ? 0.27 : tile === finish.rail ? 0.11 : 0, this.glow)
       this.tex.push(
         ((tile % 4) * 512 + uv[i === 1 || i === 2 ? 2 : 0]) / 2048,
         1 - ((tile >> 2) * 512 + uv[i < 2 ? 3 : 1]) / 3072,
@@ -109,14 +109,15 @@ export class Parts {
     this.quad(tile, color, [a, t, r], [b, t, r], [b, t, l], [a, t, l])
     this.quad(tile, color, [a, y, l], [b, y, l], [b, y, r], [a, y, r])
   }
-  rod(tile: number, color: number, a: Point3, b: Point3, r: number, sides = 7) {
+  rod(tile: number, color: number, a: Point3, b: Point3, r: number, sides = 7, endRadius = r) {
     const v = new T.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize()
     const p = new T.Vector3().crossVectors(v, Math.abs(v.y) > 0.9 ? right : up).normalize()
     const q = new T.Vector3().crossVectors(v, p)
     const tip = (o: Point3, i: number): Point3 => {
       const f = (i * 2 * Math.PI) / sides,
-        u = r * Math.cos(f),
-        w = r * Math.sin(f)
+        radius = o === a ? r : endRadius,
+        u = radius * Math.cos(f),
+        w = radius * Math.sin(f)
       return [o[0] + u * p.x + w * q.x, o[1] + u * p.y + w * q.y, o[2] + u * p.z + w * q.z]
     }
     for (let i = 0; i < sides; i++)

@@ -1,5 +1,13 @@
 # Performance
 
+## 2026-12-30 · Bulb lighting and worn stairwell surfaces
+
+Compared with `fa45fd7`, mean screenshot brightness fell on every landing in both time settings. Across the 18 paired landing views it fell 79.5% by day and 66.2% by night. The separate view looking up towards flat 7 fell from 60.7 to 23.0 at night. These readings use 8-bit sRGB luma and the paired method below, in Brave WebGPU on Intel Gen 9 at Medium and 870 × 580. Exposure and post-processing can change the displayed result.
+
+Each interior now uses two shadowed spotlights and the optional player flashlight. The shader estimates reflected light locally. The two 1024² shadow slots are reused. The stairwell module is 8.51 kB gzip. The 2048 × 3072 colour and packed normal/roughness WebPs are 2,427,350 and 5,504,398 bytes. Repeating the bake with the same source archives reproduced both files byte for byte.
+
+Each storey remains one indexed batch of 2,908–8,902 triangles including the small props. Cached index and attribute arrays for all nine floors total 5,648,060 bytes in the west core and 5,703,280 in the east. Leaving the entrance area releases them. Only one core is cached at a time. The two-client Low browser check completed in 84 seconds, with a combined systemd service memory peak of 5.5 GiB and 659 MiB of swap.
+
 ## 2026-12-30 · Entrance wear and landing light levels
 
 Compared the previous build (`2fcca25`) and the retuned stairwells from the same 18 landing cameras, with both time settings, in Brave WebGPU on Intel Gen 9. On Medium at 870 × 580, mean image brightness decreased on every landing. The average change across those cameras was −40% in daylight and −32% at night. The measurement uses each screenshot’s mean sRGB luma (0.2126 R + 0.7152 G + 0.0722 B), then averages the paired ratios. These describe displayed brightness at the chosen viewpoints. They are unrelated to physical lux.

@@ -91,6 +91,36 @@ const colours = [
   [194, 192, 185],
 ]
 
+// Broken impressions from boots crossing the dusty landing. The atlas spans
+// 4.13 x 2.10 m, so measure each partial sole and its lugs in metres.
+const soles = [
+  [-1.12, 0.18, 0.18],
+  [-1.15, 0.61, 0.47],
+  [-0.71, 0.7, 1.16],
+  [-0.37, 0.96, 1.52],
+  [0.07, 0.77, 2.33],
+  [-0.01, 0.36, 3.3],
+  [0.58, 1.16, -1.02],
+  [0.98, 1.11, -0.75],
+  [1.32, 0.74, 3.12],
+].map(([x, z, angle]) => ({ x, z, c: Math.cos(angle), s: Math.sin(angle) }))
+function boot(x, z, grit) {
+  for (const foot of soles) {
+    const a = x - foot.x,
+      b = z - foot.z
+    if (Math.abs(a) > 0.18 || Math.abs(b) > 0.18) continue
+    const u = Math.abs(a * foot.c - b * foot.s)
+    const v = a * foot.s + b * foot.c
+    const shape = Math.min(
+      Math.hypot(u / 0.057, (v - 0.054) / 0.095),
+      Math.hypot(u / 0.048, (v + 0.098) / 0.059),
+    )
+    const lug = Math.sin((v - u * 0.58) * 265) + grit
+    return sat((1 - shape + grit * 0.2) * 6) * (lug > -0.25 ? 1 : 0.28)
+  }
+  return 0
+}
+
 function tile(n) {
   const y0 = (n >> 2) * side,
     x0 = (n % 4) * side
@@ -122,17 +152,30 @@ function tile(n) {
       let tone = 1 + cloud * 0.047 + grit * 0.024 + grain * 0.027
       if (n <= 8 || n === 16) {
         const lower = n < 8
-        const tide = sat((v - 0.78 + 0.14 * patches) * 6.4)
+        const drip = noise(x / 6, y / 108) * 0.38 + noise(x / 23, y / 161) * 0.62
+        const damp = lower ? v : 1 - v
+        const tide = sat((damp - 0.78 + 0.21 * patches + 0.31 * (drip - 0.43)) * 5.3)
         const damage =
           lower && n % 2 === 1 ? sat(1.17 - Math.hypot((u - 0.44) * 4, (v - 0.88) * 3.35)) * 0.88 : 0
-        const mask = patches + tide * 0.159 + (lower ? 0.049 : -0.084) + damage
+        const mask = patches + tide * 0.27 + (lower ? 0.075 : -0.037) + damage
         const chip = sat((mask - 0.49) * 83)
         const lift = sat(1 - Math.abs(mask - 0.468) * 22)
         const hair = Math.abs(0.52 + 0.34 * Math.sin(y * 0.013) + 0.085 * patches - u)
         const crack = hair < 0.0026 && cloud > 0.04
         src = chip > 0.48 ? broken : paint
-        if (chip > 0.42) color = [146, 142, 143]
-        tone += patches * 0.09 - tide * 0.21 + lift * 0.065 - (crack ? 0.23 : 0)
+        if (chip > 0.42) color = lower ? [163, 159, 146] : [118, 108, 91]
+        // Nicotine, water runs and a dark rim at the edge of loose paint.
+        const stain = sat((drip + patches * 0.35 + damp * 0.32 - 0.87) * 6)
+        const rim = sat(1 - Math.abs(mask - 0.499) * 45)
+        tone +=
+          patches * 0.19 -
+          tide * 0.36 -
+          stain * 0.24 -
+          rim * 0.38 +
+          lift * 0.088 -
+          (crack ? 0.42 : 0) +
+          grain * 0.106 -
+          0.064
         rough = (lower ? 114 : 202) + chip * 64 + tide * 20
         h += -chip * 1.52 + lift * 0.44 + grit * 0.11 - (crack ? 0.51 : 0)
         bump = chip ? 1.13 : 0.73
@@ -141,22 +184,45 @@ function tile(n) {
         const line =
           n === 9 ? Math.min(Math.abs(((u * 4) % 1) - 0.5), Math.abs(((v * 4) % 1) - 0.5)) : 1
         const seam = sat((0.017 - line + grit * 0.007) * 124)
-        const polish = n === 10 ? sat(1.13 - Math.abs(u - 0.49) * 2.68) : 0
-        const nose = n === 10 ? sat((v - 0.82 + grit * 0.08) * 6) : 0
-        // Salt, tracked grit and heel scuffs collect on the walking line.
-        const gritMark = sat((noise(x * 0.078, y * 0.024) + patches * 0.49 - 0.72) * 8)
-        const tracked = polish * (sat((patches - 0.11) * 4) + gritMark * 0.83)
+        const tread = n === 10
+        const X = u * 4.13 - 1.94,
+          Z = v * 2.1
+        const path = tread
+          ? Math.abs(u - 0.51) * 2.48
+          : Math.min(
+              Math.abs(Math.hypot(X + 0.58, Z) - 0.72) * 2.2,
+              Math.hypot((X - 0.55) * 0.58, (Z - 0.95) * 2.55),
+            )
+        const traffic = sat(1.09 - path + 0.31 * patches)
+        const scuff = noise(x / 2.7, y / 24) - 0.5
+        const dust = sat(0.52 - traffic * 0.84 + patches * 1.37 + grit * 0.57 + grain * 0.47)
+        const track = tread ? traffic * sat((scuff + patches - 0.22) * 3) : boot(X, Z, grit)
+        const mud = sat((noise(x / 14, y / 17) + grit * 0.41 - 0.73) * 6)
+        const edgeDirt = tread ? sat((Math.abs(u - 0.5) - 0.36) * 8) : sat(1 - edge * 9)
+        const chips = sat((grit * 0.47 + grain + patches * 0.12 - 0.52) * 11)
+        const lip = tread ? sat((v - 0.82 + grit * 0.08) * 6) : 0
+        color = [126 + 55 * dust, 124 + 51 * dust, 119 + 42 * dust]
         tone +=
-          -seam * 0.38 -
-          tracked * 0.35 +
-          polish * 0.09 +
-          grain * 0.17 +
-          patches * 0.17 +
-          wear * 0.12 -
-          nose * 0.095
-        h += grain * 0.21 + grit * 0.13 - seam * 1.36 - nose * wear * 1.42
-        rough = 193 - polish * 57 + seam * 30 + tracked * 33
-        bump = 1.28 - polish * 0.5
+          patches * 0.3 +
+          scuff * 0.13 +
+          grain * 0.24 +
+          grit * 0.17 -
+          mud * 0.31 -
+          seam * 0.49 -
+          edgeDirt * 0.34 -
+          lip * 0.23 -
+          track * (0.46 + grain * 0.46) +
+          chips * (cloud > 0 ? 0.49 : -0.78)
+        h +=
+          grain * 0.24 +
+          grit * 0.19 -
+          seam * 1.36 -
+          lip * wear * 1.42 +
+          chips * 0.81 +
+          dust * 0.28 -
+          track * 0.17
+        rough = 197 + dust * 35 - traffic * 76 + seam * 34 + track * 41
+        bump = 1.39 - traffic * 0.54
       } else if (n === 11) {
         // West entrance risers. Boots have worn through the old rose paint
         // along the walking line. Keep the concrete grain under both finishes.
@@ -179,14 +245,26 @@ function tile(n) {
         src = oak
         rough = 107 + wear * 28
         bump = 0.84
-        tone += cloud * 0.12 - 0.13 * sat(1 - edge * 16)
+        const kick = sat((v + patches * 0.18 - 0.82) * 6)
+        const scratch = sat((noise(x / 27, y / 1.4) + grit * 0.42 - 0.77) * 5)
+        tone +=
+          patches * 0.16 -
+          0.28 * sat(1 - edge * 16) -
+          kick * 0.38 +
+          scratch * (0.13 + kick * 0.45) -
+          0.12
+        h -= scratch * kick * 0.23
+        rough += kick * 58
       } else if (n === 13 || n === 14) {
         src = steel
-        const nick = sat((patches + 0.16 * grain - (n === 13 ? 0.57 : 0.39)) * 12)
-        if (nick > 0.33) color = [123, 94, 66]
-        tone += 0.12 * cloud - 0.23 * nick
-        h -= nick * 0.8
-        rough = (n === 14 ? 96 : 132) + 47 * nick
+        // A scab of oxide surrounded by a thin, darker rim of pitted steel.
+        const erosion = patches + 0.21 * grain + (n === 13 ? 0.28 : 0.12) * sat(1 - edge * 9)
+        const nick = sat((erosion - (n === 13 ? 0.29 : 0.34)) * 16)
+        const rust = sat((erosion - 0.39) * 13)
+        if (nick > 0.2) color = [82 + 113 * rust, 61 + 38 * rust, 47 + 4 * rust]
+        tone += 0.21 * cloud - 0.07 + (grit * 0.43 + grain * 0.65) * nick
+        h -= nick * 0.86 - rust * (0.33 + grain * 0.62)
+        rough = (n === 14 ? 141 : 113) + 99 * nick
       } else if (n === 15 || n === 17 || n === 18) {
         const yarn = Math.sin(x * 1.33) * Math.cos(y * 1.68)
         h += grain * 0.48 + yarn * 0.34

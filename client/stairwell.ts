@@ -15,7 +15,7 @@ async function map(name: string) {
 // outside the walls. Only the two nearest floors need shadow maps. They
 // alternate slots by parity so walking across a landing never swaps both.
 function fixture() {
-  const lamp = new T.SpotLight(0xffdbac, 0, 6.45, 1.24, 0.38, 2)
+  const lamp = new T.SpotLight(0xffd49d, 0, 4.94, 1.17, 0.43, 2)
   lamp.castShadow = true
   lamp.shadow.autoUpdate = false
   lamp.shadow.mapSize.set(1024, 1024)
@@ -24,9 +24,7 @@ function fixture() {
   lamp.shadow.bias = -0.00045
   lamp.shadow.normalBias = 0.008
   lamp.shadow.radius = 1.16
-  const bounce = new T.PointLight(0xffdfb1, 0, 3.38)
-  const window = new T.PointLight(0xc8dcff, 0, 4.4)
-  return { lamp, bounce, window, at: -1 }
+  return { lamp, at: -1 }
 }
 const set = (o: T.Object3D, x: number, y: number, z: number) => {
   o.position.set(x, y, z)
@@ -69,43 +67,44 @@ export async function makeStairs(scene: T.Scene) {
   scene.add(group)
   const dust = makeDust()
   const controls = [fixture(), fixture()]
-  const ambient = new T.HemisphereLight(0xfff0d7, 0xb6b9b4, 0.46)
-  ambient.updateMatrixWorld()
-  const entry = new T.PointLight(0xffe6ca, 0, 4.72)
   const torch = new T.SpotLight(0xffefd7, 0, 5.8, 0.373, 0.61, 1.65)
   // A zero direction creates NaNs even with zero intensity in the inspector.
   torch.updateMatrixWorld()
-  const bulb = N.uniform(0),
-    glazing = N.uniform(0)
+  const bulb = N.uniform(0)
   const mat = new T.MeshStandardNodeMaterial({
-    // Keep a weak sky reflection on metal without applying the full
-    // outdoor environment intensity to the walls of an enclosed stair.
-    envMap: scene.environment,
     map: colour,
     normalMap: normal,
     vertexColors: true,
     side: T.DoubleSide,
   })
   mat.shadowSide = T.DoubleSide
-  mat.lightsNode = N.lights([
-    ambient,
-    entry,
-    torch,
-    ...controls.flatMap((l) => [l.lamp, l.bounce, l.window]),
-  ])
+  // Explicit black environment prevents the scene PMREM from illuminating
+  // enclosed rooms, including the night sky reflected by painted surfaces.
+  mat.envNode = N.vec3(0)
+  mat.lightsNode = N.lights([torch, ...controls.map((l) => l.lamp)])
   mat.roughnessNode = N.texture(normal, N.uv()).a.clamp(0.23, 1)
   mat.normalScale.set(0.76, 0.76)
   const info = N.varying(N.attribute('finish', 'vec2'))
   mat.metalnessNode = info.x
-  const light = info.y
-  const sky = N.vec3(0.58, 0.73, 1).mul(glazing).mul(N.texture(colour).r)
-  const watts = light.greaterThan(0.9).select(bulb, light.mul(N.texture(colour).r))
-  mat.emissiveNode = light.lessThan(0).select(sky, N.vec3(1, 0.72, 0.42).mul(watts))
+  // Approximate the diffuse return from the patch below each lamp.
+  // Local coordinates keep the spill registered to the concrete as we climb.
+  const floorDistance = N.positionLocal.y.sub(0.55).div(stairs.pitch)
+  const dy = floorDistance.sub(floorDistance.round()).mul(stairs.pitch)
+  const offset = N.vec3(N.positionLocal.x.add(0.31), dy, N.positionLocal.z.sub(stairs.far + 0.5))
+  // Upward surfaces catch the reflected light of the soffit on the turn.
+  // Leave the vertical risers in shade so the leading edges stay readable.
+  const facing = N.normalLocal.y.max(0)
+  const bounce = facing.mul(0.067).add(0.084).div(N.dot(offset, offset).mul(0.265).add(1))
+  const reflected = N.texture(colour).rgb.mul(N.vertexColor().rgb).mul(bounce)
+  const opal = N.texture(colour).r.mul(2.4).add(0.63)
+  mat.emissiveNode = N.vec3(1, 0.795, 0.57)
+    .mul(bulb)
+    .mul(info.y.greaterThan(0.9).select(N.vec3(opal), reflected))
   const levels = new Map<number, T.Mesh>()
   let tower: StairCore | undefined
   const last = new T.Vector3(Infinity, 0, 0)
   let trigger = 0
-  return (eye: T.Vector3, active: boolean, day: boolean, flashlight?: T.SpotLight) => {
+  function update(eye: T.Vector3, active: boolean, flashlight?: T.SpotLight) {
     const c = active
       ? stairwells.find((a) => Math.abs(a.x - eye.x) < 10.5 && Math.abs(eye.z - a.z) < 14)
       : undefined
@@ -157,13 +156,8 @@ export async function makeStairs(scene: T.Scene) {
     }
     const power = T.MathUtils.smoothstep(trigger - now, 0, 1.25)
     dust.visible = inside && power > 0
-    dust.material.opacity = 0.19 * power
-    bulb.value = power * 2.45
-    glazing.value = day ? 0.88 : 0.082
-    mat.envMapIntensity = day ? 0.2 : 0.145
-    ambient.intensity = (day ? 0.32 : 0.205) + power * 0.23
-    entry.intensity = day ? 0.44 : 0.26
-    set(entry, c.x - 1.218, c.sill + 1.91, c.z + 1.395)
+    dust.material.opacity = 0.27 * power
+    bulb.value = power
     torch.intensity = flashlight ? flashlight.intensity * 0.142 : 0
     if (flashlight && torch.intensity > 0) {
       torch.position.copy(flashlight.position)
@@ -175,27 +169,19 @@ export async function makeStairs(scene: T.Scene) {
     for (const i of [low, low + 1]) {
       const l = controls[i % 2],
         y = c.base + pitch * i
-      const { lamp, bounce, window } = l
+      const { lamp } = l
       const weight = 1 - T.MathUtils.smoothstep(Math.abs(i - floor), 0.32, 1)
       if (l.at !== i) {
         l.at = i
         set(lamp, c.x - 0.311, y + 2.202, c.z + far + 0.494)
-        set(lamp.target, c.x - 0.29, y + 0.03, c.z + far + 0.17)
-        set(bounce, c.x + 0.43, y + 1.48, c.z + 5.416)
+        set(lamp.target, c.x - 0.29, y + 0.03, c.z + far + 0.45)
         lamp.shadow.needsUpdate = true
       }
-      lamp.intensity = power * weight * (i % 3 === 0 ? 8.3 : 7.7)
-      bounce.intensity = power * weight * 0.75
-      // The window is half a floor offset. Fade the old one completely
-      // before reusing its slot to avoid a visible cut on the last riser.
-      const pane = i - low + Math.floor(floor - 0.5)
-      const half = pane + 0.5
-      set(window, c.x - 0.5, c.base + pitch * half + 1.61, c.z + 1.245)
-      window.intensity =
-        pane < 0 || pane >= floors - 1
-          ? 0
-          : (day ? 2.3 : 0.72) * (1 - T.MathUtils.smoothstep(Math.abs(floor - half), 0.43, 0.96))
+      lamp.intensity = power * weight * (i % 3 === 0 ? 4.68 : 4.12)
     }
     if (inside) return floor >= 1 ? 'enclosed' : 'entry'
   }
+  // The head-mounted beam starts beyond the walking gloves. Only the
+  // ceiling lamps and their diffuse return should illuminate the player.
+  return { update, lighting: { lights: N.lights(controls.map((l) => l.lamp)), bulb } }
 }

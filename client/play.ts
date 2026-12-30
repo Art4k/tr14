@@ -38,7 +38,7 @@ export class Playing {
   seatMotion = new V()
   reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   actors = new Map<string, ReturnType<typeof worker>>()
-  hands = hands()
+  hands: ReturnType<typeof hands>
   torch = new T.SpotLight(0xffefd7, 0, 30, 0.373, 0.61, 1.65)
   kit = depotKit()
   // Courier handoffs have a visible case at the collection point.
@@ -63,6 +63,7 @@ export class Playing {
   frames = 0
   constructor(public view: Scene) {
     const { scene, bus, camera } = view
+    this.hands = hands(view.stairLighting)
     this.spray = new Slush(scene)
     this.effects = new VehicleEffects(scene)
     scene.add(
@@ -413,7 +414,7 @@ export class Playing {
       this.hands.group.scale.setScalar(
         mode === 'cab' ? 1 : handReach(b, { x: loc.x, z: loc.z, yaw }, p.inside),
       )
-      this.hands.update(camera, bus.root, p.look, b.model, mode, b.steer, p.walk, t)
+      this.hands.update(camera, bus.root, p.look, b.model, mode, b.steer, p.walk, t, !!stairs)
     }
     camera.updateMatrixWorld()
     this.ray.setFromCamera(new T.Vector2(), camera)

@@ -1,3 +1,4 @@
+import type { makeStairs } from './stairwell.ts'
 import { diffuseColor, normalView, vec3 } from 'three/tsl'
 import * as T from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -176,7 +177,23 @@ export const wheelRig = {
   skoda: { y: 1.536, z: -4.892, r: 0.258, tilt: Math.atan2(0.7725, 0.635) },
   ikarus: { y: 1.517, z: -4.833, r: 0.259, tilt: Math.atan2(0.826, 0.564) },
 }
-export function hands() {
+type StairLighting = Awaited<ReturnType<typeof makeStairs>>['lighting']
+
+// Keep outdoor sky fill off the gloves, especially after the timer expires.
+// Only the two first-person materials change. Other crew share the originals.
+function indoorHands({ lights, bulb }: StairLighting) {
+  const palm = leather.clone()
+  const cuff = new T.MeshStandardNodeMaterial({ vertexColors: true, map: weave })
+  for (const mat of [palm, cuff]) {
+    mat.envNode = vec3(0)
+    mat.lightsNode = lights
+    mat.emissiveNode = diffuseColor.rgb.mul(vec3(0.046, 0.034, 0.023)).mul(bulb)
+  }
+  return { palm, cuff }
+}
+
+export function hands(lighting?: StairLighting) {
+  const interior = lighting && indoorHands(lighting)
   const group = new T.Group(),
     down = new V(0, -1, 0),
     point = new V(),
@@ -195,8 +212,16 @@ export function hands() {
       fov: number,
       aspect: number,
       sit: boolean,
+      inside: boolean,
     ) => {
-      cuff.material = sleeves[look]
+      if (inside && interior) {
+        palm.material = interior.palm
+        interior.cuff.color.copy(sleeves[look].color)
+        cuff.material = interior.cuff
+      } else {
+        palm.material = leather
+        cuff.material = sleeves[look]
+      }
       palm.visible = !wheel
       grip.visible = !!wheel
       if (wheel) {
@@ -239,6 +264,7 @@ export function hands() {
       steer: number,
       walk: number,
       time: number,
+      inside: boolean,
     ) {
       const wheel = mode === 'cab' ? wheelRig[model] : null
       if (wheel) {
@@ -257,6 +283,7 @@ export function hands() {
           camera.fov,
           camera.aspect,
           mode === 'sit',
+          inside,
         )
     },
   }

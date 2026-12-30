@@ -1,5 +1,5 @@
 import { Parts, finish as m, type Point3 } from './stairMesh.ts'
-import { stairs, firstFlat, kitchenLit, storage, type StairCore } from '../shared/didlaukioStairs.ts'
+import { stairs, firstFlat, storage, type StairCore } from '../shared/didlaukioStairs.ts'
 
 const white = 0xffffff,
   black = 0x433d35,
@@ -59,12 +59,6 @@ function flatDoor(p: Parts, y: number, n: number) {
   const u = ((n - 1) % 8) * 64,
     v = Math.floor((n - 1) / 8) * 56
   p.face(m.number, white, -0.064, y + 1.72, 0.121, 0.128, 0.092, [2 + u, 5 + v, 62 + u, 50 + v])
-  if (kitchenLit(n)) {
-    // A little warm kitchen light around a few poorly sealed sills.
-    p.glow = 0.62
-    p.face(m.plaster, 0xffdd9b, -0.438, y + 0.033, 0.076, 0.876, 0.006)
-    p.glow = 0
-  }
   if (n % 4 !== 0) {
     p.box(m.rubber, black, 0, y + 0.003, 0.343, 0.712, 0.011, 0.428)
     p.quad(
@@ -126,14 +120,10 @@ export function elevator(p: Parts, f: number, y: number) {
   p.box(m.steel, 0x45473c, x, y + 2.174, 0.022, 0.24, 0.132, 0.046)
   const u = (f % 3) * 170,
     v = Math.floor(f / 3) * 170
-  p.glow = 0.81
   p.face(m.level, 0xffc28a, x - 0.055, y + 2.181, 0.048, 0.11, 0.112, [u + 6, v + 6, u + 164, v + 164])
-  p.glow = 0
   p.box(m.steel, 0xd8c19a, 2.003, y + 1.032, 0.036, 0.126, 0.233, 0.074)
   p.box(m.rubber, black, 2.003, y + 1.115, 0.08, 0.052, 0.052, 0.016)
-  p.glow = 0.29
   p.box(m.steel, 0xffa364, 2.003, y + 1.124, 0.091, 0.035, 0.035, 0.008)
-  p.glow = 0
   p.box(m.wood, 0x936850, 1.956, y + 1.39, 0.034, 0.427, 0.563, 0.075)
   p.face(m.notices, white, 1.76, y + 1.407, 0.074, 0.394, 0.529)
   if (!f) {
@@ -157,9 +147,7 @@ export function windowBay(p: Parts, c: StairCore, f: number, y: number) {
   p.box(frame, color, -0.548, y + 0.82, 0.045, 2.31, 1.552, 0.094)
   for (let i = 0; i < 5; i++) {
     const x = -1.636 + i * 0.441
-    p.glow = -1
     p.face(m.glass, 0xdfebf5, x, y + 0.896, 0.095, 0.389, 1.391)
-    p.glow = 0
     p.box(frame, color, x + 0.196, y + 1.906, 0.114, 0.41, 0.047, 0.051)
     p.box(frame, color, x - 0.025, y + 0.848, 0.113, 0.041, 1.497, 0.046)
   }
@@ -248,11 +236,18 @@ export function utilities(p: Parts, c: StairCore, f: number, y: number) {
 export function cage(p: Parts, y: number) {
   const x = -0.311,
     z = far + 0.494
-  p.box(m.steel, 0x5c6055, x, y + 2.451, z, 0.351, 0.105, 0.351)
+  const ring = (t: number, color: number, h: number, top: number, r: number, end = r) =>
+    p.rod(t, color, [x, y + h, z], [x, y + top, z], r, 20, end)
+  ring(m.steel, 0x53504a, 2.48, 2.56, 0.122)
+  ring(m.steel, 0x8e816b, 2.45, 2.503, 0.181, 0.114)
+  ring(m.steel, 0x644539, 2.436, 2.453, 0.183)
+  ring(m.steel, 0xc3b297, 2.43, 2.44, 0.089, 0.182)
   p.glow = 1
-  p.rod(m.glass, 0xffe1b6, [x, y + 2.287, z], [x, y + 2.452, z], 0.094, 12)
-  p.box(m.glass, 0xffe3c2, x, y + 2.287, z, 0.131, 0.125, 0.131)
+  ring(m.glass, 0xffe1b6, 2.27, 2.289, 0.001, 0.062)
+  ring(m.glass, 0xffe1b6, 2.289, 2.335, 0.062, 0.093)
+  ring(m.glass, 0xffe1b6, 2.335, 2.43, 0.093, 0.088)
   p.glow = 0
+  ring(m.steel, black, 2.304, 2.313, 0.141)
   for (let i = 0; i < 8; i++) {
     const a = (2 * Math.PI * i) / 8,
       dx = Math.sin(a) * 0.141,

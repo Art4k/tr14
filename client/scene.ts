@@ -160,7 +160,7 @@ export async function makeScene(
     focus?: { x: number; z: number },
     torch?: T.SpotLight,
   ) => {
-    const stairs = stairView?.(camera.position, balt.active, daylight || !sky.night, torch)
+    const stairs = stairView?.update(camera.position, balt.active, torch)
     if (stairs) winter.snow.visible = false
     // Above the first return, slabs occlude the yard and the glass is opaque.
     // Keep the district loaded for the descent, including other players.
@@ -394,6 +394,7 @@ export async function makeScene(
     lights,
     size,
     updateShadows,
+    stairLighting: stairView?.lighting,
     scene,
     camera,
     renderer,

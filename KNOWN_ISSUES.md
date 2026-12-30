@@ -2,7 +2,9 @@
 
 ## Didlaukio g. 27
 
-The faded rose paint on the six west entrance risers is an interpretation of the flash-lit reference. No paint samples or site light measurements were available. The corners and lower entrance steps are particularly dark at night on Ultra. Moving wakes the timed lamps. Press F for additional light.
+The faded rose paint on the six west entrance risers is an interpretation of the flash-lit reference. No paint samples or site light measurements were available. The stairwells intentionally exclude exterior light even during daytime. The caged bulbs use shadow maps and an approximation of reflected light. Corners, window bays and lower steps can be particularly dark on Ultra. After 48 seconds at rest, move to wake the lights or press F for a flashlight.
+
+The stains, corrosion and litter are fictional art direction. Dust patterns and boot prints repeat across floors. Loose objects vary by landing and stay in place without collision or interaction.
 
 The 1-464LI-53/1 series identification follows the two stairwells, nine floors and facade layout in the Vilnius guide. No site section was available to confirm the exact finished floor height. The plinth area and uphill clearance informed the model. The steeper downhill side exposes more foundation.
 

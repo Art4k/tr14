@@ -1,6 +1,7 @@
 import { stairs, flight, type StairCore } from '../shared/didlaukioStairs.ts'
 import { vestibule } from '../shared/didlaukio27.ts'
 import { Parts, finish as m, type Point3 } from './stairMesh.ts'
+import { debris } from './stairDebris.ts'
 import { cage, elevator, gallery, utilities, windowBay } from './stairFittings.ts'
 
 const { west, east, rear, near, far, front, lift, split, pitch, slab } = stairs
@@ -148,10 +149,19 @@ function stairFlight(p: Parts, c: StairCore, i: number) {
 
   const x = reverse ? split + 0.048 : split - 0.048
   const rail = (j: number, h: number): Point3 => [x, bottom + f.rise * j + h, tread(j)]
-  const color = i % 5 === 3 ? 0x774c3e : 0xfff9d1
+  const color = i % 5 === 3 ? 0x774c3e : 0xdab69d
   for (let j = 0; j <= f.n * 2; j++) {
     const t = j / 2
-    p.rod(m.steel, j % 4 ? 0xb7b9ac : iron, rail(t, -0.003), rail(t, 0.985), j % 4 ? 0.008 : 0.018, 6)
+    const start = f.rise * (Math.ceil(t) - t)
+    p.rod(
+      m.steel,
+      j % 4 ? 0xccc6ae : iron,
+      rail(t, start - 0.003),
+      rail(t, 0.985),
+      j % 4 ? 0.008 : 0.018,
+      6,
+    )
+    if (j % 4 === 0) p.rod(m.steel, 0x986346, rail(t, -0.005), rail(t, 0.082), 0.033, 8, 0.024)
   }
   p.rod(m.steel, iron, rail(0, 0.941), rail(f.n, 0.941), 0.018)
   p.rod(m.steel, iron, rail(0, 0.219), rail(f.n, 0.219), 0.012)
@@ -259,5 +269,6 @@ export function storey(c: StairCore, f: number) {
   gallery(p, c, f, y)
   elevator(p, f, y)
   cage(p, y)
+  debris(p, c, f)
   return p.geometry()
 }

@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-30 · A single caged bulb on each landing
+
+Both nine-storey stairwells at Didlaukio g. 27 now rely on a [warm ceiling lamp](screenshots/didlaukio27/bulb.jpg). Removed the indoor sky reflections, window and doorway lights, glowing sills and backlit lift controls. The new fixture has a spun shade, rounded opal diffuser and wire guard. The two nearest lamps cast shadows. A local estimate of the light reflected off concrete helps distinguish the edges of the steps. First-person gloves and sleeves use the same timed lamps.
+
+[Dust and litter](screenshots/didlaukio27/dust.jpg) collect beside the rails. [Boot prints](screenshots/didlaukio27/bootprints.jpg) cross the concrete. The walls have water streaks and layers of peeling oil paint. Rust has eaten into the rails and lift doors. Folded bills, bottles, cigarette ends and loose plaster vary by floor. These details stay in the rendered floor batches and leave the server’s walking surfaces unchanged.
+
+WebGPU checks covered all 18 landings plus the entrance steps, window bay, flat 7 and return flight by day and at night. See the [brightness measurements](PERFORMANCE.md#2026-12-30--bulb-lighting-and-worn-stairwell-surfaces). Additional checks covered 17 Ultra night views and 21 Medium daylight views. In a [solo game](screenshots/didlaukio27/walk.jpg) the player resumed between floors 8 and 9, climbed the last flight and switched the flashlight on and off. The stair lights went out after 48 seconds at rest and came back on with movement.
+
+`npm run build` and all 130 tests passed. New tests check that only the opal diffusers carry an emissive finish and that each floor’s litter remains in bounds, varies between floors and survives a reload in the same positions. Two independent Škoda clients passed `DISTRICT=1 LOW=1 sh tests/server-run.sh node tests/browser.mjs` on WebGPU, including both routes, boarding, driving, reconnect and restart.
+
+Blender 5.3.1 rebuilt both vehicles and the crew in an isolated copy. The daylight inspection angles and comparison completed. Ikarus and crew binaries matched. Škoda nodes, positions, indices and normals matched, with UV differences below 2.39 × 10⁻⁷. The game retains the original fleet files.
+
 ## 2026-12-30 · Worn entrance steps and dimmer stairwells
 
 The [six west entrance risers](screenshots/didlaukio27/risers.jpg) now have separate bands of worn paint, with grey concrete showing through along the walking line. The colour, tangent normal and roughness maps share the same scuff mask. Reversing the full width of each alternating tread keeps the grain continuous across its six sections. The regression test checks the texture joins, six occupied atlas rows and the colour balance of the paint.

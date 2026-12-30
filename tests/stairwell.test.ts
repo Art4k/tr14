@@ -1,6 +1,7 @@
 import { Mesh, MeshBasicMaterial, Raycaster, DoubleSide } from 'three'
 import sharp from 'sharp'
-import { finish } from '../client/stairMesh.ts'
+import { debris } from '../client/stairDebris.ts'
+import { finish, Parts } from '../client/stairMesh.ts'
 import { storey } from '../client/stairStorey.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -146,6 +147,55 @@ test('the 18 rendered batches have finite attributes, matching tread heights and
     for (const mesh of meshes) mesh.geometry.dispose()
   }
   mat.dispose()
+})
+
+test('only the opal bulb inside each landing cage has an emissive finish', () => {
+  for (const core of stairwells) {
+    for (let f = 0; f < stairs.floors; f++) {
+      const batch = storey(core, f)
+      const pos = batch.getAttribute('position')
+      const surface = batch.getAttribute('finish')
+      let glowing = 0
+      for (let i = 0; i < surface.count; i++) {
+        if (surface.getY(i) === 0) continue
+        assert.equal(surface.getY(i), 1)
+        const height = pos.getY(i) - f * stairs.pitch
+        assert.ok(height > 2.26 && height < 2.44)
+        assert.ok(Math.hypot(pos.getX(i) + 0.311, pos.getZ(i) - stairs.far - 0.494) < 0.1)
+        glowing++
+      }
+      assert.ok(glowing > 0)
+      batch.dispose()
+    }
+  }
+})
+
+test('loose items stay put when the district reloads and vary between landings', () => {
+  const layouts = new Set<string>()
+  for (const core of stairwells) {
+    for (let f = 0; f < stairs.floors; f++) {
+      function layout() {
+        const p = new Parts()
+        debris(p, core, f)
+        const g = p.geometry()
+        const points = g.getAttribute('position')
+        const result = []
+        for (let i = 0; i < points.count; i++) {
+          const x = points.getX(i),
+            z = points.getZ(i)
+          assert.ok(x > stairs.west && x < stairs.east)
+          assert.ok(z > stairs.front && z < stairs.rear)
+          result.push(x, z)
+        }
+        g.dispose()
+        return result.join(',')
+      }
+      const first = layout()
+      assert.equal(first, layout())
+      layouts.add(first)
+    }
+  }
+  assert.equal(layouts.size, stairs.floors * stairwells.length)
 })
 
 test('interior colour and normal atlases align and roughness survives the WebP bake', async () => {
